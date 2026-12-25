@@ -91,4 +91,4 @@ has everything needed to rebuild the app with a changed copy of it.
 | toad-cache                            | 3.7.4        | MIT               |
 | toidentifier                          | 1.0.1        | MIT               |
 | zod                                   | 4.6.7        | MIT               |
-| zustand                               | 5.1.0        | MIT               |
+| zustand                               | 5.1.1        | MIT               |
