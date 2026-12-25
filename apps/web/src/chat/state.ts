@@ -12,7 +12,8 @@ const keptSchema = z.object({
   open: z.record(z.string(), z.array(z.string()).max(50)).default({}),
   place: z.enum(['side', 'bottom']).default('side'),
   side: z.number().default(380),
-  bottom: z.number().default(340),
+  /** 0 until the user chooses: as high as the cutting room's keys leave. */
+  bottom: z.number().default(0),
 });
 type Kept = z.infer<typeof keptSchema>;
 function read(): Kept {
@@ -24,11 +25,14 @@ function read(): Kept {
   }
   return keptSchema.parse({});
 }
-/** Room is left for the page: the cutting room needs about 1000 pixels beside the windows. */
+/** The cutting room's picture is at its smallest and its keys end here. */
+const KEYS_END = 490;
+/** Room is left for the page. */
 export const clamp = (place: Place, n: number): number => {
   const { min, max } = SIZES[place];
   const room = place === 'side' ? innerWidth - 1000 : innerHeight * 0.7;
-  return Math.round(Math.max(min, Math.min(max, room, n)));
+  const wish = n || Math.min(340, innerHeight - KEYS_END);
+  return Math.round(Math.max(min, Math.min(max, room, wish)));
 };
 
 interface Chats extends Kept {
@@ -111,9 +115,9 @@ function useMedia(query: string): boolean {
 /** Where the windows can be: beside the page only when both fit, and over it on a narrow screen. */
 export function usePlace(): { place: Place | 'sheet'; canMove: boolean } {
   const chosen = useChatWindows((s) => s.place);
-  const canMove = useMedia('(min-width: 1360px)');
+  const canMove = useMedia('(min-width: 1180px)');
   const narrow = useMedia('(max-width: 700px)');
-  const low = useMedia('(max-height: 500px)');
+  const low = useMedia('(max-height: 700px)');
   if ((narrow || low) && !canMove) return { place: 'sheet', canMove: false };
   return { place: canMove ? chosen : 'bottom', canMove };
 }

@@ -15,11 +15,13 @@ const list = (page: Page) => page.getByRole('group', { name: 'Conversations' });
 const free = async (page: Page, name: string) => {
   const key = page.getByRole('button', { name, exact: true });
   await key.scrollIntoViewIfNeeded();
-  return key.evaluate((e) => {
+  return reached(page, name);
+};
+const reached = (page: Page, name: string) =>
+  page.getByRole('button', { name, exact: true }).evaluate((e) => {
     const r = e.getBoundingClientRect();
     return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
   });
-};
 
 test('shows what Claude did, and goes on with it', async ({ page }) => {
   const errors: string[] = [];
@@ -130,6 +132,7 @@ for (const [name, width, height] of [
   ['phone', 360, 740],
   ['phone-wide', 800, 375],
   ['tablet', 820, 1180],
+  ['small-window', 1024, 720],
   ['laptop', 1280, 720],
 ] as const)
   test(`the chat fits a ${name} screen`, async ({ page }) => {
@@ -161,6 +164,8 @@ for (const [name, width, height] of [
         .map(({ t }) => t),
     );
     expect(small).toEqual([]);
+    // Beside or under the page, the windows leave the room its keys.
+    if (width > 800) expect(await reached(page, 'Play')).toBe(true);
     await talk.getByRole('button', { name: /^Hide/ }).click();
     await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   });
