@@ -124,8 +124,11 @@ export function argsFor(
       '--allowedTools',
       PUBLISH_TOOLS.join(','),
     );
-  if (a.schema)
-    args.push('--json-schema', JSON.stringify(z.toJSONSchema(a.schema, { io: 'input' })));
+  if (a.schema) {
+    // Claude Code refuses a schema that names its dialect.
+    const { $schema: _dialect, ...schema } = z.toJSONSchema(a.schema, { io: 'input' });
+    args.push('--json-schema', JSON.stringify(schema));
+  }
   if (a.session?.id) args.push('--resume', a.session.id);
   if (o.model) args.push('--model', o.model);
   if (o.cap) args.push('--max-budget-usd', String(o.cap));
@@ -222,10 +225,11 @@ export async function ask(config: Config, dir: string, a: Ask): Promise<Answer> 
   );
   const totals: Usage = { ...(a.session?.totals ?? {}), ...(result?.modelUsage ?? {}) };
   mkdirSync(join(dir, 'studio'), { recursive: true });
+  const at = Date.now(); // one time per request: it may use more than one model
   for (const r of spentSince(result?.modelUsage ?? {}, a.session?.totals ?? {}))
     appendFileSync(
       join(dir, 'studio', 'spent.jsonl'),
-      `${JSON.stringify({ what: a.what, ...r, at: Date.now() })}\n`,
+      `${JSON.stringify({ what: a.what, ...r, at })}\n`,
     );
   if (!result)
     throw new Error(

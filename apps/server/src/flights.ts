@@ -329,7 +329,7 @@ export class Flights {
       /* nothing asked yet */
     }
     return {
-      requests: rows.length,
+      requests: new Set(rows.map((r) => r.at)).size,
       tokens: rows.reduce((a, r) => a + r.tokens, 0),
       cost: rows.reduce((a, r) => a + r.cost, 0),
       rows,

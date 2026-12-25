@@ -38,7 +38,7 @@ ${all.map((p) => `| ${p.name} | ${p.versions.join(', ')} | ${p.licence} |`).join
     const names = (s) =>
       s
         .split('\n')
-        .filter((l) => l.startsWith('| '))
+        .filter((l) => /^\| [@a-z]/.test(l))
         .map((l) => l.split('|')[1].trim())
         .join();
     if (names(readFileSync('THIRD-PARTY-NOTICES.md', 'utf8')) !== names(text))

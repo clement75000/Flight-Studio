@@ -273,6 +273,14 @@ describe('proposals', () => {
     { op: 'move', clip: 'c1', after: 'c2', why: 'w' },
     { op: 'add', after: null, set: { seg: 'a', in: 70, out: 75, title: 'New' }, why: 'w' },
   ];
+  it('changes the opening and the ending, which always keep a title', () => {
+    const before = cut();
+    const op: Op = { op: 'change', clip: 'intro', set: { in: 2, out: 9, title: '' }, why: 'w' };
+    const after = applyOps(before, [op, { ...op, clip: 'outro', set: { title: 'Home' } }]);
+    expect(after.intro).toEqual({ ...before.intro, in: 2, out: 9 });
+    expect(after.outro).toEqual({ ...before.outro, title: 'Home' });
+    expect(describeOp(before, op)).toMatch(/^the opening: /);
+  });
   it('applies the chosen steps, and ignores what is gone', () => {
     expect(applyOps(cut(), ops).clips.map((c) => c.id)).toEqual(['c3', 'c2', 'c1']);
     expect(applyOps(cut(), ops.slice(1, 2)).clips).toHaveLength(2);
@@ -288,7 +296,7 @@ describe('proposals', () => {
       '“Taxi”: shorten by 5 s, play at ×2, title “T”, new caption, phase Taxi, show the app',
       'Remove “clip 3”',
       'Move “Taxi” after “Off”',
-      'Add 1:10 to 1:15 “New” after the intro',
+      'Add 1:10 to 1:15 “New” after the opening',
     ]);
     expect(
       describeOp(cut(), { op: 'change', clip: 'c2', set: { in: 31, out: 51, title: '' }, why: '' }),
