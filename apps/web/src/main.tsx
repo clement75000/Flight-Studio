@@ -15,6 +15,9 @@ import { RecordPage } from './record/RecordPage';
 import { RemotePage } from './remote/RemotePage';
 import { SettingsPage } from './settings/SettingsPage';
 import { queries } from './shared/api';
+import { startTheme } from './shared/theme';
+
+startTheme();
 
 const root = document.getElementById('root');
 if (root)

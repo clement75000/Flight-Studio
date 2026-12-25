@@ -1,0 +1,156 @@
+.appearance > .themes {
+  width: 100%;
+}
+.themes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+  gap: 12px;
+}
+.themes legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.themes label {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding: 8px;
+  background: var(--well);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.themes label.on {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.themes label:has(:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.themes input:focus-visible {
+  outline: none;
+}
+.theme-name {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.theme-name > span {
+  display: grid;
+  line-height: 1.3;
+}
+.forced-note {
+  display: none;
+  grid-column: 1 / -1;
+}
+
+.minis {
+  display: flex;
+  height: 76px;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.mini {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-rows: 10px 1fr;
+  background: var(--suite);
+}
+.mini-bar {
+  background: var(--well);
+}
+.mini-room {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 5px;
+  padding: 6px;
+}
+.mini-screen {
+  background: var(--screen);
+}
+.mini-panel {
+  display: grid;
+  align-content: space-between;
+  padding: 5px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--panel-edge);
+}
+.mini-panel i {
+  height: 3px;
+  background: var(--ink);
+}
+.mini-panel i + i {
+  width: 70%;
+  background: var(--quiet);
+}
+.mini-panel b {
+  height: 12px;
+  border-radius: 2px;
+  background: var(--key);
+  box-shadow: inset 0 0 0 1px var(--key-edge);
+}
+
+.appearance-fold {
+  width: min(100% - 32px, 720px);
+  margin: 0 auto;
+  padding-bottom: 24px;
+}
+.appearance-fold summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  color: var(--quiet);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* A contrast theme of the device drops shadows and fills, so what they said is drawn with borders. */
+@media (forced-colors: active) {
+  .forced-note {
+    display: block;
+  }
+  .mini,
+  .screen,
+  .thumbs,
+  .sign,
+  .key.main:enabled,
+  a.key.main,
+  .key.pencil:enabled,
+  .key.record:enabled,
+  .clip.pencil .clip-name,
+  .camera .tabs button[aria-pressed='true'],
+  .rec i,
+  .needle,
+  .ghost,
+  .grip,
+  .flag,
+  .whole .used,
+  progress {
+    forced-color-adjust: none;
+  }
+  .key,
+  .panel,
+  .modes label,
+  .note,
+  .part,
+  .clip button {
+    border: 1px solid var(--edge);
+  }
+  .clip.selected button,
+  .modes label.on {
+    outline: 3px solid var(--focus);
+    outline-offset: -3px;
+  }
+  nav a.active,
+  .tabs button[aria-pressed='true'],
+  .moments button[aria-current='true'] {
+    border: 2px solid var(--picked-edge);
+  }
+}

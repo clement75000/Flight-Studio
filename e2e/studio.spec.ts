@@ -8,6 +8,14 @@ const enter = async (page: Page) => {
   await page.goto(`/?key=${readFileSync('.data/e2e/key', 'utf8').trim()}`);
 };
 
+/** Pictures of what only this flight shows, yellow and red, in the other themes. */
+const inThemes = async (page: Page, name: string) => {
+  for (const theme of ['night', 'light', 'contrast', 'suite']) {
+    await page.evaluate((t) => (document.documentElement.dataset['theme'] = t), theme);
+    if (theme !== 'suite') await shot(page, `${name}-${theme}`);
+  }
+};
+
 /** Turns the remote on, and pairs a phone with the code it shows. */
 async function openPhone(page: Page): Promise<[Page, string]> {
   await page.getByRole('link', { name: 'Settings' }).click();
@@ -28,6 +36,13 @@ async function openPhone(page: Page): Promise<[Page, string]> {
   await phone.getByLabel('6-digit code').fill(code);
   await phone.getByRole('button', { name: 'Pair' }).click();
   await expect(phone.getByRole('heading', { name: 'Ready' })).toBeVisible();
+  // The phone has a theme of its own.
+  await phone.getByText('Appearance').click();
+  await phone.getByRole('radio', { name: /^Night/ }).check();
+  await expect(phone.locator('html')).toHaveAttribute('data-theme', 'night');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'suite');
+  await phone.screenshot({ path: 'test-results/shots/04a-phone-theme.png', fullPage: true });
+  await phone.getByText('Appearance').click();
   return [phone, code];
 }
 
@@ -97,6 +112,7 @@ test('from the first start to the publish kit', async ({ page }) => {
   }
   await page.waitForTimeout(6000);
   await shot(page, '04-live');
+  await inThemes(page, '04-live');
   await page.getByRole('button', { name: 'Stop recording' }).click();
   await page.getByRole('button', { name: 'Yes, stop now' }).click();
   await page.getByRole('link', { name: 'Open the flight' }).click();
@@ -138,6 +154,7 @@ test('from the first start to the publish kit', async ({ page }) => {
   await expect(proposal).toBeVisible();
   await expect(page.getByRole('button', { name: /^Over the water/ })).toBeVisible();
   await shot(page, '07-proposal');
+  await inThemes(page, '07-proposal');
   await proposal.getByRole('checkbox').first().uncheck();
   await proposal.getByRole('button', { name: 'Accept this change' }).click();
   await expect(page.getByRole('button', { name: /^One chance to land/ })).toBeVisible();
