@@ -12,6 +12,7 @@ import { LogPage } from './flight/LogPage';
 import { PublishPage } from './flight/PublishPage';
 import { FlightsPage } from './flights/FlightsPage';
 import { RecordPage } from './record/RecordPage';
+import { RemotePage } from './remote/RemotePage';
 import { SettingsPage } from './settings/SettingsPage';
 import { queries } from './shared/api';
 
@@ -22,6 +23,7 @@ if (root)
       <QueryClientProvider client={queries}>
         <BrowserRouter>
           <Routes>
+            <Route path="remote" element={<RemotePage />} />
             <Route element={<App />}>
               <Route index element={<FlightsPage />} />
               <Route path="record" element={<RecordPage />} />

@@ -1,0 +1,132 @@
+{
+  "title": "Stand-in moves",
+  "takes": [
+    {
+      "format": "shot-director/take",
+      "version": 6,
+      "id": "gate-orbit",
+      "title": "Gate orbit",
+      "description": "A slow full turn around the parked aircraft.",
+      "when": {
+        "onGround": true,
+        "maxGroundSpeedKt": 2
+      },
+      "tags": [
+        "ground",
+        "parked"
+      ],
+      "fit": {},
+      "shots": [
+        {
+          "kind": "orbit",
+          "durationSec": 24
+        }
+      ]
+    },
+    {
+      "format": "shot-director/take",
+      "version": 6,
+      "id": "nose-gear",
+      "title": "Nose gear",
+      "description": "Low beside the nose wheel.",
+      "when": {
+        "onGround": true,
+        "maxGroundSpeedKt": 30
+      },
+      "tags": [
+        "ground",
+        "detail"
+      ],
+      "fit": {},
+      "shots": [
+        {
+          "kind": "orbit",
+          "durationSec": 12
+        }
+      ]
+    },
+    {
+      "format": "shot-director/take",
+      "version": 6,
+      "id": "taxi-roadside",
+      "title": "Taxiway roadside",
+      "description": "A low camera beside the taxiway.",
+      "when": {
+        "onGround": true,
+        "minGroundSpeedKt": 6,
+        "maxGroundSpeedKt": 30
+      },
+      "tags": [
+        "ground",
+        "taxi"
+      ],
+      "fit": {},
+      "shots": [
+        {
+          "kind": "orbit",
+          "durationSec": 14
+        }
+      ]
+    },
+    {
+      "format": "shot-director/take",
+      "version": 6,
+      "id": "side-arc",
+      "title": "Side arc",
+      "description": "A wide arc round towards the nose.",
+      "when": {
+        "onGround": false
+      },
+      "tags": [
+        "air"
+      ],
+      "fit": {},
+      "shots": [
+        {
+          "kind": "orbit",
+          "durationSec": 14
+        }
+      ]
+    },
+    {
+      "format": "shot-director/take",
+      "version": 6,
+      "id": "high-orbit",
+      "title": "High orbit",
+      "description": "A slow arc from behind the right wing.",
+      "when": {
+        "onGround": false
+      },
+      "tags": [
+        "air"
+      ],
+      "fit": {},
+      "shots": [
+        {
+          "kind": "orbit",
+          "durationSec": 20
+        }
+      ]
+    },
+    {
+      "format": "shot-director/take",
+      "version": 6,
+      "id": "tail-chase",
+      "title": "Tail chase",
+      "description": "Behind and above the tail, easing closer.",
+      "when": {
+        "onGround": false
+      },
+      "tags": [
+        "air"
+      ],
+      "fit": {},
+      "shots": [
+        {
+          "kind": "orbit",
+          "durationSec": 14
+        }
+      ]
+    }
+  ]
+}

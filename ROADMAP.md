@@ -6,7 +6,7 @@ and is usable on its own. The full design is in [docs/spec.md](docs/spec.md).
 | Release | Theme                                            | State                     |
 | ------- | ------------------------------------------------ | ------------------------- |
 | **0.1** | The complete path, from recording to publish kit | Released 25 December 2026 |
-| **0.2** | Live director                                    | In progress               |
+| **0.2** | Live director                                    | Built, not yet flown      |
 | **0.3** | Sound and Shorts                                 | Planned                   |
 | **0.4** | House style                                      | Planned                   |
 
@@ -36,13 +36,19 @@ Released as [v0.1.0](https://github.com/clement75000/Flight-Studio/releases/tag/
 The camera works while you fly, through [Shot Director](https://github.com/clement75000/Shot-Director). It only ever moves
 the camera, never a flight control.
 
-- [ ] **Off, Suggest and Auto.** Suggest is the default: it offers a shot, you press Play
-- [ ] **Auto keeps out of your way.** It plays only when parked with the brake set, or above 1,500 ft over the ground with
+- [x] **Off, Suggest and Auto.** Suggest is the default: it offers a shot, you press Play
+- [x] **Auto keeps out of your way.** It plays only when parked with the brake set, or above 1,500 ft over the ground with
       the autopilot on, and stops its shot when that is no longer true
-- [ ] **One key gives the view back.** Pick a view yourself and Auto stays quiet for two minutes
-- [ ] **A shot plan from Claude** before departure. In flight, rules on this PC decide: no delay and no cost
-- [ ] **Phone or tablet remote**, paired with a code, off until you turn it on
-- [ ] Auto's shots reach the cut as good choices, not as locked best takes
+- [x] **One key gives the view back.** Pick a view yourself and Auto stays quiet for two minutes
+- [x] **A shot plan from Claude** before departure. In flight, rules on this PC decide: no delay and no cost
+- [x] **Phone or tablet remote**, paired with a code, off until you turn it on
+- [x] Auto's shots reach the cut as good choices, not as locked best takes
+
+**Still to check in the simulator**
+
+- [ ] A flight in Suggest, then one in Auto
+- [ ] The autopilot is read correctly on the FlyByWire A32NX
+- [ ] The remote on a real phone or tablet
 
 **Done when** a real flight was filmed in Suggest and in Auto, Auto never moved the camera outside its limits, and the
 autopilot was read correctly on the FlyByWire A32NX.

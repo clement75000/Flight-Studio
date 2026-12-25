@@ -530,8 +530,8 @@ progress:indeterminate::-webkit-progress-bar {
 }
 .readouts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
-  gap: 16px 24px;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 16px;
   width: min(100%, 900px);
 }
 .readouts dt {
@@ -546,6 +546,79 @@ progress:indeterminate::-webkit-progress-bar {
   gap: 16px;
   flex-wrap: wrap;
   justify-content: center;
+}
+
+/* With the director, the clock makes room for the camera. */
+.directed .elapsed {
+  font-size: clamp(3.5rem, 12vw, 6rem);
+}
+.camera {
+  width: min(100%, 720px);
+  text-align: left;
+}
+.camera .tabs button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--on-light);
+  font-weight: 600;
+}
+.camera-says {
+  min-height: 5.5rem;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  font-size: 1.125rem;
+}
+.camera-says strong {
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+.camera-keys .key {
+  flex: 1 1 200px;
+}
+.camera.planned,
+.shot-plan {
+  box-shadow: inset 0 0 0 2px var(--pencil);
+}
+.camera.filming {
+  background: var(--well);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.modes.three {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+}
+.shot-plan dl {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+}
+.shot-plan dt {
+  font-weight: 600;
+  color: var(--quiet);
+}
+.shot-plan dd {
+  padding: 4px 0;
+}
+.plan-form {
+  width: 100%;
+}
+.stack {
+  display: grid;
+  gap: 16px;
+}
+.devices {
+  width: 100%;
+  display: grid;
+  gap: 8px;
+}
+.devices li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+strong.code,
+input.code {
+  font-size: 1.75rem;
+  letter-spacing: 0.12em;
 }
 
 .flight {
@@ -1188,5 +1261,36 @@ td.time {
   progress:indeterminate {
     animation: none;
     background: var(--edge);
+  }
+}
+
+/* A phone on its side: the clock joins the title, so the camera keys need no scrolling. */
+@media (max-height: 500px) {
+  .live.directed {
+    grid-template-columns: 1fr 1fr;
+    align-content: start;
+    align-items: center;
+    gap: 8px 16px;
+    padding-top: 8px;
+  }
+  .directed > * {
+    grid-column: 1 / -1;
+  }
+  .directed > .rec {
+    grid-column: 1;
+    justify-self: end;
+    font-size: 1.375rem;
+  }
+  .directed > .elapsed {
+    grid-column: 2;
+    justify-self: start;
+    font-size: 1.75rem;
+  }
+  .camera {
+    padding-block: 12px;
+    gap: 8px;
+  }
+  .camera-says {
+    min-height: 4rem;
   }
 }

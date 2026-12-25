@@ -1,13 +1,15 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import type { FlightView, Job } from '@flight-studio/core';
 import { Config } from './config';
+import { Director } from './director';
 import { Flights } from './flights';
 import { Events, makeServer } from './http';
 import { Jobs } from './jobs';
 import { Recordings } from './recording';
+import { Remote } from './remote';
 import { Studio } from './studio';
 
 const root = resolve(import.meta.dirname, '../../..');
@@ -21,10 +23,14 @@ export class TestServer {
   config!: Config;
   jobs!: Jobs;
   recordings!: Recordings;
+  director!: Director;
+  remote!: Remote;
 
   async start(): Promise<this> {
     const library = join(this.tmp, 'flights');
     mkdirSync(library, { recursive: true });
+    mkdirSync(join(this.tmp, 'web'), { recursive: true });
+    writeFileSync(join(this.tmp, 'web', 'index.html'), '<title>Flight-Studio</title>');
     Object.assign(process.env, {
       FS_MOCK: '1',
       FS_DATA: join(this.tmp, 'data'),
@@ -32,6 +38,7 @@ export class TestServer {
       FS_ENCODER: 'libx264',
       FS_SKILLS: join(root, 'tests/fakes/skills'),
       FS_CLAUDE: join(root, 'tests/fakes/claude.mjs'),
+      FS_TAKES: join(root, 'tests/fakes/takes'),
     });
     this.config = new Config(root);
     const flights = new Flights(this.config);
@@ -55,6 +62,14 @@ export class TestServer {
         void this.jobs.next();
       },
     );
+    this.director = new Director(this.config, flights, this.recordings, () => {});
+    this.remote = new Remote(
+      this.config,
+      this.recordings,
+      this.director,
+      join(this.tmp, 'web'),
+      4481,
+    );
     this.app = await makeServer(
       {
         config: this.config,
@@ -62,6 +77,8 @@ export class TestServer {
         jobs: this.jobs,
         recordings: this.recordings,
         studio,
+        director: this.director,
+        remote: this.remote,
         web: join(this.tmp, 'web'),
         version: 'test',
         origins: [`http://${HOST}`],
@@ -72,9 +89,16 @@ export class TestServer {
   }
   async stop() {
     this.recordings.close();
+    this.director.close();
+    await this.remote.close();
     await this.app.close();
   }
+  /** Also ends a recording that a failed or skipped test left on: its recorder outlives the server. */
   async clear() {
+    if (this.recordings.on) {
+      await this.call('POST', '/api/record/stop', {});
+      await until(() => !this.recordings.on);
+    }
     await this.stop();
     rmSync(this.tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }

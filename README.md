@@ -30,6 +30,22 @@ An NVIDIA graphics card is needed to record and render.
    Keys: Space or K/L play, J back, I/O set the edges, S split, Delete remove, Alt+arrows move, Ctrl+Z undo.
 4. **Publish**: render, then make the publish kit and copy its texts.
 
+### The camera while you fly
+
+With [Shot Director](https://github.com/clement75000/Shot-Director) in the simulator, Flight-Studio can film the outside
+shots. It only moves the camera, never a flight control. Choose on the Record page:
+
+- **Off**: you move the camera.
+- **Suggest**: it offers a shot, and you press **Play this shot**.
+- **Auto**: it plays shots by itself, only when parked with the brake set, or above 1,500 ft over the ground with the
+  autopilot on.
+
+**Give the view back** ends a shot at once. If you pick a view yourself, Auto leaves you alone for two minutes. Before you
+leave, Claude can write a shot plan for the flight. In the air nothing is asked of Claude: rules on your PC follow the plan.
+
+To keep these keys on a phone or tablet, open **Settings**, turn on **Phone or tablet** and press **Show a code**. Windows
+may ask about the network: allow private networks only. The page isn't encrypted, so use it only on a network you trust.
+
 **Open footage** brings in a sim-session folder, a finished Sim-Pilot run or any video. The originals are only read.
 
 Closing the page or the app never ends a recording. Open it again to stop.
@@ -40,7 +56,7 @@ Closing the page or the app never ends a recording. Open it again to stop.
 npx pnpm@12.21.0 install
 npx pnpm dev:mock   # pretend simulator, skills and Claude: http://127.0.0.1:5490
 npx pnpm dev        # the real ones: http://127.0.0.1:5480
-npx pnpm lint && npx pnpm typecheck && npx pnpm test && npx pnpm build && npx pnpm e2e
+npx pnpm lint && npx pnpm typecheck && npx pnpm test && npx pnpm e2e
 ```
 
 See the [roadmap](ROADMAP.md), [the spec](docs/spec.md) and the [decisions](docs/adr/). GPL-3.0-only; [third-party notices](THIRD-PARTY-NOTICES.md).

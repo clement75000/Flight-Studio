@@ -1,19 +1,20 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import type { Recording } from '@flight-studio/core';
+import type { DirectorView, Recording } from '@flight-studio/core';
 import { Elapsed } from '../App';
 import { post } from '../shared/api';
 import { feet, size } from '../shared/format';
 import { errorText, Key, Trouble } from '../shared/ui';
+import { Camera } from './Camera';
 
 /** Read at arm's length while flying: how long, that it works, and two big keys. */
-export function Live({ r }: { r: Recording }) {
+export function Live({ r, d }: { r: Recording; d: DirectorView | null }) {
   const [asking, setAsking] = useState(false);
   const stop = useMutation({ mutationFn: () => post('/api/record/stop') });
   const mark = useMutation({ mutationFn: () => post('/api/record/mark') });
   const ending = r.state === 'finishing' || stop.isSuccess;
   return (
-    <main className="page live">
+    <main className={`page live ${d ? 'directed' : ''}`}>
       <h1 className="rec">
         <i aria-hidden="true" />
         {r.state === 'starting'
@@ -27,6 +28,7 @@ export function Live({ r }: { r: Recording }) {
       <p className="elapsed">
         <Elapsed since={r.startedAt} />
       </p>
+      {d && !ending && <Camera d={d} />}
       <dl className="readouts">
         <div>
           <dt>Phase</dt>

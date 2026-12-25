@@ -6,11 +6,20 @@ import type { ServerResponse } from 'node:http';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { edlSchema, withIds, type AppState, type JobKind } from '@flight-studio/core';
+import {
+  DIRECTOR_MODES,
+  edlSchema,
+  withIds,
+  type AppState,
+  type JobKind,
+  type LiveState,
+} from '@flight-studio/core';
 import type { Config } from './config';
+import type { Director } from './director';
 import type { Flights } from './flights';
 import type { Jobs } from './jobs';
 import type { Recordings } from './recording';
+import type { Remote } from './remote';
 import { Refused, said } from './refused';
 import type { Studio } from './studio';
 
@@ -20,6 +29,8 @@ export interface Parts {
   readonly jobs: Jobs;
   readonly recordings: Recordings;
   readonly studio: Studio;
+  readonly director: Director;
+  readonly remote: Remote;
   readonly web: string;
   readonly version: string;
   readonly origins: readonly string[];
@@ -39,7 +50,7 @@ const CSP =
 const COOKIE = 'flight_studio';
 const same = (a: string, b: string) =>
   a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
-const parse = <T extends z.ZodType>(schema: T, body: unknown): z.infer<T> => {
+export const parse = <T extends z.ZodType>(schema: T, body: unknown): z.infer<T> => {
   const r = schema.safeParse(body ?? {});
   if (!r.success)
     throw new Refused(
@@ -67,21 +78,103 @@ export class Events {
   }
 }
 
-export async function makeServer(p: Parts, events: Events): Promise<FastifyInstance> {
-  const { config, flights, jobs, recordings, studio } = p;
+/** What every server of ours has: safe headers, and errors in words. */
+export function base(): FastifyInstance {
   const app = Fastify({ logger: false, bodyLimit: 4 << 20, forceCloseConnections: true });
-  const signedIn = (cookie: string | undefined) =>
-    (cookie ?? '')
-      .split(/;\s*/)
-      .some((c) => c.startsWith(`${COOKIE}=`) && same(c.slice(COOKIE.length + 1), config.key));
-
-  app.addHook('onRequest', async (q, r) => {
+  app.addHook('onRequest', async (_q, r) => {
     r.headers({
       'content-security-policy': CSP,
       'x-content-type-options': 'nosniff',
       'referrer-policy': 'no-referrer',
       'cross-origin-resource-policy': 'same-origin',
     });
+  });
+  app.setErrorHandler((e, _q, r) => {
+    const status =
+      e instanceof Refused
+        ? e.status
+        : typeof (e as { statusCode?: number }).statusCode === 'number'
+          ? (e as { statusCode: number }).statusCode
+          : 500;
+    void r.code(status).send({ error: said(e) });
+  });
+  return app;
+}
+
+/** The recording while it runs, and its camera. All that a paired phone or tablet can reach. */
+export function liveRoutes(
+  app: FastifyInstance,
+  recordings: Recordings,
+  director: Director,
+  events: Events,
+): void {
+  app.get('/api/live', (): LiveState => ({
+    now: Date.now(),
+    recording: recordings.now,
+    director: director.view,
+  }));
+  app.get('/api/events', (_q, r) => {
+    r.hijack();
+    r.raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
+    r.raw.write('retry: 1500\n\n');
+    events.add(r.raw);
+  });
+  app.post('/api/record/stop', () => {
+    recordings.stop();
+    return { ok: true };
+  });
+  app.post('/api/record/mark', () => {
+    recordings.mark();
+    return { ok: true };
+  });
+  app.post('/api/director/mode', (q) => {
+    director.setMode(parse(z.object({ mode: z.enum(DIRECTOR_MODES) }), q.body).mode);
+    return { ok: true };
+  });
+  app.post('/api/director/play', (q) => {
+    director.play(parse(z.object({ id: z.string() }), q.body).id);
+    return { ok: true };
+  });
+  app.post('/api/director/another', () => {
+    director.another();
+    return { ok: true };
+  });
+  app.post('/api/director/give-back', () => {
+    director.giveBack();
+    return { ok: true };
+  });
+}
+
+/** The web app's files. `page` says which addresses are its pages. */
+export async function webFiles(
+  app: FastifyInstance,
+  web: string,
+  page: (url: string) => boolean,
+): Promise<void> {
+  await app.register(fastifyStatic, {
+    root: web,
+    serve: existsSync(web),
+    wildcard: false,
+    setHeaders: (r, f) => {
+      r.header('cache-control', f.includes('assets') ? 'max-age=31536000, immutable' : 'no-cache');
+    },
+  });
+  app.setNotFoundHandler((q, r) =>
+    q.method === 'GET' && page(q.url) && existsSync(join(web, 'index.html'))
+      ? r.sendFile('index.html')
+      : r.code(404).send({ error: 'There is nothing here.' }),
+  );
+}
+
+export async function makeServer(p: Parts, events: Events): Promise<FastifyInstance> {
+  const { config, flights, jobs, recordings, studio, director, remote } = p;
+  const app = base();
+  const signedIn = (cookie: string | undefined) =>
+    (cookie ?? '')
+      .split(/;\s*/)
+      .some((c) => c.startsWith(`${COOKIE}=`) && same(c.slice(COOKIE.length + 1), config.key));
+
+  app.addHook('onRequest', async (q, r) => {
     // Only this computer, asked for by its own name: a web page elsewhere can't reach in, even by DNS tricks.
     if (!p.origins.includes(`http://${q.headers.host ?? ''}`))
       return r.code(403).send({ error: 'Open Flight-Studio by its own address.' });
@@ -104,15 +197,6 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
     if (q.method !== 'GET' && !p.origins.includes(q.headers.origin ?? ''))
       return r.code(403).send({ error: 'This request came from another page.' });
   });
-  app.setErrorHandler((e, _q, r) => {
-    const status =
-      e instanceof Refused
-        ? e.status
-        : typeof (e as { statusCode?: number }).statusCode === 'number'
-          ? (e as { statusCode: number }).statusCode
-          : 500;
-    void r.code(status).send({ error: said(e) });
-  });
 
   app.get('/health', () => ({ ok: true, app: 'flight-studio' }));
   app.get('/api/state', (): AppState => ({
@@ -122,14 +206,11 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
     recording: recordings.now,
     jobs: jobs.list,
     mock: config.mock,
+    director: director.view,
+    plan: studio.nextPlan(),
   }));
-  app.get('/api/events', (_q, r) => {
-    r.hijack();
-    r.raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
-    r.raw.write('retry: 1500\n\n');
-    events.add(r.raw);
-  });
-  app.put('/api/settings', (q) => {
+  liveRoutes(app, recordings, director, events);
+  app.put('/api/settings', async (q) => {
     const next = (q.body as { library?: unknown } | null)?.library;
     if (recordings.on && next !== undefined && next !== config.settings.library)
       throw new Refused(
@@ -138,6 +219,7 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
       );
     const s = config.save(q.body);
     config.refresh();
+    await remote.apply();
     events.send('state');
     return s;
   });
@@ -213,6 +295,27 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
     return { ok: true };
   });
 
+  // Before the flight ---------------------------------------------------------------------------
+  app.post('/api/plan', (q) => {
+    const words = parse(z.object({ text: z.string().max(2000).default('') }), q.body).text.trim();
+    const moves = [...config.moves.values()].map((x) => x.move);
+    return jobs.add('next', 'plan', (s) => studio.planShots(words, moves, s));
+  });
+  app.delete('/api/plan', () => {
+    rmSync(join(config.data, 'next', 'studio', 'shotplan.json'), { force: true });
+    events.send('state');
+    return { ok: true };
+  });
+  app.get('/api/remote', () => remote.view());
+  app.post('/api/remote/code', () => {
+    remote.newCode();
+    return remote.view();
+  });
+  app.delete('/api/remote/:id', (q) => {
+    remote.forget(parse(at, q.params).id);
+    return remote.view();
+  });
+
   const mode = z.enum(['game', 'app']);
   app.post('/api/record/check', (q) =>
     recordings.preflight(parse(z.object({ mode }), q.body).mode, jobs),
@@ -231,14 +334,6 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
       jobs,
     ),
   );
-  app.post('/api/record/stop', () => {
-    recordings.stop();
-    return { ok: true };
-  });
-  app.post('/api/record/mark', () => {
-    recordings.mark();
-    return { ok: true };
-  });
   app.get('/api/record/test', () => ({ health: recordings.testHealth() }));
   app.post('/api/record/pair', async (q) => {
     await recordings.pair(parse(z.object({ code: z.string() }), q.body).code);
@@ -255,14 +350,8 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
     return { ok: true };
   });
 
-  await app.register(fastifyStatic, {
-    root: p.web,
-    serve: existsSync(p.web),
-    wildcard: false,
-    setHeaders: (r, f) => {
-      r.header('cache-control', f.includes('assets') ? 'max-age=31536000, immutable' : 'no-cache');
-    },
-  });
+  // A page's address has no ending: a file that is not there is told so.
+  await webFiles(app, p.web, (url) => !/^\/(api|media)|\.\w+(\?|$)/.test(url));
   app.get('/media/:id/*', (q, r) => {
     const { id, '*': path } = parse(at.extend({ '*': z.string() }), q.params);
     const type = SHOWN[extname(path).toLowerCase()];
@@ -271,13 +360,5 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
     // Range requests, so a two-hour video seeks at once. The version in the address changes with the file.
     return r.type(type).sendFile(path, flights.folder(id), { cacheControl: true, maxAge: 0 });
   });
-  app.setNotFoundHandler((q, r) =>
-    q.method === 'GET' &&
-    !q.url.startsWith('/api') &&
-    !q.url.startsWith('/media') &&
-    existsSync(join(p.web, 'index.html'))
-      ? r.sendFile('index.html')
-      : r.code(404).send({ error: 'There is nothing here.' }),
-  );
   return app;
 }
