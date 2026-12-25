@@ -2,6 +2,7 @@
    except on a narrow screen, where they are a sheet of their own. */
 .chat-menu {
   position: relative;
+  margin-left: auto;
 }
 .chats-key {
   display: flex;
@@ -124,7 +125,12 @@
 .chat-edge::before {
   content: '';
   position: absolute;
-  inset: -8px;
+}
+.at-side .chat-edge::before {
+  inset: 0 -8px;
+}
+.at-bottom .chat-edge::before {
+  inset: -8px 0;
 }
 .at-side .chat-edge {
   width: 8px;
@@ -290,6 +296,10 @@
   grid-column: 1 / -1;
   font-size: 0.875rem;
 }
+.chat-reply textarea {
+  field-sizing: content;
+  max-height: 30dvh;
+}
 .chat-now {
   display: flex;
   align-items: center;
@@ -363,6 +373,13 @@
 }
 
 @media (max-width: 700px) {
+  /* A job at work has two keys now: its words get a line of their own. */
+  .working {
+    flex-wrap: wrap;
+  }
+  .working .grow {
+    flex-basis: 100%;
+  }
   .bar {
     position: relative;
   }

@@ -81,6 +81,18 @@ function Log({ flight, v }: { flight: string; v: ChatView }) {
     const el = box.current;
     if (el && atEnd) el.scrollTop = el.scrollHeight;
   }, [items, partial, atEnd]);
+  // A window that gets smaller or larger keeps its end in sight too.
+  useEffect(() => {
+    const el = box.current;
+    if (!el || !atEnd) return;
+    const seen = new ResizeObserver(() => {
+      el.scrollTop = el.scrollHeight;
+    });
+    seen.observe(el);
+    return () => {
+      seen.disconnect();
+    };
+  }, [atEnd]);
   const early = Math.max(0, items.length - most);
   const shown = early ? items.slice(early) : items;
   const cut = !on && items.at(-1)?.t !== 'end';
@@ -199,7 +211,7 @@ function Reply({ flight, v }: { flight: string; v: ChatView }) {
         <label htmlFor={`reply-${v.id}`}>Your reply</label>
         <textarea
           id={`reply-${v.id}`}
-          rows={2}
+          rows={1}
           maxLength={CHAT_TEXT}
           value={text}
           placeholder={
