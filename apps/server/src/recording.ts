@@ -25,6 +25,11 @@ const alive = (pid: number) => {
   }
 };
 
+export const remoteCockpitAnswers = (): Promise<boolean> =>
+  fetch('http://127.0.0.1:4380/api/v1/health', { signal: AbortSignal.timeout(2500) })
+    .then((r) => r.ok)
+    .catch(() => false);
+
 /** Starts, watches and ends the recorder process. All its state is in a file, so it is found again after a restart. */
 export class Recordings {
   private readonly statePath: string;
@@ -90,13 +95,16 @@ export class Recordings {
     }
   }
 
-  async preflight(mode: RecordMode, jobs: Jobs): Promise<Check[]> {
+  /** `connected`: the simulator is already known to answer, so it is not asked again. */
+  async preflight(mode: RecordMode, jobs: Jobs, connected = false): Promise<Check[]> {
     this.config.refresh();
     const wanted = new Set([
       'library',
       'ffmpeg',
       'skills',
+      'card',
       'sound',
+      ...(this.config.settings.director === 'off' ? [] : ['camera']),
       ...(mode === 'app' ? ['remote-cockpit'] : []),
     ]);
     const checks = this.config
@@ -120,7 +128,7 @@ export class Recordings {
         text: `${Math.round(free / GB)} GB free, about ${Math.floor(hours)} hours of flight`,
       });
     }
-    const sim = this.config.mock || (await simulatorAnswers());
+    const sim = this.config.mock || connected || (await simulatorAnswers());
     checks.push({
       id: 'simulator',
       name: 'Simulator',
@@ -129,11 +137,7 @@ export class Recordings {
       ...(sim ? {} : { fix: 'Start Microsoft Flight Simulator and load a flight.' }),
     });
     if (mode === 'app') {
-      const up = await fetch('http://127.0.0.1:4380/api/v1/health', {
-        signal: AbortSignal.timeout(2500),
-      })
-        .then((r) => r.ok)
-        .catch(() => false);
+      const up = await remoteCockpitAnswers();
       checks.push({
         id: 'app',
         name: 'Remote Cockpit is running',
@@ -168,7 +172,9 @@ export class Recordings {
     const flight = o.test ? 'test' : (o.flight ?? this.flights.create(o.title || 'Flight'));
     const folder = o.test ? join(this.config.data, 'test') : this.flights.folder(flight);
     if (o.test) rmSync(folder, { recursive: true, force: true });
+    else this.flights.adoptPlan(flight);
     mkdirSync(folder, { recursive: true });
+    rmSync(join(folder, 'STOP'), { force: true }); // here, not in the recorder: Stop may be pressed while it starts
     const n = o.test ? 1 : this.flights.marks(flight).length + 1;
     let take = `${String(n).padStart(2, '0')}-take`;
     for (let k = n + 1; existsSync(join(folder, 'video', take)); k++)

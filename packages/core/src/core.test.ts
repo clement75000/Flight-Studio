@@ -273,6 +273,39 @@ describe('proposals', () => {
     { op: 'move', clip: 'c1', after: 'c2', why: 'w' },
     { op: 'add', after: null, set: { seg: 'a', in: 70, out: 75, title: 'New' }, why: 'w' },
   ];
+  it('keeps clips added at one place in the order given, also after the opening', () => {
+    const add = (from: number, after: string | null): Op => ({
+      op: 'add',
+      after,
+      set: { seg: 'a', in: from, out: from + 5 },
+      why: '',
+    });
+    const at = (ops: Op[]) => applyOps(cut(), ops).clips.map((c) => c.in);
+    const [first, second, third] = cut().clips.map((c) => c.in);
+    expect(at([add(300, 'c1'), add(400, 'c1')])).toEqual([first, 300, 400, second, third]);
+    expect(at([add(300, 'intro'), add(400, null)])).toEqual([300, 400, first, second, third]);
+  });
+  it('splits exactly a second in, whatever the arithmetic says', () => {
+    const c = patchClip(cut(), 'c1', { in: 2.64, out: 5.4, speed: 1 });
+    expect(split(c, 'c1', 2.64 + 0.9999999).clips).toHaveLength(cut().clips.length + 1);
+  });
+  it('counts a second on the screen, not in the footage', () => {
+    const fast = patchClip(cut(), 'c1', { phase: 'Taxi', speed: 6, in: 0, out: 4 });
+    expect(
+      checkCut(fast, { a: 100, b: 100 }, [])
+        .map((p) => p.text)
+        .join(),
+    ).toContain('shorter than a second');
+    expect(trim(fast, 'c1', 'out', 1).clips[0]?.out).toBe(6);
+  });
+  it('changes the opening and the ending, which always keep a title', () => {
+    const before = cut();
+    const op: Op = { op: 'change', clip: 'intro', set: { in: 2, out: 9, title: '' }, why: 'w' };
+    const after = applyOps(before, [op, { ...op, clip: 'outro', set: { title: 'Home' } }]);
+    expect(after.intro).toEqual({ ...before.intro, in: 2, out: 9 });
+    expect(after.outro).toEqual({ ...before.outro, title: 'Home' });
+    expect(describeOp(before, op)).toMatch(/^the opening: /);
+  });
   it('applies the chosen steps, and ignores what is gone', () => {
     expect(applyOps(cut(), ops).clips.map((c) => c.id)).toEqual(['c3', 'c2', 'c1']);
     expect(applyOps(cut(), ops.slice(1, 2)).clips).toHaveLength(2);
@@ -288,7 +321,7 @@ describe('proposals', () => {
       '“Taxi”: shorten by 5 s, play at ×2, title “T”, new caption, phase Taxi, show the app',
       'Remove “clip 3”',
       'Move “Taxi” after “Off”',
-      'Add 1:10 to 1:15 “New” after the intro',
+      'Add 1:10 to 1:15 “New” after the opening',
     ]);
     expect(
       describeOp(cut(), { op: 'change', clip: 'c2', set: { in: 31, out: 51, title: '' }, why: '' }),
@@ -320,6 +353,10 @@ describe('proposals', () => {
 });
 
 describe('the publish kit', () => {
+  it('keeps brackets that belong to a title', () => {
+    const t = readCopy('a.md', '## Titles\n\n1. Madeira (LPMA) in a gale (41 chars)\n');
+    expect(t.parts[0]?.text).toBe('Madeira (LPMA) in a gale');
+  });
   it('reads titles, description, tags and files', () => {
     const p = readCopy(
       'youtube-x.md',

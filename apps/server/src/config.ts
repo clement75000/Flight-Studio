@@ -1,8 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { settingsSchema, type Check, type Settings } from '@flight-studio/core';
+import { moveFolders, readMoves, type Found } from '@flight-studio/sim';
 import {
   findAudioPython,
   findClaude,
@@ -85,6 +87,33 @@ export class Config {
     return this.current;
   }
 
+  /** The studio's scripts encode on the graphics card, so a flight could be recorded but never edited without one. */
+  private get card(): boolean {
+    const { ffmpeg } = this.look();
+    if (this.mock || !ffmpeg) return true;
+    return (this.encodes ??=
+      spawnSync(
+        ffmpeg,
+        [
+          '-v',
+          'error',
+          '-f',
+          'lavfi',
+          '-i',
+          'color=size=640x360:rate=30',
+          '-frames:v',
+          '3',
+          '-c:v',
+          'h264_nvenc',
+          '-f',
+          'null',
+          '-',
+        ],
+        { windowsHide: true, timeout: 15_000 },
+      ).status === 0);
+  }
+  private encodes: boolean | null = null;
+
   private look() {
     return (this.found ??= {
       ffmpeg: findFfmpeg(),
@@ -92,8 +121,18 @@ export class Config {
       claude: findClaude(),
     });
   }
+  private installed: Map<string, Found> | null = null;
+  /** Shot Director's camera moves, as installed in the simulator. */
+  get moves(): Map<string, Found> {
+    return (this.installed ??= readMoves(moveFolders()));
+  }
   refresh(): void {
     this.found = null;
+    this.installed = null;
+  }
+  /** The command that starts Claude Code, or null when it is not installed. */
+  get claudeFound(): string[] | null {
+    return this.look().claude;
   }
   get claude(): string[] {
     const c = this.look().claude;
@@ -151,6 +190,17 @@ export class Config {
         ...(ffmpeg ? {} : { fix: 'winget install --id Gyan.FFmpeg -e' }),
       },
       {
+        id: 'card',
+        name: 'Graphics card',
+        state: this.card ? 'ok' : 'bad',
+        text: this.card ? 'Encodes video' : 'Can’t encode video',
+        ...(this.card
+          ? {}
+          : {
+              fix: 'The studio needs an NVIDIA card with a recent driver, to record and to edit.',
+            }),
+      },
+      {
         id: 'skills',
         name: 'Media skills',
         state: skills ? 'ok' : 'bad',
@@ -176,6 +226,17 @@ export class Config {
           : {
               fix: `python -m venv "${join(this.data, 'audio-venv')}" ; & "${join(this.data, 'audio-venv', 'Scripts', 'python')}" -m pip install pyaudiowpatch`,
             }),
+      },
+      {
+        id: 'camera',
+        name: 'Shot Director',
+        state: this.moves.size ? 'ok' : 'warn',
+        text: this.moves.size
+          ? `${this.moves.size} camera moves`
+          : 'Not found: the camera stays yours to move',
+        ...(this.moves.size
+          ? {}
+          : { fix: 'Install the Shot Director add-on in the simulator’s Community folder.' }),
       },
       {
         id: 'remote-cockpit',

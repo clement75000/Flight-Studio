@@ -16,6 +16,7 @@ import {
 import { clock, readClock } from '../shared/format';
 import { Field, Key, Panel } from '../shared/ui';
 import { useEditor } from './editor';
+import { clipName } from './names';
 import type { Player } from './player';
 
 export function Inspector({
@@ -90,7 +91,7 @@ export function Inspector({
   const at = cut.clips.indexOf(clip);
   const taxi = /taxi/i.test(cut.clips.slice(0, at + 1).findLast((c) => c.phase)?.phase ?? '');
   return (
-    <Panel title={clip.title || clip.phase || `Clip ${at + 1}`} className="inspector">
+    <Panel title={clipName(v, clip)} className="inspector">
       {clip.why && <p className="why">{clip.why}</p>}
       {notes}
       <Text

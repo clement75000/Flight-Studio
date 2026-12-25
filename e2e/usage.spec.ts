@@ -1,0 +1,139 @@
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+
+const data = resolve('.data/e2e');
+const shot = (page: Page, name: string) =>
+  page.screenshot({ path: `test-results/shots/${name}.png`, fullPage: true });
+
+/** Flights with requests of the last weeks, as the studio writes them. */
+function flights(library: string) {
+  const day = 86_400_000;
+  const noon = new Date().setHours(0, 1, 0, 0);
+  const names = ['Hudson at blue hour', 'Innsbruck in the föhn', 'A long way north to Svolvær'];
+  names.forEach((title, f) => {
+    const dir = join(library, `usage-${f}`, 'studio');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'flight.json'), JSON.stringify({ title, at: noon - f * 9 * day }));
+    const rows = ['First cut', 'Note to the editor', 'Critic', 'Publish kit'].map((what, i) => {
+      const split = { in: 1200 + i, out: 5400 * (i + 1), read: 210_000 * (f + 1), write: 38_000 };
+      return {
+        what,
+        model: i === 1 ? 'claude-sonnet-5-6' : 'claude-opus-5-6',
+        tokens: split.in + split.out + split.read + split.write,
+        cost: 0.4 + i * 0.9,
+        at: noon - f * 9 * day - i * day,
+        ...(f === 2 ? {} : { split }),
+      };
+    });
+    writeFileSync(join(dir, 'spent.jsonl'), rows.map((r) => `${JSON.stringify(r)}\n`).join(''));
+  });
+}
+const limits = () => {
+  const at = Date.now();
+  writeFileSync(
+    join(data, 'limits.json'),
+    JSON.stringify([
+      { kind: 'overage', status: 'rejected', used: null, resets: null, at },
+      { kind: 'seven_day', status: 'allowed_warning', used: 0.81, resets: at + 2e8, at },
+      { kind: 'five_hour', status: 'allowed', used: 0.42, resets: at + 7e6, at },
+      { kind: 'seven_day_opus', status: 'allowed', used: 0.2, resets: at - 1000, at: at - 9e8 },
+    ]),
+  );
+};
+
+test('shows what Claude used', async ({ page, baseURL }) => {
+  const errors: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  page.on('pageerror', (e) => errors.push(e.message));
+  const library = join(data, 'flights');
+  mkdirSync(library, { recursive: true });
+  await page.goto(`/?key=${readFileSync(join(data, 'key'), 'utf8').trim()}`);
+  const settings = (monthly: number | null) =>
+    page.request.put('/api/settings', {
+      data: { library, monthly },
+      headers: { origin: baseURL ?? '' },
+    });
+  expect((await settings(5)).ok()).toBe(true);
+  flights(library);
+  rmSync(join(data, 'limits.json'), { force: true });
+
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Usage' }).click();
+  await expect(page.getByText('Not known yet. Claude Code tells them only')).toBeVisible();
+  await shot(page, '12-usage-unknown');
+  limits();
+  await page.reload();
+  await expect(page.getByText(/^42% used, starts over/)).toBeVisible();
+  await expect(page.getByText(/^Not known since it started over/)).toBeVisible();
+  await expect(page.getByText(/Costs are estimates at API prices/)).toBeVisible();
+  await expect(page.getByText('Not split', { exact: true })).toBeVisible();
+
+  // One day at a time, by keyboard and by pointer.
+  const day = page.getByRole('slider', { name: 'Choose a day' });
+  const today = await day.getAttribute('aria-valuetext');
+  await day.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(day).not.toHaveAttribute('aria-valuetext', today ?? '');
+  const box = await day.boundingBox();
+  if (!box) throw new Error('no chart');
+  for (const n of [0, 14, 29]) {
+    await page.mouse.click(box.x + ((n + 0.5) / 30) * box.width, box.y + 40);
+    await expect(day).toHaveValue(String(n));
+  }
+  await expect(day).toHaveAttribute('aria-valuetext', today ?? '');
+  await shot(page, '12-usage');
+  for (const theme of ['night', 'light', 'contrast', 'suite']) {
+    await page.evaluate((t) => (document.documentElement.dataset['theme'] = t), theme);
+    if (theme !== 'suite')
+      await page.screenshot({ path: `test-results/shots/12-usage-${theme}.png` });
+  }
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.screenshot({ path: 'test-results/shots/12-usage-forced.png' });
+  await page.emulateMedia({ forcedColors: 'none' });
+  for (const [name, width, height] of [
+    ['phone', 360, 740],
+    ['phone-wide', 800, 375],
+    ['tablet', 820, 1180],
+    ['wide', 2560, 1080],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await shot(page, `${name}-usage`);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      name,
+    ).toBeLessThanOrEqual(0);
+    const small = await page.evaluate(() =>
+      [...document.querySelectorAll('button, a:not(.skip), summary')]
+        .filter((e) => e.checkVisibility())
+        .map((e) => ({ r: e.getBoundingClientRect(), t: e.textContent }))
+        .filter(({ r }) => r.height < 43.5 || r.width < 43.5)
+        .map(({ t }) => t),
+    );
+    expect(small, name).toEqual([]);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  await page.getByRole('button', { name: 'All time' }).click();
+  await expect(page.getByRole('heading', { name: 'All time' })).toBeVisible();
+  await page.getByRole('button', { name: 'Today' }).click();
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await expect(day).toBeHidden();
+
+  // The month's amount only tells. It is changed under Settings, and is told where Claude is asked too.
+  await expect(page.getByText(/Nothing is blocked/)).toBeVisible();
+  await page.goto('/record');
+  await expect(page.getByText('You are past your amount for this month')).toBeVisible();
+  await page.goto('/usage');
+  await page.getByRole('link', { name: 'Change in Settings' }).click();
+  await page.getByLabel('Tell me when a month costs more than, in dollars').fill('');
+  await shot(page, '12b-settings');
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByRole('button', { name: 'Save settings' })).toBeDisabled();
+  await page.getByRole('link', { name: 'See what Claude used' }).click();
+  await expect(page.getByRole('heading', { name: 'Your own limits' })).toBeVisible();
+  await expect(page.getByText(/Nothing is blocked/)).toBeHidden();
+  expect(errors).toEqual([]);
+});

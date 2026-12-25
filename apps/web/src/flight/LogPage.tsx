@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import type { FlightView, Moment } from '@flight-studio/core';
-import { isOn, media, useJob } from '../shared/api';
+import { isOn, media, useDo, useJob } from '../shared/api';
 import { clock, minutes } from '../shared/format';
 import { Profile } from '../shared/Profile';
-import { Panel } from '../shared/ui';
+import { Key, Panel } from '../shared/ui';
 import { FirstCut } from './FirstCut';
 import { useView } from './FlightFrame';
 
@@ -21,6 +21,7 @@ export function LogPage() {
   const v = useView();
   const [seg, setSeg] = useState('');
   const take = v.takes.find((t) => t.seg === seg) ?? v.takes[0];
+  const act = useDo(v.id);
   const preparing = isOn(useJob(v.id, 'prepare'));
   if (!take)
     return (
@@ -54,11 +55,23 @@ export function LogPage() {
           <Take v={v} seg={take.seg} seconds={take.seconds} key={take.seg} />
         ) : (
           <div className="empty">
-            <p>
-              {preparing
-                ? 'The footage is being prepared. You can leave this page.'
-                : 'This take is not prepared yet. It starts when the recording and other jobs are done.'}
-            </p>
+            {preparing ? (
+              <p>The footage is being prepared. You can leave this page.</p>
+            ) : (
+              <>
+                <p>This take is not prepared yet.</p>
+                <div>
+                  <Key
+                    look="main"
+                    onClick={() => {
+                      act.mutate({ kind: 'prepare' });
+                    }}
+                  >
+                    Prepare the footage
+                  </Key>
+                </div>
+              </>
+            )}
           </div>
         )}
       </div>

@@ -10,12 +10,25 @@ import {
 import { execFileSync } from 'node:child_process';
 
 const args = process.argv.slice(2);
+if (args[0] === '--version') {
+  console.log('2.1.358 (Claude Code)');
+  process.exit(0);
+}
+if (args[0] === 'auth' && args[1] === 'status') {
+  const loggedIn = process.env.FAKE_SIGNED_OUT !== '1';
+  console.log(JSON.stringify({ loggedIn, authMethod: loggedIn ? 'claude.ai' : 'none' }, null, 2));
+  process.exit(loggedIn ? 0 : 1);
+}
 const text = readFileSync(0, 'utf8');
 if (process.env.FAKE_LOG)
   appendFileSync(process.env.FAKE_LOG, `${JSON.stringify({ args, text, cwd: process.cwd() })}\n`);
 const resumed = args.includes('--resume');
 const session = resumed ? args[args.indexOf('--resume') + 1] : 's-1';
 const schema = args.includes('--json-schema') ? args[args.indexOf('--json-schema') + 1] : '';
+if (schema.includes('"$schema"')) {
+  console.error('Error: --json-schema is not a valid JSON Schema: no schema with key or ref');
+  process.exit(1);
+}
 const send = (e) => console.log(JSON.stringify({ ...e, session_id: session }));
 const n = resumed ? 2 : 1; // a continued session reports the total of its requests so far
 const modelUsage = {
@@ -41,7 +54,43 @@ const tool = (name, input) =>
   send({ type: 'assistant', message: { content: [{ type: 'tool_use', name, input }] } });
 
 send({ type: 'system', subtype: 'init' });
-if (schema.includes('"story"')) {
+// As Claude Code 2.1 tells it for an account with a plan: fractions, and seconds since 1970.
+const soon = Math.floor(Date.now() / 1000) + 7200;
+send({
+  type: 'rate_limit_event',
+  uuid: 'r-1',
+  rate_limit_info: {
+    status: 'allowed',
+    rateLimitType: 'five_hour',
+    resetsAt: soon,
+    utilization: 0.42,
+    overageStatus: 'rejected',
+    overageDisabledReason: 'org_level_disabled',
+    isUsingOverage: false,
+    unifiedWindows: {
+      five_hour: { status: 'allowed', utilization: 0.42, resetsAt: soon },
+      seven_day: {
+        status: 'allowed_warning',
+        utilization: 0.81,
+        resetsAt: soon + 3 * 86400,
+        surpassedThreshold: 0.75,
+      },
+    },
+  },
+});
+if (schema.includes('"beats"')) {
+  // The first move offered for each phase, and one that can't be played where it is put.
+  const first = (phase) => new RegExp(`^- (\\S+) \\([^)]*\\b${phase}\\b`, 'm').exec(text)?.[1];
+  end({
+    say: 'A quiet departure, and a coast that comes closer in every shot.',
+    beats: [
+      { phase: 'Gate', move: first('Gate'), why: 'It shows where the flight begins.' },
+      { phase: 'Taxi', move: first('Taxi'), why: 'The aircraft leaves its stand.' },
+      { phase: 'Gate', move: first('Cruise'), why: 'This one is in the wrong place.' },
+      { phase: 'Cruise', move: first('Cruise'), why: 'The sea all around.' },
+    ],
+  });
+} else if (schema.includes('"story"')) {
   const seg = /^- (\S+): (\d+) s/m.exec(text);
   const last = existsSync('studio/fake.json')
     ? JSON.parse(readFileSync('studio/fake.json', 'utf8'))

@@ -1,6 +1,6 @@
 name: CI
 on:
-  push: { branches: [main, dev] }
+  push: { branches: [main] }
   pull_request:
 permissions: { contents: read }
 concurrency: { group: 'ci-${{ github.ref }}', cancel-in-progress: true }
@@ -36,7 +36,6 @@ jobs:
       - *node
       - *install
       - *ffmpeg
-      - run: pnpm build
       - run: pnpm exec playwright install chromium
       - run: pnpm e2e
       - if: failure()

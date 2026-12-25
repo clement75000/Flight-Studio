@@ -44,6 +44,13 @@ export function applyOp(cut: Cut, op: Op): Cut {
   const has = (id: string) => cut.clips.some((c) => c.id === id);
   switch (op.op) {
     case 'change':
+      if (op.clip === 'intro' || op.clip === 'outro') {
+        // The opening and the ending are one real-time shot each, and always have a title.
+        const { in: from, out, title, sub } = op.set;
+        const set = { in: from, out, title: title || undefined, sub };
+        const given = Object.fromEntries(Object.entries(set).filter(([, v]) => v !== undefined));
+        return { ...cut, [op.clip]: { ...cut[op.clip], ...given } };
+      }
       return has(op.clip)
         ? patchClip(cut, op.clip, { ...(op.set as Partial<Clip>), why: op.why })
         : cut;
@@ -62,15 +69,26 @@ export function applyOp(cut: Cut, op: Op): Cut {
   }
 }
 
-/** The cut with the chosen steps applied, in order. */
-export const applyOps = (cut: Cut, ops: readonly Op[]): Cut => ops.reduce(applyOp, cut);
+/** The cut with the chosen steps applied, in order. Clips added at one place keep the order given. */
+export function applyOps(cut: Cut, ops: readonly Op[]): Cut {
+  const last = new Map<string | null, string>();
+  return ops.reduce((now, op) => {
+    if (op.op !== 'add') return applyOp(now, op);
+    const anchor = op.after === 'intro' ? null : op.after;
+    const id = nextId(now);
+    const next = applyOp(now, { ...op, after: last.get(anchor) ?? anchor });
+    last.set(anchor, id);
+    return next;
+  }, cut);
+}
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 /** One step in plain words, for the list of proposed changes. */
 export function describeOp(cut: Cut, op: Op): string {
   const name = (id: string | null) => {
-    if (id === null) return 'the intro';
+    if (id === null || id === 'intro') return 'the opening';
+    if (id === 'outro') return 'the ending';
     const c = cut.clips.find((x) => x.id === id);
     return c
       ? `“${c.title || c.phase || c.sub || `clip ${cut.clips.indexOf(c) + 1}`}”`
@@ -78,7 +96,10 @@ export function describeOp(cut: Cut, op: Op): string {
   };
   switch (op.op) {
     case 'change': {
-      const c = cut.clips.find((x) => x.id === op.clip);
+      const c =
+        op.clip === 'intro' || op.clip === 'outro'
+          ? { ...cut[op.clip], speed: 1 }
+          : cut.clips.find((x) => x.id === op.clip);
       const parts: string[] = [];
       if (c && (op.set.in !== undefined || op.set.out !== undefined)) {
         const d =

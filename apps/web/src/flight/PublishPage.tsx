@@ -3,6 +3,7 @@ import type { CopyPart, FlightView } from '@flight-studio/core';
 import { flightUrl, isOn, media, post, useDo, useJob, useKit } from '../shared/api';
 import { size } from '../shared/format';
 import { errorText, Key, Panel, Trouble } from '../shared/ui';
+import { Usual } from '../usage/Usual';
 import { useView } from './FlightFrame';
 
 export function PublishPage() {
@@ -64,6 +65,10 @@ export function PublishPage() {
             Claude makes five thumbnails, titles, a description with chapters, and tags. You post
             them yourself: the studio never uploads anything.
           </p>
+          <p className="quiet">
+            This is Claude’s longest job: about 10 minutes, and $3 to $4 at API prices for a short
+            film with Opus. A smaller model, under Settings, costs less.
+          </p>
           <Key
             {...(film?.current && v.stage !== 'published' ? { look: 'main' as const } : {})}
             disabled={busy || !film}
@@ -73,6 +78,7 @@ export function PublishPage() {
           >
             {v.stage === 'published' ? 'Make it again' : 'Make the publish kit'}
           </Key>
+          <Usual of={[{ kind: 'Publish kit' }]} />
         </Panel>
         {act.error && <Trouble>{errorText(act.error)}</Trouble>}
       </aside>

@@ -1,17 +1,179 @@
 /* The only file with colours. A colour-grading room is painted neutral grey so the picture is judged
-   correctly; so is this. Yellow is only ever Claude's proposals, red only ever recording. */
-:root {
+   correctly; so is this. Yellow is only ever Claude's proposals, red only ever recording.
+
+   Every theme gives a value to the same names. `data-theme` on <html> chooses one (shared/theme.ts), and on any
+   other element shows that theme there. What each name is for:
+   suite, panel, well      the page, a panel on it, and what is sunk into it (fields, bars, tracks)
+   key, key-down           a button, and one that is pressed or pointed at
+   picked                  the chosen one of a row: a tab, a page, a moment
+   lit, unlit              the parts of the flight that are in the film, and those that are not
+   *-edge (of those)       a line around it, only where the greys alone don't separate enough
+   ink, quiet, on-ink      text, lesser text, and text on a surface filled with ink
+   edge, line, focus       the border of a field, a faint line, the focus ring
+   halo                    around a marker that crosses the picture, when the marker is dark
+   pencil, record          a surface filled with yellow or red; on-* is the text on it
+   pencil-line, record-mark  the same colour as an outline or a dot, seen against the room
+   screen, on-screen, caption  the picture, and words laid over it: the same in every theme, as in the film */
+:root,
+[data-theme='suite'] {
+  color-scheme: dark;
   --suite: #2b2d2f;
   --panel: #383b3d;
+  --panel-edge: transparent;
   --well: #1e2021;
   --key: #4a4e50;
   --key-down: #5a5f61;
+  --key-edge: transparent;
+  --picked: #383b3d;
+  --picked-edge: transparent;
+  --lit: #5a5f61;
+  --unlit: #1e2021;
   --ink: #ecedeb;
+  --on-ink: #1e2021;
   --quiet: #aeb3b4;
   --edge: #8f9598;
   --line: #4d5153;
+  --focus: #ecedeb;
+  --halo: transparent;
   --pencil: #f2c230;
+  --pencil-line: #f2c230;
+  --on-pencil: #1e2021;
   --record: #e5484d;
-  --on-light: #1e2021;
+  --record-mark: #e85358;
+  --on-record: #0f1011;
   --screen: #000000;
+  --on-screen: #ecedeb;
+  --caption: #1e2021;
+  --wave: none; /* the sound's picture is drawn in white */
+}
+
+/* For a dark room while flying: less light, softer white. */
+[data-theme='night'] {
+  color-scheme: dark;
+  --suite: #111213;
+  --panel: #1b1d1e;
+  --panel-edge: transparent;
+  --well: #090a0a;
+  --key: #2b2e2f;
+  --key-down: #393d3e;
+  --key-edge: transparent;
+  --picked: #262829;
+  --picked-edge: transparent;
+  --lit: #393d3e;
+  --unlit: #090a0a;
+  --ink: #c6c8c7;
+  --on-ink: #111213;
+  --quiet: #929798;
+  --edge: #747a7c;
+  --line: #323637;
+  --focus: #c6c8c7;
+  --halo: transparent;
+  --pencil: #cba128;
+  --pencil-line: #cba128;
+  --on-pencil: #111213;
+  --record: #d9484d;
+  --record-mark: #d9484d;
+  --on-record: #090a0a;
+  --screen: #000000;
+  --on-screen: #ecedeb;
+  --caption: #1e2021;
+  --wave: none; /* the sound's picture is drawn in white */
+}
+
+/* For a bright room. The yellow stays yellow; its lines are darker to be seen. */
+[data-theme='light'] {
+  color-scheme: light;
+  --suite: #d5d7d7;
+  --panel: #e5e6e6;
+  --panel-edge: transparent;
+  --well: #f5f6f6;
+  --key: #c3c6c7;
+  --key-down: #b0b4b5;
+  --key-edge: transparent;
+  --picked: #b9bdbe;
+  --picked-edge: transparent;
+  --lit: #f5f6f6;
+  --unlit: #b0b4b5;
+  --ink: #1e2021;
+  --on-ink: #f5f6f6;
+  --quiet: #474c4e;
+  --edge: #6a7072;
+  --line: #b4b8b9;
+  --focus: #1e2021;
+  --halo: #f5f6f6;
+  --pencil: #f2c230;
+  --pencil-line: #7d5f00;
+  --on-pencil: #1e2021;
+  --record: #c4262c;
+  --record-mark: #c4262c;
+  --on-record: #ffffff;
+  --screen: #000000;
+  --on-screen: #ecedeb;
+  --caption: #1e2021;
+  --wave: invert(1); /* the sound's picture is drawn in white */
+}
+
+/* Black and white, with an edge around everything. */
+[data-theme='contrast'] {
+  color-scheme: dark;
+  --suite: #000000;
+  --panel: #141414;
+  --panel-edge: #a6a6a6;
+  --well: #000000;
+  --key: #1f1f1f;
+  --key-down: #454545;
+  --key-edge: #ffffff;
+  --picked: #333333;
+  --picked-edge: #ffffff;
+  --lit: #454545;
+  --unlit: #000000;
+  --ink: #ffffff;
+  --on-ink: #000000;
+  --quiet: #e0e0e0;
+  --edge: #ffffff;
+  --line: #8c8c8c;
+  --focus: #ffffff;
+  --halo: transparent;
+  --pencil: #ffd633;
+  --pencil-line: #ffd633;
+  --on-pencil: #000000;
+  --record: #ff6b70;
+  --record-mark: #ff6b70;
+  --on-record: #000000;
+  --screen: #000000;
+  --on-screen: #ecedeb;
+  --caption: #1e2021;
+  --wave: none; /* the sound's picture is drawn in white */
+}
+
+/* A contrast theme of Windows replaces them all. The picture stays as it is. */
+@media (forced-colors: active) {
+  :root,
+  :root[data-theme] {
+    color-scheme: light dark;
+    --suite: Canvas;
+    --panel: Canvas;
+    --panel-edge: CanvasText;
+    --well: Canvas;
+    --key: ButtonFace;
+    --key-down: color-mix(in srgb, CanvasText 25%, Canvas);
+    --key-edge: ButtonText;
+    --picked: Canvas;
+    --picked-edge: Highlight;
+    --lit: color-mix(in srgb, CanvasText 25%, Canvas);
+    --unlit: Canvas;
+    --ink: CanvasText;
+    --on-ink: Canvas;
+    --quiet: CanvasText;
+    --edge: CanvasText;
+    --line: GrayText;
+    --focus: Highlight;
+    --halo: Canvas;
+    --pencil: Highlight;
+    --pencil-line: Highlight;
+    --on-pencil: HighlightText;
+    --record: ButtonText;
+    --record-mark: CanvasText;
+    --on-record: ButtonFace;
+  }
 }

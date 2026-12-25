@@ -1,9 +1,19 @@
 import nodeSimConnect from 'node-simconnect';
 import type { Sample } from '@flight-studio/core';
+import { AFTER_QUIT_MS, isClosing, RETRY_MS, sawQuit } from './reach';
+
+export * from './shot-director';
+export * from './moves';
 
 // node-simconnect is CommonJS: its names come from the default import.
-const { open, Protocol, SimConnectConstants, SimConnectDataType, SimConnectPeriod } =
-  nodeSimConnect;
+const {
+  DataRequestFlag,
+  open,
+  Protocol,
+  SimConnectConstants,
+  SimConnectDataType,
+  SimConnectPeriod,
+} = nodeSimConnect;
 
 export interface SimListener {
   readonly onSample: (s: Sample) => void;
@@ -35,7 +45,19 @@ const VARS: readonly (readonly [string, string])[] = [
 ];
 const TELEMETRY = 1;
 const TITLE = 2;
-const RETRY_MS = 5000;
+const FBW = 3;
+const MODEL = 4;
+/** FlyByWire's aircraft fly on their own autopilot: the simulator's `AUTOPILOT MASTER` says nothing about it. */
+const FBW_VARS = ['L:A32NX_AUTOPILOT_1_ACTIVE', 'L:A32NX_AUTOPILOT_2_ACTIVE'];
+/** By type, not by name: a livery's title seldom says FlyByWire. The default A320neo is caught too, and then
+ * reads as flown by hand, which only makes Auto wait. */
+const MAYBE_FBW = /A32NX|A380|A320|A20N|A388|FlyByWire|FBW/i;
+
+/** Whether an autopilot flies, as far as it can be known: when in doubt, no. */
+export function autopilotOn(o: { name: string; master: boolean; fbw: boolean | null }): boolean {
+  // The variables outlive the aircraft: after a change to another one, they still tell of the last.
+  return MAYBE_FBW.test(o.name) ? o.fbw === true : o.name !== '' && o.master;
+}
 
 /** The order of VARS, as a sample. SimConnect's pitch and bank are positive down and left: turned round. */
 export function toSample(v: readonly number[], at: number): Sample {
@@ -67,18 +89,18 @@ export function watchSimulator(name: string, l: SimListener): { stop: () => void
   let stopped = false;
   let close = () => {};
   let timer: NodeJS.Timeout | undefined;
-  const again = () => {
-    if (!stopped) timer = setTimeout(() => void connect(), RETRY_MS);
+  const again = (ms = RETRY_MS) => {
+    if (!stopped) timer = setTimeout(() => void connect(), ms);
   };
   const connect = async () => {
     try {
       const { handle } = await open(name, Protocol.KittyHawk);
       let up = true;
-      const gone = () => {
+      const gone = (ms?: number) => {
         if (up) {
           up = false;
           l.onLink(false);
-          again();
+          again(ms);
         }
       };
       close = () => {
@@ -89,21 +111,45 @@ export function watchSimulator(name: string, l: SimListener): { stop: () => void
         close();
         return;
       }
-      handle.on('quit', gone);
-      handle.on('close', gone);
-      handle.on('error', gone);
+      // It is closing: let go at once, and don't come back while it does.
+      handle.on('quit', () => {
+        sawQuit();
+        gone(AFTER_QUIT_MS);
+        handle.close();
+      });
+      handle.on('close', () => {
+        gone();
+      });
+      handle.on('error', () => {
+        gone();
+      });
       for (const [variable, unit] of VARS)
         handle.addToDataDefinition(TELEMETRY, variable, unit, SimConnectDataType.FLOAT64);
       handle.addToDataDefinition(TITLE, 'TITLE', null, SimConnectDataType.STRING256);
+      handle.addToDataDefinition(MODEL, 'ATC MODEL', null, SimConnectDataType.STRING256);
+      // On their own: a variable the simulator refuses must not shift the others.
+      for (const v of FBW_VARS)
+        handle.addToDataDefinition(FBW, v, 'number', SimConnectDataType.FLOAT64);
+      const plane = { title: '', model: '', fbw: null as boolean | null };
       handle.on('simObjectData', (r) => {
-        if (r.requestID === TELEMETRY)
-          l.onSample(
-            toSample(
-              VARS.map(() => r.data.readFloat64()),
-              Date.now(),
-            ),
+        if (r.requestID === TELEMETRY) {
+          const s = toSample(
+            VARS.map(() => r.data.readFloat64()),
+            Date.now(),
           );
-        else if (r.requestID === TITLE) l.onAircraft(r.data.readString256());
+          const name = plane.title && `${plane.title} ${plane.model}`;
+          l.onSample({
+            ...s,
+            autopilot: autopilotOn({ name, master: s.autopilot, fbw: plane.fbw }),
+          });
+        } else if (r.requestID === FBW) {
+          if (r.data.remaining() >= 8 * FBW_VARS.length)
+            plane.fbw = FBW_VARS.map(() => r.data.readFloat64()).some((v) => v > 0.5);
+        } else if (r.requestID === MODEL) plane.model = r.data.readString256();
+        else if (r.requestID === TITLE) {
+          plane.title = r.data.readString256();
+          l.onAircraft(plane.title);
+        }
       });
       handle.requestDataOnSimObject(
         TELEMETRY,
@@ -111,11 +157,19 @@ export function watchSimulator(name: string, l: SimListener): { stop: () => void
         SimConnectConstants.OBJECT_ID_USER,
         SimConnectPeriod.SECOND,
       );
+      for (const id of [MODEL, TITLE])
+        handle.requestDataOnSimObject(
+          id,
+          id,
+          SimConnectConstants.OBJECT_ID_USER,
+          SimConnectPeriod.SECOND, // the aircraft may be changed
+          DataRequestFlag.DATA_REQUEST_FLAG_CHANGED,
+        );
       handle.requestDataOnSimObject(
-        TITLE,
-        TITLE,
+        FBW,
+        FBW,
         SimConnectConstants.OBJECT_ID_USER,
-        SimConnectPeriod.ONCE,
+        SimConnectPeriod.SECOND,
       );
       l.onLink(true);
     } catch {
@@ -134,6 +188,7 @@ export function watchSimulator(name: string, l: SimListener): { stop: () => void
 
 /** Is a simulator answering right now? */
 export async function simulatorAnswers(timeoutMs = 2500): Promise<boolean> {
+  if (isClosing()) return false;
   return new Promise((resolve) => {
     const w = watchSimulator('Flight-Studio check', {
       onSample: () => {},

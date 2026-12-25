@@ -1,4 +1,12 @@
-import { cutSeconds, layout, type Cut, type FlightView } from '@flight-studio/core';
+import {
+  cutSeconds,
+  layout,
+  movesFor,
+  type Cut,
+  type FlightView,
+  type Move,
+  type Phase,
+} from '@flight-studio/core';
 
 const RULES = `Rules of the cut. The edit engine refuses a cut that breaks the first five.
 1. Times are seconds of the take's video (the stamp on each frame of the sheets).
@@ -6,7 +14,7 @@ const RULES = `Rules of the cut. The edit engine refuses a cut that breaks the f
 3. Real time everywhere. Only clips whose phase contains "Taxi" may have speed above 1 (4 to 6 on straights). Cut dead time out instead: split around the wait.
 4. Every shot listed under LOCKED was set up by the pilot for the film: one clip must cover each from start to end, at speed 1. Never drop, cut into or speed one up.
 5. No clip under 1 s, and none past the end of its take.
-6. Someone who has never flown must always know where the flight is. Give the first clip of each part a phase; add a title or a short sub only when it tells the viewer something the picture does not. Use only facts given here or visible in the frames.
+6. Someone who has never flown must always know where the flight is. Give the first clip of each part a phase; add a title or a short sub only when it tells the viewer something the picture does not. Use only facts given here or visible in the frames. Before you answer, check every title, sub and phase against the frames of its own clip: a claim the picture contradicts (land out of sight, sunset, runway ahead) spoils the film.
 7. The aircraft is the star. Prefer exteriors and marked moments; keep takeoff and landing whole. Vary the framing; no clip that repeats the one before it.
 8. No hand-flown camera drift, menus, pauses or frozen picture. The PROBLEMS list says where the picture froze.
 9. pip shows the pilot's app: "auto" unless there is a reason; "off" on exteriors.
@@ -36,6 +44,20 @@ export function flightFacts(
   const part = (name: string, list: FlightView['moments']) => {
     if (list.length) rows.push(name, ...list.slice(0, 250).map(line));
   };
+  // A height about every half minute, so titles can state it.
+  let last = -Infinity;
+  let take = '';
+  const heights: string[] = [];
+  for (const p of v.profile) {
+    if (p.seg === take && p.t - last < Math.max(30, v.seconds / 100)) continue;
+    heights.push(
+      `${p.seg === take ? '' : `${p.seg}: `}${p.t.toFixed(0)}=${Math.round(p.alt / 10) * 10}`,
+    );
+    take = p.seg;
+    last = p.t;
+  }
+  if (heights.length)
+    rows.push('ALTITUDE (measured: seconds=feet above sea level)', heights.join(' '));
   if (v.best.length)
     rows.push(
       'LOCKED',
@@ -112,7 +134,7 @@ export function notePrompt(facts: string, cut: Cut, note: string): string {
 
 THE NOTE: ${JSON.stringify(note)}
 
-Name clips by their id (c1, c2…). "after": null puts a clip right after the intro. The intro and outro can't be changed this way: say so if the note needs it. If the note can't be done with this footage, propose nothing and say why.
+Name clips by their id (c1, c2…). "after": null puts a clip right after the intro. The intro and outro can be changed too, by the ids "intro" and "outro" (in, out, title, sub, within their own take), but not moved or removed. If the note can't be done with this footage, propose nothing and say why.
 
 ${RULES}
 
@@ -124,7 +146,7 @@ ${cutText(cut)}
 }
 
 export function criticPrompt(facts: string, cut: Cut): string {
-  return `You are a demanding film critic who is shown the plan of a flight film before it is rendered. You did not make it. Say what a viewer would feel: where it drags, what is never explained, whether the opening earns attention, whether the ending lands, repeated shots, missing payoffs. Judge only what the plan and the facts show. At most 8 findings, the most serious first; if it is good, say so and give few. "fix" is one instruction the pilot could send to the editor as it is.
+  return `You are a demanding film critic who is shown the plan of a flight film before it is rendered. You did not make it. Say what a viewer would feel: where it drags, what is never explained, whether the opening earns attention, whether the ending lands, repeated shots, missing payoffs. Judge only what the plan and the facts show. At most 8 findings, the most serious first; if it is good, say so and give few. "fix" is one instruction the pilot could send to the editor as it is; the editor can trim, retitle, add, move and remove clips and change the intro and outro, but the edit always ends on the outro.
 
 ${facts}
 
@@ -144,4 +166,33 @@ Make the publish kit for the finished film \`final.mp4\` in this folder (the pro
 - Finish by running the skill's publish.mjs on this folder and fixing its faults.
 
 The story: ${JSON.stringify(v.story)}`;
+}
+
+export function shotPlanPrompt(
+  words: string,
+  phases: readonly Phase[],
+  moves: readonly Move[],
+): string {
+  return `You are the camera director of a flight film made in Microsoft Flight Simulator. The pilot is about to fly. Plan the exterior shots to film on the way, so that the film has a story: where we are, what is at stake, how it ends.
+
+THE PILOT SAYS: ${words ? JSON.stringify(words) : 'nothing: plan a varied, calm flight film.'}
+
+The camera moves there are, and the phases each can be played in:
+${moves
+  .map((m) => ({ m, at: phases.filter((p) => movesFor(moves, p).some((x) => x.id === m.id)) }))
+  .filter(({ at }) => at.length)
+  .map(
+    ({ m, at }) =>
+      `- ${m.id} (${m.seconds.toFixed(0)} s; ${at.join(', ')}): ${m.title}. ${m.description}`,
+  )
+  .join('\n')}
+
+Rules:
+1. Use only these moves, each in one of its phases. List the shots in the order of the flight.
+2. Two to four shots a phase, up to six in a long cruise. They play minutes apart; the rest of the time the pilot has the view.
+3. Vary size, side and movement from one shot to the next. Use a move twice only when the light or the place will have changed.
+4. Pick gear and wheel moves only where the gear is down, and propeller moves only for a propeller aircraft.
+5. "why" is one short sentence the pilot reads just before the shot: what it brings to the film. State only what the pilot told you; you can't know the weather or the light.
+
+"say" is the idea of the film in one or two plain sentences.`;
 }

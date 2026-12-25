@@ -1,7 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { MODELS, type Settings } from '@flight-studio/core';
 import { call, queries, useAppState } from '../shared/api';
+import { AppearancePanel } from '../shared/Appearance';
+import { RemotePanel } from './RemotePanel';
 import { Checks, errorText, Field, Key, Panel, Trouble } from '../shared/ui';
 
 const MODEL: Record<(typeof MODELS)[number], string> = {
@@ -14,13 +17,17 @@ const MODEL: Record<(typeof MODELS)[number], string> = {
 
 export function SettingsPage() {
   const state = useAppState().data;
-  return state ? <Form saved={state.settings} key={JSON.stringify(state.settings)} /> : null;
+  if (!state) return null;
+  // Set elsewhere, at once: saving this form must not put them back.
+  const { remote: _remote, director: _director, ...saved } = state.settings;
+  return <Form saved={saved} key={JSON.stringify(saved)} />;
 }
+type Saved = Omit<Settings, 'remote' | 'director'>;
 
-function Form({ saved }: { saved: Settings }) {
+function Form({ saved }: { saved: Saved }) {
   const state = useAppState().data;
   const [s, setS] = useState(saved);
-  const put = <K extends keyof Settings>(k: K, v: Settings[K]) => {
+  const put = <K extends keyof Saved>(k: K, v: Saved[K]) => {
     setS({ ...s, [k]: v });
   };
   const save = useMutation({
@@ -91,17 +98,6 @@ function Form({ saved }: { saved: Settings }) {
                 <option value="gfxcapture">Game window only (new)</option>
               </select>
             </Field>
-            <Field label="Video encoder">
-              <select
-                value={s.encoder}
-                onChange={(e) => {
-                  put('encoder', e.target.value === 'libx264' ? 'libx264' : 'h264_nvenc');
-                }}
-              >
-                <option value="h264_nvenc">NVIDIA graphics card (recommended)</option>
-                <option value="libx264">Processor (slows the simulator)</option>
-              </select>
-            </Field>
             <Field
               label="Position of the Remote Cockpit window"
               hint="Left and top in pixels, such as 1920,0. Empty: placed for you."
@@ -145,16 +141,37 @@ function Form({ saved }: { saved: Settings }) {
                 }}
               />
             </Field>
+            <Field
+              label="Tell me when a month costs more than, in dollars"
+              hint="Empty: never. It only tells you, and stops nothing."
+            >
+              <input
+                type="number"
+                min={1}
+                step={1}
+                value={s.monthly ?? ''}
+                onChange={(e) => {
+                  put('monthly', e.target.value === '' ? null : Number(e.target.value));
+                }}
+              />
+            </Field>
+            <Link className="key" to="/usage">
+              See what Claude used
+            </Link>
           </Panel>
           {save.error && <Trouble>{errorText(save.error)}</Trouble>}
           <Key type="submit" look="main" disabled={!changed || save.isPending}>
             Save settings
           </Key>
         </div>
-        <Panel title="On this computer">
-          <Checks list={state?.tools ?? []} />
-          <p className="quiet">Version {state?.version}</p>
-        </Panel>
+        <div className="stack">
+          <AppearancePanel />
+          <RemotePanel />
+          <Panel title="On this computer">
+            <Checks list={state?.tools ?? []} />
+            <p className="quiet">Version {state?.version}</p>
+          </Panel>
+        </div>
       </form>
     </main>
   );

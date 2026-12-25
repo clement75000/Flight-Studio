@@ -2,13 +2,11 @@ import { pathToFileURL } from 'node:url';
 import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Health } from '@flight-studio/core';
+import { run } from './run';
 
-interface CheckTake {
-  checkVideo: (
-    file: string,
-    o: { ffprobe: string },
-  ) => { duration: number; realFps: number; freezes: { at: number; ms: number }[] };
-  checkSound: (file: string) => { gaps: [number, number][] };
+interface Checked {
+  readonly v: { duration: number; realFps: number; freezes: { at: number; ms: number }[] };
+  readonly gaps: number;
 }
 export interface Measured {
   readonly health: Health;
@@ -22,13 +20,20 @@ export async function measure(
   take: string,
   folder: string,
 ): Promise<Measured> {
-  const check = (await import(
-    pathToFileURL(join(skills, 'sim-session', 'scripts', 'check-take.mjs')).href
-  )) as CheckTake;
-  const v = check.checkVideo(join(folder, 'game.mkv'), { ffprobe });
+  // In a process of its own: it reads the whole take, and the app must answer meanwhile.
   const wav = join(folder, 'game.wav');
   const heard = existsSync(wav) && statSync(wav).size > 5000;
-  const gaps = heard ? check.checkSound(wav).gaps.length : 0;
+  const module = pathToFileURL(join(skills, 'sim-session', 'scripts', 'check-take.mjs')).href;
+  const code = `const m = await import(${JSON.stringify(module)}); const [, video, wav, ffprobe] = process.argv; console.log('\\n' + JSON.stringify({ v: m.checkVideo(video, { ffprobe }), gaps: wav ? m.checkSound(wav).gaps.length : 0 }));`;
+  const out = await run(process.execPath, [
+    '--input-type=module',
+    '-e',
+    code,
+    join(folder, 'game.mkv'),
+    heard ? wav : '',
+    ffprobe,
+  ]);
+  const { v, gaps } = JSON.parse(out.trim().split('\n').at(-1) ?? '') as Checked;
   return {
     health: judge(take, v.duration, v.realFps, v.freezes, gaps, heard ? peakDb(wav) : null),
     freezes: v.freezes,

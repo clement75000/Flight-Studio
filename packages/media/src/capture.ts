@@ -15,16 +15,7 @@ export interface CaptureOptions {
  * freezes are measured afterwards.
  */
 export function captureArgs(o: CaptureOptions): string[] {
-  const head = [
-    '-hide_banner',
-    '-loglevel',
-    'error',
-    '-y',
-    '-progress',
-    'pipe:1',
-    '-stats_period',
-    '1',
-  ];
+  const head = ['-hide_banner', '-loglevel', 'error', '-y', '-nostats'];
   const nvenc = o.encoder === 'h264_nvenc';
   const encode = nvenc
     ? ['-c:v', 'h264_nvenc', '-preset', 'p4', '-cq', '21', '-bf', '0']

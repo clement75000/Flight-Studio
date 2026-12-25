@@ -6,16 +6,16 @@ separate recorder process. TypeScript, pnpm, no database. Spec: `docs/spec.md`; 
 ## Commands
 
 `pnpm dev:mock` (page :5490, server :4490), `pnpm dev` (:5480, :4480), `pnpm lint`, `pnpm typecheck`, `pnpm test`,
-`pnpm test:coverage`, `pnpm build`, `pnpm e2e` (needs a build; port 4491, or `E2E_PORT`), `pnpm run package` (release zip).
+`pnpm test:coverage`, `pnpm build`, `pnpm e2e` (builds first; ports 4491-4492, or `E2E_PORT` and the next), `pnpm run package` (release zip).
 One test file: `pnpm vitest run apps/server/src/path.test.ts`. pnpm is pinned in `package.json`; `npx pnpm@<version>` works.
 
 ## Map
 
-- `packages/core`: pure. Schemas, phases, moments, the cut (`edl.ts`), proposals, publish copy. Shared with the web app.
-- `packages/sim`: SimConnect telemetry. `packages/media`: ffmpeg, capture, health, calls to the skill scripts.
+- `packages/core`: pure. Schemas, phases, moments, the cut (`edl.ts`), proposals, publish copy, the live director's rules (`director.ts`). Shared with the web app.
+- `packages/sim`: SimConnect telemetry, Shot Director's data link and camera moves. `packages/media`: ffmpeg, capture, health, calls to the skill scripts.
 - `apps/recorder`: films one take. Ends on a `STOP` file in the flight's folder; writes its state to `recording.json`.
-- `apps/server`: `flights.ts` (folders), `jobs.ts` (queue), `studio.ts` (work behind each button), `claude.ts` (runs Claude Code), `prompts.ts`, `http.ts`.
-- `apps/web`: `flight/player.ts` plays the cut from preview copies; `flight/editor.ts` holds the cut, undo and autosave.
+- `apps/server`: `flights.ts` (folders), `jobs.ts` (queue), `studio.ts` (work behind each button), `claude.ts` (runs Claude Code), `prompts.ts`, `http.ts`, `usage.ts` (what Claude used, the plan's limits), `director.ts` (runs the live director), `remote.ts` (the phone's own server, port + 1), `links.ts` (what is connected; its light link to the simulator exists only while a page is open and nothing is recorded).
+- `apps/web`: `flight/player.ts` plays the cut from preview copies; `flight/editor.ts` holds the cut, undo and autosave; `shared/server-link.ts` follows the server and comes back by itself; `topbar/` is the bar's right end.
 - `tests/fakes`: stand-ins for the skills and Claude Code. Keep their arguments and messages equal to the real ones.
 
 ## Rules
@@ -25,6 +25,8 @@ One test file: `pnpm vitest run apps/server/src/path.test.ts`. pnpm is pinned in
 - Nothing heavy runs while recording. Never write to footage opened from elsewhere: files may be hard links to the user's originals, so replace, never write in place.
 - Claude gets the least it needs per step (`argsFor`), and every answer passes a schema. Proposals change nothing until accepted.
 - Never upload or post anything.
-- Colours live only in `apps/web/src/theme.css`: yellow is Claude's proposals, red is recording. Contrast is tested.
+- The live director only moves the camera. Auto fails closed: unknown or old flight data means it waits (ADR 0005).
+- The main server stays on 127.0.0.1. A new route is not for the phone unless it is in `liveRoutes` (ADR 0006).
+- Colours live only in `apps/web/src/theme.css`: yellow is Claude's proposals, red is recording. Every theme has the same names; contrast is tested in each. `shared/theme.ts` chooses one, and `public/theme.js` does the same before the first paint.
 - Words on screen: plain, sentence case, no jargon. Errors say what happened and what to do.
-- Conventional Commits with a scope. Branch from `dev`, PR to `dev`; releases merge `dev` into `main`.
+- Conventional Commits with a scope. `main` is the only lasting branch: branch from it, PR to it, and merge only when CI is green. A release is a version bump and a `v*` tag on `main`.

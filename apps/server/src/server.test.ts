@@ -1,5 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { findFfmpeg } from '@flight-studio/media';
@@ -62,6 +70,53 @@ it('opens footage from elsewhere and never changes it', async () => {
   expect(existsSync(join(dir, 'segments'))).toBe(false);
 }, 60_000);
 
+it('never writes over footage when two files have the same take name, and copies what it cannot link', async () => {
+  const dir = join(s.tmp, 'twins');
+  mkdirSync(dir);
+  for (const [name, colour] of [
+    ['my flight.mp4', 'red'],
+    ['my-flight.mp4', 'blue'],
+  ])
+    spawnSync(findFfmpeg() ?? '', [
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      `color=${colour}:size=320x180:rate=30:duration=8`,
+      '-pix_fmt',
+      'yuv420p',
+      join(dir, name ?? ''),
+    ]);
+  const before = ['my flight.mp4', 'my-flight.mp4'].map((n) => readFileSync(join(dir, n)));
+  const found = (await s.call<{ takes: { name: string }[] }>('POST', '/api/inspect', { path: dir }))
+    .body;
+  const takes = found.takes.map((t) => t.name);
+  expect(takes).toEqual(['my-flight', 'my-flight-2']);
+  const { id } = (await s.call<{ id: string }>('POST', '/api/open', { path: dir, takes })).body;
+  const v = await s.ready(id);
+  expect(v.takes).toHaveLength(2);
+  expect(['my flight.mp4', 'my-flight.mp4'].map((n) => readFileSync(join(dir, n)))).toEqual(before);
+
+  // An editing copy cut short, and a file still on another disk: both are made good by the next try.
+  const folder = v.folder;
+  for (const f of ['my-flight.json', 'my-flight.copied'])
+    rmSync(join(folder, 'studio', 'takes', f));
+  writeFileSync(join(folder, 'segments', 'my-flight.game.mp4'), 'cut short');
+  rmSync(join(folder, 'studio', 'source', 'my-flight.mp4'));
+  writeFileSync(
+    join(folder, 'studio', 'copies.json'),
+    JSON.stringify([
+      { take: 'my-flight', from: join(dir, 'my flight.mp4'), to: 'studio/source/my-flight.mp4' },
+    ]),
+  );
+  expect((await s.view(id)).stage).toBe('recorded');
+  expect((await s.run(id, 'prepare')).error).toBe('');
+  expect((await s.view(id)).stage).toBe('ready');
+  expect((await s.run(id, 'cut')).state).toBe('done');
+  expect(readdirSync(join(folder, 'studio', 'sheets')).length).toBe(2); // one for each take
+}, 60_000);
+
 it('gives Claude no more than each step needs', () => {
   const o = { model: 'opus', cap: 2, plugin: '/p' };
   expect(argsFor({ may: 'none' }, o)).toEqual(
@@ -91,6 +146,10 @@ it('charges a continued request only for what it added', () => {
       costUSD: k,
     },
   });
-  expect(spentSince(u(3), u(1))).toEqual([{ model: 'm', tokens: 40, cost: 2 }]);
-  expect(spentSince(u(1), u(3))).toEqual([{ model: 'm', tokens: 20, cost: 1 }]);
+  expect(spentSince(u(3), u(1))).toEqual([
+    { model: 'm', tokens: 40, cost: 2, split: { in: 20, out: 20, read: 0, write: 0 } },
+  ]);
+  expect(spentSince(u(1), u(3))).toEqual([
+    { model: 'm', tokens: 20, cost: 1, split: { in: 10, out: 10, read: 0, write: 0 } },
+  ]);
 });

@@ -10,5 +10,6 @@ Object.assign(process.env, {
   FS_ENCODER: 'libx264',
   FS_SKILLS: resolve('tests/fakes/skills'),
   FS_CLAUDE: resolve('tests/fakes/claude.mjs'),
+  FS_TAKES: resolve('tests/fakes/takes'),
 });
 await import('../dist/server.js');

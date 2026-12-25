@@ -6,6 +6,7 @@ import type { Check, Health, Recording, RecordMode } from '@flight-studio/core';
 import { call, keys, post, queries, useAppState, useFlight } from '../shared/api';
 import { Checks, errorText, Field, Key, Panel, Trouble } from '../shared/ui';
 import { Live } from './Live';
+import { Director } from './Plan';
 
 const MODES: { id: RecordMode; name: string; text: string }[] = [
   { id: 'game', name: 'The game', text: 'The simulator, its sound and the flight data.' },
@@ -21,7 +22,8 @@ export function RecordPage() {
   const [params] = useSearchParams();
   const flight = params.get('flight');
   const r = state?.recording ?? null;
-  if (r && ['starting', 'recording', 'finishing'].includes(r.state)) return <Live r={r} />;
+  if (r && ['starting', 'recording', 'finishing'].includes(r.state))
+    return <Live r={r} d={state?.director ?? null} />;
   if (!state?.settings.library)
     return (
       <main className="page narrow">
@@ -98,6 +100,7 @@ function Before({ last, flight }: { last: Recording | null; flight: string | nul
             </Field>
           )}
           {mode === 'app' && <Pairing />}
+          <Director />
           {start.error && <Trouble>{errorText(start.error)}</Trouble>}
           <div className="row">
             <Key

@@ -8,6 +8,9 @@ thumbnails, titles, description and chapters.
 It runs on your own PC. Nothing is uploaded for you: when you ask Claude for something, it is sent small pictures and the
 log of that flight through Claude Code, with your account.
 
+Making the publish kit lets Claude run the studio skill's scripts (`node`, `python`, `ffmpeg`) on your PC. That is as much
+trust as running the skill yourself: it is not a sandbox. The other requests can't run anything.
+
 ## Install (Windows)
 
 1. Install what it works with:
@@ -27,6 +30,35 @@ An NVIDIA graphics card is needed to record and render.
    Keys: Space or K/L play, J back, I/O set the edges, S split, Delete remove, Alt+arrows move, Ctrl+Z undo.
 4. **Publish**: render, then make the publish kit and copy its texts.
 
+The button at the top right says what Flight-Studio is connected to: press it to see each connection, and what to do when
+one is missing. The one beside it fills the screen (Alt+Enter).
+
+### What Claude uses
+
+**Usage** adds up the tokens and the estimated cost of your requests by day, flight, kind and model, and shows how full your
+Claude plan was when Claude Code last told. Costs are estimates at API prices; with a Claude subscription, the use counts
+against your plan rather than being billed. Under **Settings** you can limit what one request may cost, and be told when a
+month passes an amount. The numbers live in the flights: deleting a flight takes its numbers with it.
+
+### The camera while you fly
+
+With [Shot Director](https://github.com/clement75000/Shot-Director) in the simulator, Flight-Studio can film the outside
+shots. It only moves the camera, never a flight control. Choose on the Record page:
+
+- **Off**: you move the camera.
+- **Suggest**: it offers a shot, and you press **Play this shot**.
+- **Auto**: it plays shots by itself, only when parked with the brake set, or above 1,500 ft over the ground with the
+  autopilot on.
+
+**Give the view back** ends a shot at once. If you pick a view yourself, Auto leaves you alone for two minutes. Before you
+leave, Claude can write a shot plan for the flight. In the air nothing is asked of Claude: rules on your PC follow the plan.
+
+To keep these keys on a phone or tablet, open **Settings**, turn on **Phone or tablet** and press **Show a code**. Windows
+may ask about the network: allow private networks only. The page isn't encrypted, so use it only on a network you trust.
+
+**Settings**, under **Appearance**, has the themes: System, Suite (neutral grey), Night, Light and High contrast. Each device
+keeps its own, so a phone can be on Night while the PC is not: its choice is at the bottom of its page.
+
 **Open footage** brings in a sim-session folder, a finished Sim-Pilot run or any video. The originals are only read.
 
 Closing the page or the app never ends a recording. Open it again to stop.
@@ -37,7 +69,7 @@ Closing the page or the app never ends a recording. Open it again to stop.
 npx pnpm@12.21.0 install
 npx pnpm dev:mock   # pretend simulator, skills and Claude: http://127.0.0.1:5490
 npx pnpm dev        # the real ones: http://127.0.0.1:5480
-npx pnpm lint && npx pnpm typecheck && npx pnpm test && npx pnpm build && npx pnpm e2e
+npx pnpm lint && npx pnpm typecheck && npx pnpm test && npx pnpm e2e
 ```
 
-See [the spec](docs/spec.md) and the [decisions](docs/adr/). GPL-3.0-only; [third-party notices](THIRD-PARTY-NOTICES.md).
+See the [roadmap](ROADMAP.md), [the spec](docs/spec.md) and the [decisions](docs/adr/). GPL-3.0-only; [third-party notices](THIRD-PARTY-NOTICES.md).

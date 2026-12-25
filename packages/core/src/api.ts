@@ -3,7 +3,9 @@ import type { Critique, Proposal } from './proposal';
 import type { CopyPiece } from './kit';
 import type { Cut, BestTake } from './edl';
 import type { Moment, ProfilePoint } from './moments';
+import { DIRECTOR_MODES, type DirectorView, type ShotPlan } from './director';
 import type { Phase } from './telemetry';
+import type { SpentRow } from './usage';
 
 /** What the server and the web app say to each other. */
 export const MODELS = ['', 'opus', 'sonnet', 'haiku', 'fable'] as const;
@@ -21,6 +23,12 @@ export const settingsSchema = z.object({
   model: z.enum(MODELS).default(''),
   /** Dollars one request may cost; null is no limit. */
   cap: z.number().min(0.05).max(1000).nullable().default(null),
+  /** Dollars in a calendar month from which the app warns. It never stops a request. */
+  monthly: z.number().min(1).max(100_000).nullable().default(null),
+  /** Who moves the camera during a recording. */
+  director: z.enum(DIRECTOR_MODES).default('suggest'),
+  /** Lets paired phones and tablets on this network reach the recording page. */
+  remote: z.boolean().default(false),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
@@ -65,7 +73,8 @@ export const recordingSchema = z.object({
 });
 export type Recording = z.infer<typeof recordingSchema>;
 
-export type JobKind = 'import' | 'prepare' | 'cut' | 'note' | 'critic' | 'render' | 'publish';
+export type JobKind =
+  'plan' | 'import' | 'prepare' | 'cut' | 'note' | 'critic' | 'render' | 'publish';
 export interface Job {
   readonly id: string;
   readonly flight: string;
@@ -123,13 +132,7 @@ export interface Spent {
   readonly requests: number;
   readonly tokens: number;
   readonly cost: number;
-  readonly rows: readonly {
-    readonly what: string;
-    readonly model: string;
-    readonly tokens: number;
-    readonly cost: number;
-    readonly at: number;
-  }[];
+  readonly rows: readonly SpentRow[];
 }
 export interface Kit {
   readonly pieces: readonly CopyPiece[];
@@ -143,7 +146,44 @@ export interface AppState {
   readonly recording: Recording | null;
   readonly jobs: readonly Job[];
   readonly mock: boolean;
+  readonly director: DirectorView | null;
+  /** Claude's shot plan for the next recording. */
+  readonly plan: NextPlan | null;
+  readonly connections: Connections;
 }
+/** What Flight-Studio works with, as last seen. `unknown` is said when nothing looked: never a guess. */
+export interface Connections {
+  readonly simulator: 'up' | 'down' | 'unknown';
+  /** Shot Director inside the simulator. `silent`: the simulator answers, the add-on doesn't. */
+  readonly camera: 'up' | 'silent' | 'unknown';
+  readonly claude: 'signed-in' | 'signed-out' | 'missing' | 'unknown';
+  readonly remoteCockpit: 'up' | 'down' | 'unset' | 'unknown';
+  readonly phone: {
+    readonly on: boolean;
+    readonly devices: number;
+    readonly problem: string;
+  };
+}
+export interface NextPlan extends ShotPlan {
+  readonly cost: number;
+}
+/** What the recording page needs, and all a paired phone or tablet gets to see. */
+export interface LiveState {
+  /** The PC's clock: another device's may be minutes off. */
+  readonly now: number;
+  readonly recording: Recording | null;
+  readonly director: DirectorView | null;
+}
+export interface RemoteView {
+  readonly on: boolean;
+  readonly addresses: readonly string[];
+  readonly code: { readonly text: string; readonly until: number } | null;
+  readonly devices: readonly { readonly id: string; readonly name: string; readonly at: number }[];
+  readonly problem: string;
+}
+
+/** Sent on the event stream every few seconds, so a page knows that the link still lives. */
+export const PING = 'ping';
 
 /** The sheet of thumbnails made for every take: small pictures in rows of `columns`. */
 export const THUMB = { w: 160, h: 90, columns: 20, max: 400 } as const;

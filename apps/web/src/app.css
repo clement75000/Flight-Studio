@@ -7,7 +7,6 @@ html {
   font:
     400 16px/1.5 'Archivo Variable',
     sans-serif;
-  color-scheme: dark;
 }
 body,
 h1,
@@ -55,7 +54,7 @@ small {
   color: var(--quiet);
 }
 :focus-visible {
-  outline: 3px solid var(--ink);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 .app {
@@ -77,7 +76,7 @@ small {
   top: 8px;
   z-index: 9;
   background: var(--ink);
-  color: var(--on-light);
+  color: var(--on-ink);
   padding: 12px;
 }
 .quiet {
@@ -112,7 +111,7 @@ small {
   margin-right: 0.35em;
   border-radius: 50%;
   background: var(--ink);
-  color: var(--on-light);
+  color: var(--on-ink);
   font-weight: 750;
   font-size: 0.875rem;
   flex: none;
@@ -149,7 +148,8 @@ nav a {
 }
 nav a.active {
   color: var(--ink);
-  background: var(--panel);
+  background: var(--picked);
+  box-shadow: inset 0 0 0 1px var(--picked-edge);
 }
 .rec {
   display: inline-flex;
@@ -160,7 +160,7 @@ nav a.active {
   width: 0.7em;
   height: 0.7em;
   border-radius: 50%;
-  background: var(--record);
+  background: var(--record-mark);
 }
 
 .page {
@@ -222,6 +222,7 @@ form > .trouble,
   border-radius: 4px;
   background: var(--key);
   color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--key-edge);
   font: inherit;
   font-weight: 600;
   text-decoration: none;
@@ -235,19 +236,21 @@ form > .trouble,
 }
 .key.main {
   background: var(--ink);
-  color: var(--on-light);
+  color: var(--on-ink);
 }
 .key.pencil {
   background: var(--pencil);
-  color: var(--on-light);
+  color: var(--on-pencil);
+  box-shadow: inset 0 0 0 1px var(--pencil-line);
 }
 .key.record {
   background: var(--record);
-  color: var(--on-light);
+  color: var(--on-record);
   font-weight: 700;
 }
 .key.quiet {
   background: none;
+  box-shadow: none;
   text-decoration: underline;
   text-underline-offset: 3px;
   color: var(--ink);
@@ -272,6 +275,7 @@ form > .trouble,
 
 .panel {
   background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--panel-edge);
   border-radius: 6px;
   padding: 20px;
   display: grid;
@@ -389,6 +393,7 @@ input[type='radio'] {
   gap: 4px 12px;
   padding: 14px 16px;
   background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--panel-edge);
   border-radius: 6px;
 }
 .verdict > p {
@@ -400,6 +405,7 @@ input[type='radio'] {
   gap: 16px;
   padding: 10px 16px;
   background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--panel-edge);
   border-radius: 6px;
 }
 .working .grow {
@@ -443,6 +449,7 @@ progress:indeterminate::-webkit-progress-bar {
 .empty {
   padding: 40px 24px;
   background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--panel-edge);
   border-radius: 6px;
   display: grid;
   gap: 10px;
@@ -492,6 +499,7 @@ progress:indeterminate::-webkit-progress-bar {
   gap: 12px;
   padding: 16px;
   background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--panel-edge);
   border-radius: 6px;
   cursor: pointer;
 }
@@ -530,8 +538,8 @@ progress:indeterminate::-webkit-progress-bar {
 }
 .readouts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
-  gap: 16px 24px;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 16px;
   width: min(100%, 900px);
 }
 .readouts dt {
@@ -546,6 +554,79 @@ progress:indeterminate::-webkit-progress-bar {
   gap: 16px;
   flex-wrap: wrap;
   justify-content: center;
+}
+
+/* With the director, the clock makes room for the camera. */
+.directed .elapsed {
+  font-size: clamp(3.5rem, 12vw, 6rem);
+}
+.camera {
+  width: min(100%, 720px);
+  text-align: left;
+}
+.camera .tabs button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: 600;
+}
+.camera-says {
+  min-height: 5.5rem;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  font-size: 1.125rem;
+}
+.camera-says strong {
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+.camera-keys .key {
+  flex: 1 1 200px;
+}
+.camera.planned,
+.shot-plan {
+  box-shadow: inset 0 0 0 2px var(--pencil-line);
+}
+.camera.filming {
+  background: var(--well);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.modes.three {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+}
+.shot-plan dl {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+}
+.shot-plan dt {
+  font-weight: 600;
+  color: var(--quiet);
+}
+.shot-plan dd {
+  padding: 4px 0;
+}
+.plan-form {
+  width: 100%;
+}
+.stack {
+  display: grid;
+  gap: 16px;
+}
+.devices {
+  width: 100%;
+  display: grid;
+  gap: 8px;
+}
+.devices li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+strong.code,
+input.code {
+  font-size: 1.75rem;
+  letter-spacing: 0.12em;
 }
 
 .flight {
@@ -641,6 +722,7 @@ td.time {
   aspect-ratio: 16 / 9;
   max-height: 68dvh;
   background: var(--screen);
+  color-scheme: dark; /* the video's own controls lie on the picture */
 }
 .tabs {
   display: flex;
@@ -658,7 +740,8 @@ td.time {
   cursor: pointer;
 }
 .tabs button[aria-pressed='true'] {
-  background: var(--panel);
+  background: var(--picked);
+  box-shadow: inset 0 0 0 1px var(--picked-edge);
   color: var(--ink);
 }
 .moments button {
@@ -676,7 +759,8 @@ td.time {
   cursor: pointer;
 }
 .moments button[aria-current='true'] {
-  background: var(--panel);
+  background: var(--picked);
+  box-shadow: inset 0 0 0 1px var(--picked-edge);
 }
 .moments .time {
   min-width: 3.6em;
@@ -738,7 +822,7 @@ td.time {
   cursor: pointer;
 }
 .flight-strip:focus-within {
-  outline: 3px solid var(--ink);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 .needle {
@@ -748,7 +832,11 @@ td.time {
   width: 2px;
   margin-left: -1px;
   background: var(--ink);
+  box-shadow: 0 0 0 1px var(--halo);
   pointer-events: none;
+}
+.whole {
+  background: var(--unlit);
 }
 .whole .one-take {
   position: absolute;
@@ -757,7 +845,7 @@ td.time {
 .whole .used {
   position: absolute;
   inset-block: 0;
-  background: var(--key-down);
+  background: var(--lit);
   min-width: 2px;
 }
 .whole .profile polygon {
@@ -824,7 +912,8 @@ td.time {
   bottom: 7cqw;
   display: grid;
   padding: 0.6cqw 1.4cqw;
-  background: color-mix(in srgb, var(--well) 80%, transparent);
+  background: color-mix(in srgb, var(--caption) 80%, transparent);
+  color: var(--on-screen);
   font-size: max(13px, 1.7cqw);
   text-align: left;
 }
@@ -842,12 +931,21 @@ td.time {
     0 0 0.2em var(--screen);
   font-size: max(14px, 2.6cqw);
 }
+.card.centre.top {
+  align-content: start;
+  padding-top: 4.7cqw;
+}
+.card.centre.bottom {
+  align-content: end;
+  padding-bottom: 4.7cqw;
+}
 .speed {
   position: absolute;
   right: 3cqw;
   top: 3cqw;
   padding: 2px 10px;
-  background: var(--well);
+  background: var(--caption);
+  color: var(--on-screen);
   font-weight: 700;
 }
 .transport {
@@ -927,10 +1025,13 @@ td.time {
 }
 .clip button {
   display: grid;
+  align-content: start;
+  height: 124px;
   width: 100%;
   padding: 0;
   border: 0;
   background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--panel-edge);
   color: inherit;
   font: inherit;
   text-align: left;
@@ -969,6 +1070,7 @@ td.time {
 .wave {
   height: 20px;
   background-repeat: no-repeat;
+  filter: var(--wave);
   opacity: 0.55;
 }
 .clip .profile {
@@ -983,7 +1085,8 @@ td.time {
 }
 .clip.pencil .clip-name {
   background: var(--pencil);
-  color: var(--on-light);
+  color: var(--on-pencil);
+  box-shadow: inset 0 0 0 1px var(--pencil-line);
   font-weight: 650;
 }
 .clip button:focus-visible {
@@ -995,6 +1098,7 @@ td.time {
   bottom: 0;
   width: 14px;
   background: var(--ink);
+  box-shadow: 0 0 0 1px var(--halo);
   cursor: ew-resize;
   touch-action: none;
 }
@@ -1017,6 +1121,7 @@ td.time {
   bottom: 0;
   width: 3px;
   background: var(--ink);
+  box-shadow: 0 0 0 1px var(--halo);
   z-index: 2;
 }
 .scrub {
@@ -1033,6 +1138,7 @@ td.time {
 .note {
   padding: 16px;
   background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--panel-edge);
   border-radius: 6px;
   gap: 10px;
 }
@@ -1041,7 +1147,7 @@ td.time {
 }
 .proposed {
   padding: 18px;
-  border: 2px solid var(--pencil);
+  border: 2px solid var(--pencil-line);
   border-radius: 6px;
   display: grid;
   gap: 12px;
@@ -1102,6 +1208,7 @@ td.time {
   gap: 16px;
   padding: 14px 16px;
   background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--panel-edge);
   border-radius: 6px;
 }
 
@@ -1178,5 +1285,36 @@ td.time {
   progress:indeterminate {
     animation: none;
     background: var(--edge);
+  }
+}
+
+/* A phone on its side: the clock joins the title, so the camera keys need no scrolling. */
+@media (max-height: 500px) {
+  .live.directed {
+    grid-template-columns: 1fr 1fr;
+    align-content: start;
+    align-items: center;
+    gap: 8px 16px;
+    padding-top: 8px;
+  }
+  .directed > * {
+    grid-column: 1 / -1;
+  }
+  .directed > .rec {
+    grid-column: 1;
+    justify-self: end;
+    font-size: 1.375rem;
+  }
+  .directed > .elapsed {
+    grid-column: 2;
+    justify-self: start;
+    font-size: 1.75rem;
+  }
+  .camera {
+    padding-block: 12px;
+    gap: 8px;
+  }
+  .camera-says {
+    min-height: 4rem;
   }
 }
