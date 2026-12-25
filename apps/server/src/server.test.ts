@@ -1,0 +1,96 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { findFfmpeg } from '@flight-studio/media';
+import { argsFor, spentSince } from './claude';
+import { TestServer } from './testing';
+
+const s = new TestServer();
+beforeAll(() => s.start());
+afterAll(() => s.clear());
+
+it('lets nobody else in', async () => {
+  expect((await s.call('GET', '/api/state', undefined, { cookie: '' })).status).toBe(401);
+  expect((await s.call('GET', '/api/state', undefined, { host: 'evil.example' })).status).toBe(403);
+  expect(
+    (await s.call('POST', '/api/record/stop', {}, { origin: 'http://evil.example' })).status,
+  ).toBe(403);
+  expect((await s.call('POST', '/api/record/stop', {}, { origin: '' })).status).toBe(403);
+  const enter = await s.app.inject({
+    url: `/?key=${s.config.key}`,
+    headers: { host: '127.0.0.1:4480' },
+  });
+  expect(enter.statusCode).toBe(302);
+  expect(enter.headers['set-cookie']).toMatch(/HttpOnly; SameSite=Strict/);
+});
+
+it('opens footage from elsewhere and never changes it', async () => {
+  const dir = join(s.tmp, 'elsewhere');
+  mkdirSync(dir);
+  const file = join(dir, 'my flight.mp4');
+  spawnSync(findFfmpeg()!, [
+    '-v',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'testsrc2=size=640x360:rate=30:duration=4',
+    '-pix_fmt',
+    'yuv420p',
+    file,
+  ]);
+  const before = [statSync(file).mtimeMs, readFileSync(file).length];
+  const found = (
+    await s.call<{ kind: string; takes: { name: string }[] }>('POST', '/api/inspect', {
+      path: file,
+    })
+  ).body;
+  expect(found).toMatchObject({ kind: 'video', takes: [{ name: 'my-flight' }] });
+  const { id } = (
+    await s.call<{ id: string }>('POST', '/api/open', {
+      path: file,
+      takes: ['my-flight'],
+      title: '',
+    })
+  ).body;
+  await s.ready(id);
+  expect([statSync(file).mtimeMs, readFileSync(file).length]).toEqual(before);
+  expect((await s.call('POST', '/api/inspect', { path: join(dir, 'nothing') })).status).toBe(404);
+  writeFileSync(join(dir, 'a.txt'), 'x');
+  expect((await s.call('POST', '/api/inspect', { path: join(dir, 'a.txt') })).status).toBe(422);
+  expect(existsSync(join(dir, 'segments'))).toBe(false);
+}, 60_000);
+
+it('gives Claude no more than each step needs', () => {
+  const o = { model: 'opus', cap: 2, plugin: '/p' };
+  expect(argsFor({ may: 'none' }, o)).toEqual(
+    expect.arrayContaining([
+      '--tools',
+      '',
+      '--strict-mcp-config',
+      '--model',
+      'opus',
+      '--max-budget-usd',
+      '2',
+    ]),
+  );
+  const look = argsFor({ may: 'look' }, o);
+  expect(look[look.indexOf('--tools') + 1]).toBe('Read');
+  for (const may of ['none', 'look', 'publish'] as const)
+    expect(argsFor({ may }, o).join(' ')).not.toMatch(/dangerously|bypass/i);
+});
+
+it('charges a continued request only for what it added', () => {
+  const u = (k: number) => ({
+    m: {
+      inputTokens: 10 * k,
+      outputTokens: 10 * k,
+      cacheReadInputTokens: 0,
+      cacheCreationInputTokens: 0,
+      costUSD: k,
+    },
+  });
+  expect(spentSince(u(3), u(1))).toEqual([{ model: 'm', tokens: 40, cost: 2 }]);
+  expect(spentSince(u(1), u(3))).toEqual([{ model: 'm', tokens: 20, cost: 1 }]);
+});

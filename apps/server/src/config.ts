@@ -1,0 +1,191 @@
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { settingsSchema, type Check, type Settings } from '@flight-studio/core';
+import {
+  findAudioPython,
+  findClaude,
+  findFfmpeg,
+  findRemoteCockpit,
+  findSkills,
+  findSpeechModel,
+  isRemoteCockpit,
+  probeOf,
+  type Tools,
+} from '@flight-studio/media';
+import { Refused } from './refused';
+
+export function writeWhole(file: string, text: string): void {
+  const next = `${file}.${process.pid}.tmp`;
+  writeFileSync(next, text);
+  renameSync(next, file);
+}
+export function readJson(file: string): unknown {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/** Where things are on this computer. Looked up again on demand, so a fresh install shows without a restart. */
+export class Config {
+  readonly data: string;
+  readonly mock = process.env['FS_MOCK'] === '1';
+  readonly key: string;
+  private current: Settings;
+  private found: { ffmpeg: string | null; skills: string | null; claude: string[] | null } | null =
+    null;
+
+  constructor(private readonly near: string) {
+    this.data = resolve(
+      process.env['FS_DATA'] ??
+        join(process.env['LOCALAPPDATA'] ?? join(homedir(), '.local', 'share'), 'Flight-Studio'),
+    );
+    mkdirSync(this.data, { recursive: true });
+    const saved = settingsSchema.safeParse(readJson(join(this.data, 'settings.json')) ?? {});
+    this.current = saved.success ? saved.data : settingsSchema.parse({});
+    if (!this.current.remoteCockpit && !this.mock)
+      this.current = { ...this.current, remoteCockpit: findRemoteCockpit(near) };
+    if (process.env['FS_LIBRARY'])
+      this.current = { ...this.current, library: resolve(process.env['FS_LIBRARY']) };
+    if (process.env['FS_ENCODER'] === 'libx264')
+      this.current = { ...this.current, encoder: 'libx264' };
+    const keyFile = join(this.data, 'key');
+    if (!existsSync(keyFile))
+      writeFileSync(keyFile, randomBytes(24).toString('hex'), { mode: 0o600 });
+    this.key = readFileSync(keyFile, 'utf8').trim();
+  }
+
+  get settings(): Settings {
+    return this.current;
+  }
+  save(change: unknown): Settings {
+    const next = settingsSchema.safeParse({
+      ...this.current,
+      ...(typeof change === 'object' ? change : {}),
+    });
+    if (!next.success)
+      throw new Refused(
+        422,
+        `This setting can't be used: ${next.error.issues[0]?.path.join('.') ?? ''}`,
+      );
+    if (next.data.library) {
+      const dir = resolve(next.data.library);
+      try {
+        mkdirSync(dir, { recursive: true });
+      } catch {
+        throw new Refused(422, `The folder ${dir} can't be made.`);
+      }
+      next.data.library = dir;
+    }
+    this.current = next.data;
+    writeWhole(join(this.data, 'settings.json'), JSON.stringify(this.current, null, 2));
+    return this.current;
+  }
+
+  private look() {
+    return (this.found ??= {
+      ffmpeg: findFfmpeg(),
+      skills: findSkills(this.near),
+      claude: findClaude(),
+    });
+  }
+  refresh(): void {
+    this.found = null;
+  }
+  get claude(): string[] {
+    const c = this.look().claude;
+    if (!c)
+      throw new Refused(
+        503,
+        'Claude Code was not found. Install it, or its VS Code extension, and sign in.',
+      );
+    return c;
+  }
+  get tools(): Tools {
+    const { ffmpeg, skills } = this.look();
+    if (!ffmpeg)
+      throw new Refused(
+        503,
+        'ffmpeg was not found. Install it with: winget install --id Gyan.FFmpeg -e',
+      );
+    if (!skills)
+      throw new Refused(
+        503,
+        'The media skills were not found. In Claude Code: /plugin install media@claude-skills',
+      );
+    return { ffmpeg, ffprobe: probeOf(ffmpeg), skills, encoder: this.current.encoder };
+  }
+  get python(): string | null {
+    return findAudioPython(this.data, this.current.remoteCockpit);
+  }
+  get speechModel(): string | null {
+    return this.mock ? null : findSpeechModel(this.data, this.current.remoteCockpit);
+  }
+  get library(): string {
+    if (!this.current.library) throw new Refused(409, 'Choose a folder for your flights first.');
+    return this.current.library;
+  }
+
+  checks(): Check[] {
+    const { ffmpeg, skills, claude } = this.look();
+    const rc = isRemoteCockpit(this.current.remoteCockpit);
+    const sound = this.mock || this.python !== null;
+    return [
+      {
+        id: 'library',
+        name: 'Flights folder',
+        state: this.current.library ? 'ok' : 'bad',
+        text: this.current.library || 'Not chosen yet',
+        ...(this.current.library
+          ? {}
+          : { fix: 'Choose a folder on a disk with room: a two-hour flight takes about 15 GB.' }),
+      },
+      {
+        id: 'ffmpeg',
+        name: 'ffmpeg',
+        state: ffmpeg ? 'ok' : 'bad',
+        text: ffmpeg ?? 'Not found',
+        ...(ffmpeg ? {} : { fix: 'winget install --id Gyan.FFmpeg -e' }),
+      },
+      {
+        id: 'skills',
+        name: 'Media skills',
+        state: skills ? 'ok' : 'bad',
+        text: skills ?? 'Not found',
+        ...(skills ? {} : { fix: '/plugin install media@claude-skills' }),
+      },
+      {
+        id: 'claude',
+        name: 'Claude Code',
+        state: claude ? 'ok' : 'warn',
+        text: claude
+          ? (claude.at(-1) ?? '')
+          : 'Not found: recording and editing by hand still work',
+        ...(claude ? {} : { fix: 'Install Claude Code or its VS Code extension, and sign in.' }),
+      },
+      {
+        id: 'sound',
+        name: 'Sound recorder',
+        state: sound ? 'ok' : 'warn',
+        text: sound ? 'Ready' : 'Not set up: flights would be silent',
+        ...(sound
+          ? {}
+          : {
+              fix: `python -m venv "${join(this.data, 'audio-venv')}" ; & "${join(this.data, 'audio-venv', 'Scripts', 'python')}" -m pip install pyaudiowpatch`,
+            }),
+      },
+      {
+        id: 'remote-cockpit',
+        name: 'Remote Cockpit',
+        state: rc ? 'ok' : 'warn',
+        text: rc ? this.current.remoteCockpit : 'Not found: you can still record the game alone',
+        ...(rc
+          ? {}
+          : { fix: 'Give the folder of a Remote-Cockpit checkout where pnpm install was run.' }),
+      },
+    ];
+  }
+}

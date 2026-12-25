@@ -1,0 +1,30 @@
+# CLAUDE.md
+
+Flight-Studio records MSFS flights and edits them into films with Claude. One local Node server, one web page, one
+separate recorder process. TypeScript, pnpm, no database. Spec: `docs/spec.md`; decisions: `docs/adr/`.
+
+## Commands
+
+`pnpm dev:mock` (page :5490, server :4490), `pnpm dev` (:5480, :4480), `pnpm lint`, `pnpm typecheck`, `pnpm test`,
+`pnpm test:coverage`, `pnpm build`, `pnpm e2e` (needs a build; port 4491, or `E2E_PORT`), `pnpm run package` (release zip).
+One test file: `pnpm vitest run apps/server/src/path.test.ts`. pnpm is pinned in `package.json`; `npx pnpm@<version>` works.
+
+## Map
+
+- `packages/core`: pure. Schemas, phases, moments, the cut (`edl.ts`), proposals, publish copy. Shared with the web app.
+- `packages/sim`: SimConnect telemetry. `packages/media`: ffmpeg, capture, health, calls to the skill scripts.
+- `apps/recorder`: films one take. Ends on a `STOP` file in the flight's folder; writes its state to `recording.json`.
+- `apps/server`: `flights.ts` (folders), `jobs.ts` (queue), `studio.ts` (work behind each button), `claude.ts` (runs Claude Code), `prompts.ts`, `http.ts`.
+- `apps/web`: `flight/player.ts` plays the cut from preview copies; `flight/editor.ts` holds the cut, undo and autosave.
+- `tests/fakes`: stand-ins for the skills and Claude Code. Keep their arguments and messages equal to the real ones.
+
+## Rules
+
+- Layer boundaries are linted (ADR 0001). The web app imports only `core`.
+- The media skills are called, never copied or changed. A flight folder must keep working from Claude Code.
+- Nothing heavy runs while recording. Never write to footage opened from elsewhere: files may be hard links to the user's originals, so replace, never write in place.
+- Claude gets the least it needs per step (`argsFor`), and every answer passes a schema. Proposals change nothing until accepted.
+- Never upload or post anything.
+- Colours live only in `apps/web/src/theme.css`: yellow is Claude's proposals, red is recording. Contrast is tested.
+- Words on screen: plain, sentence case, no jargon. Errors say what happened and what to do.
+- Conventional Commits with a scope. Branch from `dev`, PR to `dev`; releases merge `dev` into `main`.

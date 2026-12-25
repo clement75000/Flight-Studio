@@ -1,0 +1,99 @@
+import { spawn } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Config } from './config';
+import { Flights } from './flights';
+import { Events, makeServer } from './http';
+import { Jobs } from './jobs';
+import { Recordings } from './recording';
+import { Studio } from './studio';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const port = Number(process.env['FS_PORT'] ?? 4480);
+// Built: server.js, recorder.js and web/ side by side. From source: tsx runs the recorder too.
+const built = existsSync(join(here, 'recorder.js'));
+const root = built ? join(here, '..') : join(here, '..', '..', '..');
+const recorder = built
+  ? [process.execPath, join(here, 'recorder.js')]
+  : [
+      process.execPath,
+      '--import',
+      import.meta.resolve('tsx'),
+      join(root, 'apps', 'recorder', 'src', 'main.ts'),
+    ];
+const web = built ? join(here, 'web') : join(root, 'dist', 'web');
+const version = (
+  JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version: string }
+).version;
+
+const config = new Config(root);
+const address = `http://127.0.0.1:${port}/?key=${config.key}`;
+const open = (url: string) => {
+  if (process.argv.includes('--open') && process.platform === 'win32')
+    spawn('rundll32', ['url.dll,FileProtocolHandler', url], {
+      stdio: 'ignore',
+      detached: true,
+    }).unref();
+};
+
+const running = await fetch(`http://127.0.0.1:${port}/health`, {
+  signal: AbortSignal.timeout(1000),
+})
+  .then((r) => r.json() as Promise<{ app?: string }>)
+  .catch(() => null);
+if (running?.app === 'flight-studio') {
+  console.log('Flight-Studio is already running.');
+  open(address);
+  process.exit(0);
+}
+
+const events = new Events();
+const flights = new Flights(config);
+const studio = new Studio(config, flights);
+const jobs: Jobs = new Jobs(
+  () => recordings.on,
+  (flight, turn) => {
+    events.send('state');
+    if (turn) events.send(flight);
+  },
+);
+const recordings: Recordings = new Recordings(
+  config,
+  flights,
+  recorder,
+  () => {
+    events.send('state');
+  },
+  (r) => {
+    if (!r.test && r.state !== 'starting')
+      try {
+        jobs.add(r.flight, 'prepare', (s) => studio.prepare(r.flight, s));
+      } catch {
+        /* already waiting */
+      }
+    void jobs.next();
+    events.send(r.flight);
+  },
+);
+const origins = [
+  port,
+  ...(process.env['FS_WEB_PORT'] ? [Number(process.env['FS_WEB_PORT'])] : []),
+].flatMap((n) => [`http://127.0.0.1:${n}`, `http://localhost:${n}`]);
+const app = await makeServer(
+  { config, flights, jobs, recordings, studio, web, version, origins },
+  events,
+);
+await app.listen({ host: '127.0.0.1', port });
+console.log(`Flight-Studio ${version} is running. Open ${address}`);
+open(address);
+
+// Closing the app ends its jobs, never a recording.
+const quit = () => {
+  jobs.stopAll();
+  events.close();
+  void app.close().then(() => process.exit(0));
+  setTimeout(() => process.exit(0), 3000).unref();
+};
+process.on('SIGINT', quit);
+process.on('SIGTERM', quit);

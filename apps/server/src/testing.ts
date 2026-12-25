@@ -1,0 +1,139 @@
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import type { FastifyInstance } from 'fastify';
+import type { FlightView, Job } from '@flight-studio/core';
+import { Config } from './config';
+import { Flights } from './flights';
+import { Events, makeServer } from './http';
+import { Jobs } from './jobs';
+import { Recordings } from './recording';
+import { Studio } from './studio';
+
+const root = resolve(import.meta.dirname, '../../..');
+const HOST = '127.0.0.1:4480';
+type Answer<T> = { status: number; body: T; type: string };
+
+/** A whole server in its own folder, with the stand-ins for the simulator, the skills and Claude. */
+export class TestServer {
+  readonly tmp = mkdtempSync(join(tmpdir(), 'flight-studio-'));
+  app!: FastifyInstance;
+  config!: Config;
+  jobs!: Jobs;
+  recordings!: Recordings;
+
+  async start(): Promise<this> {
+    const library = join(this.tmp, 'flights');
+    mkdirSync(library, { recursive: true });
+    Object.assign(process.env, {
+      FS_MOCK: '1',
+      FS_DATA: join(this.tmp, 'data'),
+      FS_LIBRARY: library,
+      FS_ENCODER: 'libx264',
+      FS_SKILLS: join(root, 'tests/fakes/skills'),
+      FS_CLAUDE: join(root, 'tests/fakes/claude.mjs'),
+    });
+    this.config = new Config(root);
+    const flights = new Flights(this.config);
+    const studio = new Studio(this.config, flights);
+    this.jobs = new Jobs(
+      () => this.recordings.on,
+      () => {},
+    );
+    this.recordings = new Recordings(
+      this.config,
+      flights,
+      [process.execPath, '--import', 'tsx', join(root, 'apps/recorder/src/main.ts')],
+      () => {},
+      (r) => {
+        if (!r.test)
+          try {
+            this.jobs.add(r.flight, 'prepare', (s) => studio.prepare(r.flight, s));
+          } catch {
+            /* already waiting */
+          }
+        void this.jobs.next();
+      },
+    );
+    this.app = await makeServer(
+      {
+        config: this.config,
+        flights,
+        jobs: this.jobs,
+        recordings: this.recordings,
+        studio,
+        web: join(this.tmp, 'web'),
+        version: 'test',
+        origins: [`http://${HOST}`],
+      },
+      new Events(),
+    );
+    return this;
+  }
+  async stop() {
+    this.recordings.close();
+    await this.app.close();
+  }
+  async clear() {
+    await this.stop();
+    rmSync(this.tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+
+  async call<T>(
+    method: 'GET' | 'POST' | 'PUT',
+    url: string,
+    body?: object,
+    headers: Record<string, string> = {},
+  ): Promise<Answer<T>> {
+    const r = await this.app.inject({
+      method,
+      url,
+      headers: {
+        host: HOST,
+        origin: `http://${HOST}`,
+        cookie: `flight_studio=${this.config.key}`,
+        ...headers,
+      },
+      ...(body ? { payload: body } : {}),
+    });
+    let parsed: unknown = null;
+    try {
+      parsed = r.json();
+    } catch {
+      /* not JSON */
+    }
+    return { status: r.statusCode, body: parsed as T, type: String(r.headers['content-type']) };
+  }
+  view = async (id: string) => (await this.call<FlightView>('GET', `/api/flights/${id}`)).body;
+  /** Runs a job to its end. */
+  async run(id: string, kind: string, text = ''): Promise<Job> {
+    const { id: job } = (await this.call<Job>('POST', `/api/flights/${id}/do/${kind}`, { text }))
+      .body;
+    return until(() =>
+      this.jobs.list.find((j) => j.id === job && !['waiting', 'running'].includes(j.state)),
+    );
+  }
+  /** Waits for the footage; a job that failed says why at once. */
+  ready = (id: string) =>
+    until(async () => {
+      const failed = this.jobs.list.find((j) => j.flight === id && j.state === 'failed');
+      if (failed) throw new Error(failed.error);
+      const v = await this.view(id);
+      return v.stage === 'ready' && v;
+    });
+}
+
+export async function until<T>(
+  what: () => T | null | false | undefined | Promise<T | null | false | undefined>,
+  ms = 25_000,
+): Promise<T> {
+  for (
+    const end = Date.now() + ms;
+    Date.now() < end;
+    await new Promise((r) => setTimeout(r, 100))
+  ) {
+    const v = await what();
+    if (v) return v;
+  }
+  throw new Error('It did not happen in time');
+}

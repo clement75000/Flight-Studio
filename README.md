@@ -1,0 +1,43 @@
+# Flight-Studio
+
+An AI cinema studio for the flights you fly in Microsoft Flight Simulator. Record a flight, with or without
+[Remote Cockpit](https://github.com/clement75000/Remote-Cockpit). When you land, Claude finds the story and makes a
+first cut. You fix it on a timeline or by telling your editor what to change, then render the film and get its
+thumbnails, titles, description and chapters.
+
+It runs on your own PC. Nothing is uploaded for you: when you ask Claude for something, it is sent small pictures and the
+log of that flight through Claude Code, with your account.
+
+## Install (Windows)
+
+1. Install what it works with:
+   - ffmpeg: `winget install --id Gyan.FFmpeg -e`
+   - [Claude Code](https://claude.com/claude-code), signed in, with the media skills: `/plugin marketplace add clement75000/Claude-Skills`, then `/plugin install media@claude-skills`
+   - Python, for the game's sound. The app shows the one command to run.
+2. Download `flight-studio-<version>-win-x64.zip` from the releases, unpack it, and start `Flight-Studio.cmd`.
+3. The page opens and asks where to keep your flights. **Settings** lists anything still missing.
+
+An NVIDIA graphics card is needed to record and render.
+
+## Use
+
+1. **Record**: choose what to film, run the 10-second test, start, and fly. Press **Mark this moment** when something good happens.
+2. **Log**: everything the studio measured. Press **Make a first cut**.
+3. **Cut**: each clip says why it is there. Shots you set up in Shot Director stay whole unless you let them go.
+   Keys: Space or K/L play, J back, I/O set the edges, S split, Delete remove, Alt+arrows move, Ctrl+Z undo.
+4. **Publish**: render, then make the publish kit and copy its texts.
+
+**Open footage** brings in a sim-session folder, a finished Sim-Pilot run or any video. The originals are only read.
+
+Closing the page or the app never ends a recording. Open it again to stop.
+
+## Develop
+
+```sh
+npx pnpm@12.21.0 install
+npx pnpm dev:mock   # pretend simulator, skills and Claude: http://127.0.0.1:5490
+npx pnpm dev        # the real ones: http://127.0.0.1:5480
+npx pnpm lint && npx pnpm typecheck && npx pnpm test && npx pnpm build && npx pnpm e2e
+```
+
+See [the spec](docs/spec.md) and the [decisions](docs/adr/). GPL-3.0-only; [third-party notices](THIRD-PARTY-NOTICES.md).

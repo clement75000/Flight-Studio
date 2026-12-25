@@ -1,0 +1,104 @@
+import { randomUUID } from 'node:crypto';
+import type { Job, JobKind } from '@flight-studio/core';
+import type { Step } from '@flight-studio/media';
+import { Refused, said } from './refused';
+
+type Work = (step: Step) => Promise<void>;
+
+/** One heavy job at a time, and none while a recording runs: this computer is flying. */
+export class Jobs {
+  private readonly rows: { job: Job; work: Work; stop: AbortController }[] = [];
+  private busy = false;
+  constructor(
+    private readonly recording: () => boolean,
+    /** `turn` is true when a job was added, started or ended, not for its progress. */
+    private readonly changed: (flight: string, turn: boolean) => void,
+  ) {}
+
+  get list(): Job[] {
+    return this.rows.slice(-30).map((r) => r.job);
+  }
+  get running(): boolean {
+    return this.busy;
+  }
+
+  add(flight: string, kind: JobKind, work: Work): Job {
+    if (
+      this.rows.some(
+        (r) =>
+          r.job.flight === flight &&
+          r.job.kind === kind &&
+          ['waiting', 'running'].includes(r.job.state),
+      )
+    )
+      throw new Refused(409, 'This is already being done.');
+    const row = {
+      job: {
+        id: randomUUID(),
+        flight,
+        kind,
+        state: 'waiting',
+        text: '',
+        progress: null,
+        at: Date.now(),
+        error: '',
+      } as Job,
+      work,
+      stop: new AbortController(),
+    };
+    this.rows.push(row);
+    this.changed(flight, true);
+    void this.next();
+    return row.job;
+  }
+
+  stop(id: string): void {
+    const row = this.rows.find((r) => r.job.id === id);
+    if (!row) throw new Refused(404, 'There is no such job.');
+    if (row.job.state === 'waiting') this.set(row, { state: 'stopped' });
+    row.stop.abort();
+  }
+  stopAll(): void {
+    for (const r of this.rows) r.stop.abort();
+  }
+
+  /** Starts the next job when nothing stands in the way. Also called when a recording ends. */
+  async next(): Promise<void> {
+    if (this.busy) return;
+    const row = this.rows.find((r) => r.job.state === 'waiting');
+    if (!row) return;
+    if (this.recording()) {
+      this.set(row, { text: 'Waits for the recording to end' });
+      return;
+    }
+    this.busy = true;
+    this.set(row, { state: 'running', text: 'Starting' });
+    let told = 0;
+    try {
+      await row.work({
+        signal: row.stop.signal,
+        say: (text, progress) => {
+          if (text === row.job.text && Date.now() - told < 400) return;
+          told = Date.now();
+          this.set(row, { text, progress });
+        },
+      });
+      this.set(row, { state: 'done', text: '', progress: 1 });
+    } catch (e) {
+      this.set(
+        row,
+        row.stop.signal.aborted
+          ? { state: 'stopped', text: '' }
+          : { state: 'failed', error: said(e).slice(0, 4000) },
+      );
+    } finally {
+      this.busy = false;
+    }
+    void this.next();
+  }
+
+  private set(row: (typeof this.rows)[number], change: Partial<Job>) {
+    row.job = { ...row.job, ...change };
+    this.changed(row.job.flight, change.state !== undefined);
+  }
+}

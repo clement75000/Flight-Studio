@@ -1,0 +1,18 @@
+{
+  "name": "@flight-studio/server",
+  "version": "0.0.0",
+  "license": "GPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@fastify/static": "11.0.0",
+    "@flight-studio/core": "workspace:*",
+    "@flight-studio/media": "workspace:*",
+    "@flight-studio/sim": "workspace:*",
+    "fastify": "5.12.10",
+    "zod": "4.6.7"
+  }
+}

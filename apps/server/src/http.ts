@@ -1,0 +1,277 @@
+import { spawn } from 'node:child_process';
+import { timingSafeEqual } from 'node:crypto';
+import { existsSync, rmSync } from 'node:fs';
+import { extname, join } from 'node:path';
+import type { ServerResponse } from 'node:http';
+import fastifyStatic from '@fastify/static';
+import Fastify, { type FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { edlSchema, withIds, type AppState, type JobKind } from '@flight-studio/core';
+import type { Config } from './config';
+import type { Flights } from './flights';
+import type { Jobs } from './jobs';
+import type { Recordings } from './recording';
+import { Refused, said } from './refused';
+import type { Studio } from './studio';
+
+export interface Parts {
+  readonly config: Config;
+  readonly flights: Flights;
+  readonly jobs: Jobs;
+  readonly recordings: Recordings;
+  readonly studio: Studio;
+  readonly web: string;
+  readonly version: string;
+  readonly origins: readonly string[];
+}
+
+/** What a flight's folder may show: nothing a browser would run as a page. */
+const SHOWN: Record<string, string> = {
+  '.mp4': 'video/mp4',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.md': 'text/plain; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+};
+const CSP =
+  "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const COOKIE = 'flight_studio';
+const same = (a: string, b: string) =>
+  a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const parse = <T extends z.ZodType>(schema: T, body: unknown): z.infer<T> => {
+  const r = schema.safeParse(body ?? {});
+  if (!r.success)
+    throw new Refused(
+      422,
+      `This request can't be read: ${r.error.issues[0]?.path.join('.') ?? ''}`,
+    );
+  return r.data;
+};
+const at = z.object({ id: z.string() });
+
+export class Events {
+  private readonly open = new Set<ServerResponse>();
+  add(r: ServerResponse) {
+    this.open.add(r);
+    r.on('close', () => {
+      this.open.delete(r);
+    });
+  }
+  /** Tells every open page what changed: `state`, or a flight's id. */
+  send(topic: string) {
+    for (const r of this.open) r.write(`data: ${JSON.stringify(topic)}\n\n`);
+  }
+  close() {
+    for (const r of this.open) r.end();
+  }
+}
+
+export async function makeServer(p: Parts, events: Events): Promise<FastifyInstance> {
+  const { config, flights, jobs, recordings, studio } = p;
+  const app = Fastify({ logger: false, bodyLimit: 4 << 20, forceCloseConnections: true });
+  const signedIn = (cookie: string | undefined) =>
+    (cookie ?? '')
+      .split(/;\s*/)
+      .some((c) => c.startsWith(`${COOKIE}=`) && same(c.slice(COOKIE.length + 1), config.key));
+
+  app.addHook('onRequest', async (q, r) => {
+    r.headers({
+      'content-security-policy': CSP,
+      'x-content-type-options': 'nosniff',
+      'referrer-policy': 'no-referrer',
+      'cross-origin-resource-policy': 'same-origin',
+    });
+    // Only this computer, asked for by its own name: a web page elsewhere can't reach in, even by DNS tricks.
+    if (!p.origins.includes(`http://${q.headers.host ?? ''}`))
+      return r.code(403).send({ error: 'Open Flight-Studio by its own address.' });
+    if (q.url === '/health') return;
+    const key = new URL(q.url, 'http://x').searchParams.get('key');
+    if (key && same(key, config.key))
+      return r
+        .header(
+          'set-cookie',
+          `${COOKIE}=${config.key}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000`,
+        )
+        .redirect('/');
+    if (!signedIn(q.headers.cookie))
+      return r
+        .code(401)
+        .type('text/html')
+        .send(
+          '<!doctype html><meta charset="utf-8"><title>Flight-Studio</title><p>Start Flight-Studio from its shortcut: it opens this page signed in.</p>',
+        );
+    if (q.method !== 'GET' && !p.origins.includes(q.headers.origin ?? ''))
+      return r.code(403).send({ error: 'This request came from another page.' });
+  });
+  app.setErrorHandler((e, _q, r) => {
+    const status =
+      e instanceof Refused
+        ? e.status
+        : typeof (e as { statusCode?: number }).statusCode === 'number'
+          ? (e as { statusCode: number }).statusCode
+          : 500;
+    void r.code(status).send({ error: said(e) });
+  });
+
+  app.get('/health', () => ({ ok: true, app: 'flight-studio' }));
+  app.get('/api/state', (): AppState => ({
+    version: p.version,
+    settings: config.settings,
+    tools: config.checks(),
+    recording: recordings.now,
+    jobs: jobs.list,
+    mock: config.mock,
+  }));
+  app.get('/api/events', (_q, r) => {
+    r.hijack();
+    r.raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
+    r.raw.write('retry: 1500\n\n');
+    events.add(r.raw);
+  });
+  app.put('/api/settings', (q) => {
+    const s = config.save(q.body);
+    config.refresh();
+    events.send('state');
+    return s;
+  });
+
+  app.get('/api/flights', () => flights.list());
+  app.get('/api/flights/:id', (q) => flights.view(parse(at, q.params).id));
+  app.patch('/api/flights/:id', (q) => {
+    const { id } = parse(at, q.params);
+    flights.setMeta(id, {
+      title: parse(z.object({ title: z.string().trim().min(1).max(80) }), q.body).title,
+    });
+    events.send(id);
+    return { ok: true };
+  });
+  app.post('/api/inspect', (q) =>
+    flights.inspect(parse(z.object({ path: z.string().min(1) }), q.body).path),
+  );
+  app.post('/api/open', (q) => {
+    const b = parse(
+      z.object({
+        path: z.string().min(1),
+        takes: z.array(z.string()).min(1),
+        title: z.string().default(''),
+      }),
+      q.body,
+    );
+    const id = flights.open(flights.inspect(b.path), b.takes, b.title);
+    jobs.add(id, 'prepare', (s) => studio.prepare(id, s));
+    return { id };
+  });
+
+  app.put('/api/flights/:id/cut', (q) => {
+    const { id } = parse(at, q.params);
+    const b = parse(z.object({ cut: edlSchema, revision: z.string() }), q.body);
+    return { revision: flights.saveCut(id, withIds(b.cut), b.revision) };
+  });
+  app.delete('/api/flights/:id/proposal', (q) => {
+    const { id } = parse(at, q.params);
+    rmSync(join(flights.folder(id), 'studio', 'proposal.json'), { force: true });
+    events.send(id);
+    return { ok: true };
+  });
+  app.get('/api/flights/:id/kit', (q) => studio.kit(parse(at, q.params).id));
+
+  const text = z.object({ text: z.string().max(4000).default('') });
+  const work: Partial<
+    Record<
+      JobKind,
+      (id: string, words: string) => (s: Parameters<Studio['prepare']>[1]) => Promise<void>
+    >
+  > = {
+    prepare: (id) => (s) => studio.prepare(id, s),
+    cut: (id, w) => (s) => studio.firstCut(id, w, s),
+    note: (id, w) => (s) => studio.note(id, w, s),
+    critic: (id) => (s) => studio.critic(id, s),
+    render: (id) => (s) => studio.render(id, s),
+    publish: (id) => (s) => studio.publish(id, s),
+  };
+  app.post('/api/flights/:id/do/:kind', (q) => {
+    const { id, kind } = parse(
+      at.extend({ kind: z.enum(['prepare', 'cut', 'note', 'critic', 'render', 'publish']) }),
+      q.params,
+    );
+    const words = parse(text, q.body).text.trim();
+    flights.folder(id);
+    if (kind === 'note' && !words) throw new Refused(422, 'Write what to change.');
+    const make = work[kind];
+    if (!make) throw new Refused(404, 'There is no such job.');
+    return jobs.add(id, kind, make(id, words));
+  });
+  app.post('/api/jobs/:id/stop', (q) => {
+    jobs.stop(parse(at, q.params).id);
+    return { ok: true };
+  });
+
+  const mode = z.enum(['game', 'app']);
+  app.post('/api/record/check', (q) =>
+    recordings.preflight(parse(z.object({ mode }), q.body).mode, jobs),
+  );
+  app.post('/api/record/start', (q) =>
+    recordings.start(
+      parse(
+        z.object({
+          mode,
+          test: z.boolean().default(false),
+          flight: z.string().nullable().default(null),
+          title: z.string().max(80).default(''),
+        }),
+        q.body,
+      ),
+      jobs,
+    ),
+  );
+  app.post('/api/record/stop', () => {
+    recordings.stop();
+    return { ok: true };
+  });
+  app.post('/api/record/mark', () => {
+    recordings.mark();
+    return { ok: true };
+  });
+  app.get('/api/record/test', () => ({ health: recordings.testHealth() }));
+  app.post('/api/record/pair', async (q) => {
+    await recordings.pair(parse(z.object({ code: z.string() }), q.body).code);
+    return { ok: true };
+  });
+
+  app.post('/api/flights/:id/reveal', (q) => {
+    const { id } = parse(at, q.params);
+    const file = flights.file(id, parse(z.object({ path: z.string().min(1) }), q.body).path);
+    if (process.platform === 'win32' && !config.mock)
+      spawn('explorer.exe', [`/select,${file}`], { stdio: 'ignore', detached: true })
+        .on('error', () => {})
+        .unref();
+    return { ok: true };
+  });
+
+  await app.register(fastifyStatic, {
+    root: p.web,
+    serve: existsSync(p.web),
+    wildcard: false,
+    setHeaders: (r, f) => {
+      r.header('cache-control', f.includes('assets') ? 'max-age=31536000, immutable' : 'no-cache');
+    },
+  });
+  app.get('/media/:id/*', (q, r) => {
+    const { id, '*': path } = parse(at.extend({ '*': z.string() }), q.params);
+    const type = SHOWN[extname(path).toLowerCase()];
+    if (!type) throw new Refused(404, 'That file is not shown here.');
+    flights.file(id, path);
+    // Range requests, so a two-hour video seeks at once. The version in the address changes with the file.
+    return r.type(type).sendFile(path, flights.folder(id), { cacheControl: true, maxAge: 0 });
+  });
+  app.setNotFoundHandler((q, r) =>
+    q.method === 'GET' &&
+    !q.url.startsWith('/api') &&
+    !q.url.startsWith('/media') &&
+    existsSync(join(p.web, 'index.html'))
+      ? r.sendFile('index.html')
+      : r.code(404).send({ error: 'There is nothing here.' }),
+  );
+  return app;
+}

@@ -1,0 +1,168 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+
+const shot = (page: Page, name: string) =>
+  page.screenshot({ path: `test-results/shots/${name}.png`, fullPage: true });
+const enter = async (page: Page) => {
+  await page.goto(`/?key=${readFileSync('.data/e2e/key', 'utf8').trim()}`);
+};
+
+test('from the first start to the publish kit', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  page.on('pageerror', (e) => errors.push(e.message));
+  await enter(page);
+  await expect(
+    page.getByRole('heading', { name: 'Where should your flights be kept?' }),
+  ).toBeVisible();
+  await shot(page, '01-setup');
+  await page.getByLabel('Flights folder').fill(resolve('.data/e2e/flights'));
+  await page.getByRole('button', { name: 'Use this folder' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Land, and a first cut is waiting' }),
+  ).toBeVisible();
+  await shot(page, '02-empty');
+
+  await page.getByRole('link', { name: 'Record a flight' }).click();
+  await page.getByLabel('Name of the flight').fill('Lisbon to Madeira');
+  await page.getByRole('button', { name: 'Test for 10 seconds' }).click();
+  await expect(page.getByText('The test is good')).toBeVisible();
+  await shot(page, '03-record');
+  await page.getByRole('button', { name: 'Start recording' }).click();
+  await page.getByRole('button', { name: 'Mark this moment' }).click();
+  await expect(page.getByText('Marked.')).toBeVisible();
+  await page.waitForTimeout(11_000);
+  await shot(page, '04-live');
+  await page.getByRole('button', { name: 'Stop recording' }).click();
+  await page.getByRole('button', { name: 'Yes, stop now' }).click();
+  await page.getByRole('link', { name: 'Open the flight' }).click();
+
+  await expect(page.getByRole('button', { name: 'Make a first cut' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /You marked this|Marked/ }).first()).toBeVisible();
+  await page.waitForTimeout(800);
+  await shot(page, '05-log');
+  await page.getByRole('button', { name: 'Make a first cut' }).click();
+  await expect(page.getByRole('heading', { name: 'The film' })).toBeVisible();
+
+  // Editing by hand, and taking it back.
+  await page.getByRole('button', { name: /^Rotation/ }).click();
+  await expect(page.getByText('The first big moment of the flight.')).toBeVisible();
+  const clips = page.getByLabel('Timeline').getByRole('listitem');
+  await expect(clips).toHaveCount(5);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('s');
+  await expect(clips).toHaveCount(6);
+  await page.keyboard.press('Control+z');
+  await expect(clips).toHaveCount(5);
+  await page.getByRole('button', { name: 'Ends at: one second earlier' }).click();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await shot(page, '06-cut');
+
+  // It plays across clips.
+  await page.getByRole('button', { name: /^Opening/ }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.waitForTimeout(3000);
+  const at = Number(await page.getByLabel('Place in the film').inputValue());
+  expect(at).toBeGreaterThan(1.7);
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+
+  // Claude's answer changes nothing until it is accepted, one change at a time.
+  await page.getByRole('button', { name: 'Your editor' }).click();
+  await page.getByLabel('Tell your editor what to change').fill('Shorter taxi');
+  await page.getByRole('button', { name: 'Send the note' }).click();
+  const proposal = page.getByRole('region', { name: 'Claude’s proposal' });
+  await expect(proposal).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Over the water/ })).toBeVisible();
+  await shot(page, '07-proposal');
+  await proposal.getByRole('checkbox').first().uncheck();
+  await proposal.getByRole('button', { name: 'Accept this change' }).click();
+  await expect(page.getByRole('button', { name: /^One chance to land/ })).toBeVisible();
+  await expect(proposal).toBeHidden();
+  await page.getByRole('button', { name: 'Ask a critic' }).click();
+  await expect(page.getByText('The climb is seen from one angle only.')).toBeVisible();
+
+  // Raw footage, added to the film.
+  await page.getByLabel('Look through the whole flight').fill('1');
+  await page.getByRole('button', { name: 'Add this clip' }).click();
+  await expect(clips).toHaveCount(6);
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(clips).toHaveCount(6);
+  await shot(page, '08-critic');
+
+  await page.getByRole('link', { name: 'Publish' }).click();
+  await page.getByRole('button', { name: 'Render the film' }).click();
+  await expect(page.getByText('This is your latest cut.')).toBeVisible();
+  await page.getByRole('button', { name: 'Make the publish kit' }).click();
+  await expect(page.getByText('Fill these in before you post: [LIVERY AUTHOR]')).toBeVisible();
+  await expect(page.getByRole('img', { name: /Thumbnail/ })).toHaveCount(5);
+  await page.waitForTimeout(500);
+  await shot(page, '09-publish');
+  await page.getByRole('link', { name: 'Flights' }).click();
+  await expect(page.getByText('Publish kit ready')).toBeVisible();
+  await shot(page, '10-flights');
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await shot(page, '11-settings');
+  expect(errors).toEqual([]);
+});
+
+for (const [name, width, height] of [
+  ['phone', 360, 740],
+  ['phone-wide', 800, 375],
+  ['tablet', 820, 1180],
+  ['wide', 2560, 1080],
+] as const)
+  test(`fits a ${name} screen`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await enter(page);
+    const link = await page.getByRole('link', { name: /Lisbon to Madeira/ }).getAttribute('href');
+    const flight = link?.replace(/\/publish$/, '') ?? '';
+    for (const path of [
+      '/',
+      '/record',
+      '/settings',
+      flight,
+      `${flight}/cut`,
+      `${flight}/publish`,
+    ]) {
+      await page.goto(path);
+      await page.locator('main').waitFor();
+      await page.waitForTimeout(500);
+      await shot(
+        page,
+        `${name}-${
+          path
+            .split('/')
+            .slice(1)
+            .map((x) => x.replace(/^20.*/, 'log'))
+            .join('-') || 'flights'
+        }`,
+      );
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+        path,
+      ).toBeLessThanOrEqual(0);
+      const small = await page.evaluate(() =>
+        [
+          ...document.querySelectorAll(
+            'button, a:not(.skip), select, summary, input:not([type=checkbox], [type=radio], [type=range])',
+          ),
+        ]
+          .filter((e) => e.checkVisibility())
+          .map((e) => ({
+            r: e.getBoundingClientRect(),
+            t: `${e.className} ${e.textContent.slice(0, 30)}`,
+            clip: e.closest('.clip'),
+          }))
+          .filter(({ r, clip }) => r.width > 0 && (r.height < 43.5 || (!clip && r.width < 43.5)))
+          .map(({ r, t }) => `${t} ${Math.round(r.width)}x${Math.round(r.height)}`),
+      );
+      expect(
+        small.filter((s) => !/wrap-link/.test(s)),
+        path,
+      ).toEqual([]);
+    }
+  });

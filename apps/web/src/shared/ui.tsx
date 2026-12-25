@@ -1,0 +1,98 @@
+import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { Check, Job } from '@flight-studio/core';
+import { post } from './api';
+
+type KeyProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  look?: 'main' | 'quiet' | 'pencil' | 'record';
+  big?: boolean;
+};
+export const Key = ({ look, big, className = '', ...p }: KeyProps) => (
+  <button type="button" className={`key ${look ?? ''} ${big ? 'big' : ''} ${className}`} {...p} />
+);
+
+export const Panel = ({
+  title,
+  aside,
+  children,
+  className = '',
+}: {
+  title?: string;
+  aside?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) => (
+  <section className={`panel ${className}`}>
+    {title && (
+      <header className="panel-head">
+        <h2>{title}</h2>
+        {aside}
+      </header>
+    )}
+    {children}
+  </section>
+);
+/** Something went wrong: what, and what to do, never by colour alone. */
+export const Trouble = ({ children, action }: { children: ReactNode; action?: ReactNode }) => (
+  <div className="trouble" role="alert">
+    <span className="sign" aria-hidden="true">
+      !
+    </span>
+    <div className="grow">{children}</div>
+    {action}
+  </div>
+);
+export const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+export const Field = ({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: ReactNode;
+}) => (
+  <label className="field">
+    <span>{label}</span>
+    {children}
+    {hint && <small>{hint}</small>}
+  </label>
+);
+
+const SIGN = { ok: '✓', warn: '–', bad: '!' } as const;
+const WORD = { ok: 'Ready', warn: 'Optional', bad: 'Needed' } as const;
+export const Checks = ({ list }: { list: readonly Check[] }) => (
+  <ul className="checks">
+    {list.map((c) => (
+      <li key={c.id} className={c.state}>
+        <span className="sign" role="img" aria-label={WORD[c.state]}>
+          {SIGN[c.state]}
+        </span>
+        <div>
+          <strong>{c.name}</strong> <span className="quiet wrap">{c.text}</span>
+          {c.fix && <p className="fix">{c.fix}</p>}
+        </div>
+      </li>
+    ))}
+  </ul>
+);
+
+/** A job at work, with its Stop key. */
+export const Working = ({ job }: { job: Job }) => (
+  <div className="working" role="status">
+    <div className="grow">
+      <span>{job.state === 'waiting' ? job.text || 'Waiting for its turn' : job.text}</span>
+      <progress
+        aria-label={job.text || 'Working'}
+        {...(job.progress === null ? {} : { value: job.progress })}
+      />
+    </div>
+    <Key
+      onClick={() => {
+        void post(`/api/jobs/${job.id}/stop`).catch(() => {});
+      }}
+    >
+      Stop
+    </Key>
+  </div>
+);

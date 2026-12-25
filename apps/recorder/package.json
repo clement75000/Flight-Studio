@@ -1,0 +1,15 @@
+{
+  "name": "@flight-studio/recorder",
+  "version": "0.0.0",
+  "license": "GPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@flight-studio/core": "workspace:*",
+    "@flight-studio/media": "workspace:*",
+    "@flight-studio/sim": "workspace:*"
+  }
+}

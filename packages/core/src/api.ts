@@ -1,0 +1,149 @@
+import { z } from 'zod';
+import type { Critique, Proposal } from './proposal';
+import type { CopyPiece } from './kit';
+import type { Cut, BestTake } from './edl';
+import type { Moment, ProfilePoint } from './moments';
+import type { Phase } from './telemetry';
+
+/** What the server and the web app say to each other. */
+export const MODELS = ['', 'opus', 'sonnet', 'haiku', 'fable'] as const;
+export const settingsSchema = z.object({
+  library: z.string().default(''),
+  remoteCockpit: z.string().default(''),
+  monitor: z.number().int().min(0).max(8).default(0),
+  audioDevice: z.string().default('Speakers'),
+  encoder: z.enum(['h264_nvenc', 'libx264']).default('h264_nvenc'),
+  capture: z.enum(['ddagrab', 'gfxcapture']).default('ddagrab'),
+  appWindow: z
+    .string()
+    .regex(/^(-?\d+,-?\d+)?$/)
+    .default(''),
+  model: z.enum(MODELS).default(''),
+  /** Dollars one request may cost; null is no limit. */
+  cap: z.number().min(0.05).max(1000).nullable().default(null),
+});
+export type Settings = z.infer<typeof settingsSchema>;
+
+export type RecordMode = 'game' | 'app';
+export interface Check {
+  readonly id: string;
+  readonly name: string;
+  readonly state: 'ok' | 'warn' | 'bad';
+  readonly text: string;
+  readonly fix?: string;
+}
+export interface Health {
+  readonly take: string;
+  readonly seconds: number;
+  readonly fps: number;
+  readonly freezes: number;
+  readonly frozenSeconds: number;
+  readonly soundGaps: number;
+  readonly soundLevel: number | null;
+  readonly verdict: 'good' | 'fair' | 'poor';
+  readonly text: string;
+}
+
+export const recordingSchema = z.object({
+  flight: z.string(),
+  take: z.string(),
+  mode: z.enum(['game', 'app']),
+  test: z.boolean(),
+  pid: z.number(),
+  startedAt: z.number(),
+  beat: z.number(),
+  state: z.enum(['starting', 'recording', 'finishing', 'done', 'failed']),
+  message: z.string().default(''),
+  bytes: z.number().default(0),
+  freeBytes: z.number().default(0),
+  simulator: z.boolean().default(false),
+  aircraft: z.string().default(''),
+  phase: z.string().default(''),
+  alt: z.number().nullable().default(null),
+  ias: z.number().nullable().default(null),
+  sound: z.boolean().default(false),
+});
+export type Recording = z.infer<typeof recordingSchema>;
+
+export type JobKind = 'import' | 'prepare' | 'cut' | 'note' | 'critic' | 'render' | 'publish';
+export interface Job {
+  readonly id: string;
+  readonly flight: string;
+  readonly kind: JobKind;
+  readonly state: 'waiting' | 'running' | 'done' | 'failed' | 'stopped';
+  readonly text: string;
+  readonly progress: number | null;
+  readonly at: number;
+  readonly error: string;
+}
+
+export interface TakeInfo {
+  readonly seg: string;
+  readonly seconds: number;
+  readonly ready: boolean;
+  readonly hasApp: boolean;
+  readonly thumbs: { readonly every: number; readonly count: number } | null;
+  readonly health: Health | null;
+}
+export interface FlightSummary {
+  readonly id: string;
+  readonly title: string;
+  readonly at: number;
+  readonly seconds: number;
+  readonly stage: 'empty' | 'recorded' | 'ready' | 'cut' | 'rendered' | 'published';
+  readonly poster: string | null;
+  readonly origin: string | null;
+}
+export interface FlightView extends FlightSummary {
+  readonly folder: string;
+  readonly takes: readonly TakeInfo[];
+  readonly moments: readonly Moment[];
+  readonly profile: readonly ProfilePoint[];
+  readonly phases: readonly {
+    readonly seg: string;
+    readonly phase: Phase;
+    readonly t0: number;
+    readonly t1: number;
+  }[];
+  readonly best: readonly BestTake[];
+  readonly story: string;
+  readonly cut: Cut | null;
+  readonly revision: string;
+  readonly proposal: Proposal | null;
+  readonly critique: Critique | null;
+  readonly films: readonly {
+    readonly file: string;
+    readonly bytes: number;
+    readonly at: number;
+    readonly current: boolean;
+  }[];
+  readonly spent: Spent;
+}
+export interface Spent {
+  readonly requests: number;
+  readonly tokens: number;
+  readonly cost: number;
+  readonly rows: readonly {
+    readonly what: string;
+    readonly model: string;
+    readonly tokens: number;
+    readonly cost: number;
+    readonly at: number;
+  }[];
+}
+export interface Kit {
+  readonly pieces: readonly CopyPiece[];
+  readonly index: string;
+  readonly problems: string;
+}
+export interface AppState {
+  readonly version: string;
+  readonly settings: Settings;
+  readonly tools: readonly Check[];
+  readonly recording: Recording | null;
+  readonly jobs: readonly Job[];
+  readonly mock: boolean;
+}
+
+/** The sheet of thumbnails made for every take: small pictures in rows of `columns`. */
+export const THUMB = { w: 160, h: 90, columns: 20, max: 400 } as const;

@@ -1,0 +1,82 @@
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import type { Kit, Recording } from '@flight-studio/core';
+import { TestServer, until } from './testing';
+
+const s = new TestServer();
+beforeAll(() => s.start());
+afterAll(() => s.clear());
+
+it('records, cuts, edits, renders and makes the kit', async () => {
+  const checks = (
+    await s.call<{ id: string; state: string }[]>('POST', '/api/record/check', { mode: 'game' })
+  ).body;
+  expect(checks.filter((c) => c.state === 'bad')).toEqual([]);
+  const rec = (
+    await s.call<Recording>('POST', '/api/record/start', {
+      mode: 'game',
+      title: 'Lisbon to Madeira',
+    })
+  ).body;
+  expect((await s.call('POST', '/api/record/start', { mode: 'game' })).status).toBe(409);
+  await until(() => s.recordings.now?.state === 'recording' && s.recordings.now.bytes > 0);
+  await s.call('POST', '/api/record/mark', {});
+  // Work asked for during a recording waits for it to end.
+  await s.call('POST', `/api/flights/${rec.flight}/do/prepare`, {});
+  expect(s.jobs.running).toBe(false);
+  await new Promise((r) => setTimeout(r, 7500));
+  await s.call('POST', '/api/record/stop', {});
+  await until(() => s.recordings.now?.state === 'done');
+  void s.jobs.next();
+  await s.ready(rec.flight);
+
+  let v = await s.view(rec.flight);
+  expect(v.takes[0]).toMatchObject({ ready: true, hasApp: false, health: { soundGaps: 0 } });
+  expect(v.takes[0]?.seconds).toBeGreaterThan(7);
+  expect(v.moments.some((m) => m.kind === 'mark')).toBe(true);
+  expect(v.profile.length).toBeGreaterThan(3);
+
+  // Claude's first try is refused by the edit engine; the second passes.
+  expect((await s.run(v.id, 'cut', 'Make it calm')).state).toBe('done');
+  v = await s.view(v.id);
+  expect(v.cut?.clips.map((c) => c.id)).toEqual(['c1', 'c2', 'c3']);
+  expect(v.cut?.clips.every((c) => c.why)).toBe(true);
+  expect(v.story).toContain('short hop');
+  expect(v.spent.rows.map((r) => r.cost)).toEqual([0.25, 0.25]);
+
+  const cut = v.cut!;
+  const saved = await s.call<{ revision: string }>('PUT', `/api/flights/${v.id}/cut`, {
+    cut: { ...cut, clips: cut.clips.slice(0, 2) },
+    revision: v.revision,
+  });
+  expect(saved.status).toBe(200);
+  expect(
+    (await s.call('PUT', `/api/flights/${v.id}/cut`, { cut, revision: v.revision })).status,
+  ).toBe(409);
+  expect((await s.run(v.id, 'note', 'Shorter taxi')).state).toBe('done');
+  expect((await s.view(v.id)).proposal?.ops).toHaveLength(2);
+  expect((await s.run(v.id, 'critic')).state).toBe('done');
+
+  expect((await s.run(v.id, 'render')).error).toBe('');
+  v = await s.view(v.id);
+  expect(v.films).toMatchObject([{ file: 'final.mp4', current: true }]);
+  const part = await s.call('GET', `/media/${v.id}/final.mp4`, undefined, { range: 'bytes=0-99' });
+  expect([part.status, part.type]).toEqual([206, 'video/mp4']);
+
+  expect((await s.run(v.id, 'publish')).error).toBe('');
+  const kit = (await s.call<Kit>('GET', `/api/flights/${v.id}/kit`)).body;
+  expect(kit.pieces[0]?.pictures).toHaveLength(5);
+  expect(kit.pieces[0]?.holes).toEqual(['[LIVERY AUTHOR]']);
+}, 90_000);
+
+it('shows only films, pictures and texts from inside a flight', async () => {
+  const [f] = (await s.call<{ id: string }[]>('GET', '/api/flights')).body;
+  for (const p of [
+    'edl.json',
+    'studio/flight.json',
+    '..%2f..%2fdata%2fkey',
+    '../../data/settings.json',
+    '%2e%2e/%2e%2e/data/key.txt',
+  ])
+    expect((await s.call('GET', `/media/${f!.id}/${p}`)).status, p).toBe(404);
+  expect((await s.call('GET', '/api/flights/..')).status).toBe(404);
+});

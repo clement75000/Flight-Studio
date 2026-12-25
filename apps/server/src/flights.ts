@@ -1,0 +1,495 @@
+import { createHash } from 'node:crypto';
+import {
+  copyFileSync,
+  existsSync,
+  linkSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  statSync,
+} from 'node:fs';
+import { basename, extname, join, resolve, sep } from 'node:path';
+import type { z } from 'zod';
+import {
+  critiqueSchema,
+  edlSchema,
+  inputSchema,
+  markSchema,
+  momentsOf,
+  phasesInTake,
+  profileOf,
+  proposalSchema,
+  sampleSchema,
+  shiftOf,
+  shotSchema,
+  withIds,
+  type BestTake,
+  type Cut,
+  type FlightSummary,
+  type FlightView,
+  type Health,
+  type Spent,
+  type TakeEvidence,
+  type TakeInfo,
+  type TakeMark,
+} from '@flight-studio/core';
+import { readJson, writeWhole, type Config } from './config';
+import { Refused } from './refused';
+
+interface Meta {
+  title: string;
+  at: number;
+  origin: string | null;
+  story: string;
+}
+export interface Found {
+  readonly kind: 'session' | 'sim-pilot' | 'video';
+  readonly title: string;
+  readonly folder: string;
+  readonly takes: readonly {
+    readonly name: string;
+    readonly file: string;
+    readonly bytes: number;
+  }[];
+}
+
+const VIDEO = new Set(['.mp4', '.mkv', '.mov', '.webm', '.avi']);
+const NAME = /^[A-Za-z0-9][\w.-]{0,100}$/;
+const names = (d: string): string[] => {
+  try {
+    return readdirSync(d);
+  } catch {
+    return [];
+  }
+};
+const bytes = (f: string): number => {
+  try {
+    return statSync(f).size;
+  } catch {
+    return 0;
+  }
+};
+
+/** The good lines of a JSON-lines file: a torn or odd line is skipped, never fatal. */
+export function readLines<T extends z.ZodType>(file: string, schema: T): z.infer<T>[] {
+  let text: string;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch {
+    return [];
+  }
+  return text.split('\n').flatMap((l) => {
+    if (!l.trim()) return [];
+    try {
+      const r = schema.safeParse(JSON.parse(l));
+      return r.success ? [r.data] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+export class Flights {
+  constructor(private readonly config: Config) {}
+
+  folder(id: string): string {
+    if (!NAME.test(id)) throw new Refused(404, 'There is no such flight.');
+    const dir = join(this.config.library, id);
+    if (!existsSync(join(dir, 'studio', 'flight.json')))
+      throw new Refused(404, 'There is no such flight.');
+    return dir;
+  }
+
+  /** A file inside a flight's folder, or a refusal. Links that lead outside are refused too. */
+  file(id: string, path: string): string {
+    const root = realpathSync(this.folder(id));
+    const full = resolve(root, path);
+    if (
+      !full.startsWith(root + sep) ||
+      !existsSync(full) ||
+      !realpathSync(full).startsWith(root + sep)
+    )
+      throw new Refused(404, 'That file is not in this flight.');
+    return full;
+  }
+
+  create(title: string, origin: string | null = null, at = Date.now()): string {
+    const clean = title.trim().slice(0, 80) || 'Flight';
+    const slug =
+      clean
+        .normalize('NFKD')
+        .replace(/[^\w]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .toLowerCase()
+        .slice(0, 40) || 'flight';
+    const base = `${new Date(at).toLocaleDateString('sv-SE')}-${slug}`;
+    let id = base;
+    for (let n = 2; existsSync(join(this.config.library, id)); n++) id = `${base}-${n}`;
+    mkdirSync(join(this.config.library, id, 'studio'), { recursive: true });
+    writeWhole(
+      join(this.config.library, id, 'studio', 'flight.json'),
+      JSON.stringify({ title: clean, at, origin, story: '' } satisfies Meta, null, 2),
+    );
+    return id;
+  }
+
+  meta(id: string): Meta {
+    const m = readJson(join(this.folder(id), 'studio', 'flight.json')) as Partial<Meta> | null;
+    return {
+      title: m?.title ?? id,
+      at: m?.at ?? 0,
+      origin: m?.origin ?? null,
+      story: m?.story ?? '',
+    };
+  }
+  setMeta(id: string, change: Partial<Meta>): void {
+    writeWhole(
+      join(this.folder(id), 'studio', 'flight.json'),
+      JSON.stringify({ ...this.meta(id), ...change }, null, 2),
+    );
+  }
+
+  list(): FlightSummary[] {
+    if (!this.config.settings.library) return [];
+    return names(this.config.library)
+      .filter(
+        (n) => NAME.test(n) && existsSync(join(this.config.library, n, 'studio', 'flight.json')),
+      )
+      .map((n) => this.summary(n))
+      .sort((a, b) => b.at - a.at);
+  }
+
+  marks(id: string): TakeMark[] {
+    const all = new Map(
+      readLines(join(this.folder(id), 'marks.jsonl'), markSchema).map((m) => [m.step, m]),
+    );
+    return [...all.values()]
+      .filter((m) => NAME.test(m.step))
+      .sort((a, b) => a.startMs - b.startMs || a.step.localeCompare(b.step));
+  }
+
+  takes(id: string): TakeInfo[] {
+    const dir = this.folder(id);
+    return this.marks(id)
+      .filter(
+        (m) =>
+          existsSync(join(dir, 'video', m.step, 'game.mkv')) ||
+          existsSync(join(dir, 'segments', `${m.step}.game.mp4`)) ||
+          this.source(dir, m.step),
+      )
+      .map((m) => {
+        const files = readJson(join(dir, 'studio', 'takes', `${m.step}.json`)) as {
+          seconds: number;
+          every: number;
+          count: number;
+        } | null;
+        const health =
+          (readJson(join(dir, 'studio', 'health', `${m.step}.json`)) as { health?: Health } | null)
+            ?.health ?? null;
+        return {
+          seg: m.step,
+          ready: files !== null,
+          health,
+          seconds:
+            files?.seconds ??
+            health?.seconds ??
+            Math.max(0, ((m.endMs ?? m.startMs) - m.startMs) / 1000),
+          hasApp:
+            existsSync(join(dir, 'video', m.step, 'app.mkv')) ||
+            existsSync(join(dir, 'segments', `${m.step}.pip.mp4`)),
+          thumbs: files ? { every: files.every, count: files.count } : null,
+        };
+      });
+  }
+
+  /** The video a take was brought in from, when it was not recorded here. */
+  source(dir: string, take: string): string | null {
+    const f = names(join(dir, 'studio', 'source')).find(
+      (n) => n.slice(0, -extname(n).length) === take,
+    );
+    return f ? join(dir, 'studio', 'source', f) : null;
+  }
+
+  summary(id: string): FlightSummary {
+    const dir = this.folder(id);
+    const meta = this.meta(id);
+    const takes = this.takes(id);
+    const poster = takes.find((t) =>
+      existsSync(join(dir, 'studio', 'takes', `${t.seg}.poster.jpg`)),
+    );
+    const stage = names(join(dir, 'publish')).some((n) => n.endsWith('.md'))
+      ? 'published'
+      : existsSync(join(dir, 'final.mp4'))
+        ? 'rendered'
+        : existsSync(join(dir, 'edl.json'))
+          ? 'cut'
+          : takes.length === 0
+            ? 'empty'
+            : takes.every((t) => t.ready)
+              ? 'ready'
+              : 'recorded';
+    return {
+      id,
+      title: meta.title,
+      at: meta.at,
+      origin: meta.origin,
+      seconds: takes.reduce((a, t) => a + t.seconds, 0),
+      stage,
+      poster: poster ? `studio/takes/${poster.seg}.poster.jpg` : null,
+    };
+  }
+
+  evidence(id: string): TakeEvidence[] {
+    const dir = this.folder(id);
+    const seconds = new Map(this.takes(id).map((t) => [t.seg, t.seconds]));
+    const speechRow = (x: unknown) =>
+      x as { from: number; to: number; text: string; doubt?: string };
+    return this.marks(id)
+      .filter((m) => seconds.has(m.step))
+      .map((mark) => {
+        const at = (n: string) => join(dir, 'logs', `${mark.step}.${n}.jsonl`);
+        const health = readJson(join(dir, 'studio', 'health', `${mark.step}.json`)) as {
+          freezes?: { at: number; ms: number }[];
+        } | null;
+        const speech = readJson(join(dir, 'studio', 'takes', `${mark.step}.speech.json`));
+        return {
+          mark,
+          duration: seconds.get(mark.step) ?? 0,
+          samples: readLines(at('telemetry'), sampleSchema),
+          shots: readLines(at('shots'), shotSchema),
+          inputs: readLines(at('inputs'), inputSchema),
+          pilotMarks: readLines(at('marks'), sampleSchema.pick({ at: true })).map((x) => x.at),
+          freezes: health?.freezes ?? [],
+          speech: Array.isArray(speech)
+            ? speech.map(speechRow).filter((s) => !s.doubt && s.text.trim().length > 2)
+            : [],
+        };
+      });
+  }
+
+  best(id: string): BestTake[] {
+    return this.evidence(id).flatMap((e) =>
+      e.shots
+        .filter((s) => s.keep === 'must')
+        .map((s) => ({
+          id: `${e.mark.step}@${s.t0}`,
+          seg: e.mark.step,
+          t0: s.t0 + shiftOf(e.mark),
+          t1: s.t1 + shiftOf(e.mark),
+          title: s.what,
+        })),
+    );
+  }
+
+  // The cut -------------------------------------------------------------------------------------
+  cut(id: string): Cut | null {
+    const file = join(this.folder(id), 'edl.json');
+    if (!existsSync(file)) return null;
+    const r = edlSchema.safeParse(readJson(file));
+    if (!r.success)
+      throw new Refused(
+        422,
+        `edl.json can't be read as a cut: ${r.error.issues[0]?.path.join('.') ?? ''}`,
+      );
+    return withIds(r.data);
+  }
+  revision(id: string): string {
+    try {
+      return createHash('sha256')
+        .update(readFileSync(join(this.folder(id), 'edl.json')))
+        .digest('hex')
+        .slice(0, 16);
+    } catch {
+      return '';
+    }
+  }
+  /** Saves a cut over the version the editor started from. The one before it goes to studio/history. */
+  saveCut(id: string, cut: Cut, revision: string | null): string {
+    const dir = this.folder(id);
+    const file = join(dir, 'edl.json');
+    if (revision !== null && revision !== this.revision(id))
+      throw new Refused(409, 'The cut was changed somewhere else since you opened it.');
+    if (existsSync(file)) {
+      mkdirSync(join(dir, 'studio', 'history'), { recursive: true });
+      copyFileSync(file, join(dir, 'studio', 'history', `edl-${Date.now()}.json`));
+    }
+    writeWhole(file, `${JSON.stringify(cut, null, 2)}\n`);
+    return this.revision(id);
+  }
+
+  spent(id: string): Spent {
+    let rows: Spent['rows'] = [];
+    try {
+      rows = readFileSync(join(this.folder(id), 'studio', 'spent.jsonl'), 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l) as Spent['rows'][number]);
+    } catch {
+      /* nothing asked yet */
+    }
+    return {
+      requests: rows.length,
+      tokens: rows.reduce((a, r) => a + r.tokens, 0),
+      cost: rows.reduce((a, r) => a + r.cost, 0),
+      rows,
+    };
+  }
+
+  view(id: string): FlightView {
+    const dir = this.folder(id);
+    const evidence = this.evidence(id);
+    const revision = this.revision(id);
+    const proposal = proposalSchema.safeParse(readJson(join(dir, 'studio', 'proposal.json')));
+    const critique = critiqueSchema.safeParse(readJson(join(dir, 'studio', 'critique.json')));
+    const rendered = readJson(join(dir, 'studio', 'rendered.json')) as { revision?: string } | null;
+    return {
+      ...this.summary(id),
+      folder: dir,
+      takes: this.takes(id),
+      moments: evidence.flatMap(momentsOf),
+      profile: evidence.flatMap((e) => profileOf(e)),
+      phases: evidence.flatMap(phasesInTake),
+      best: this.best(id),
+      story: this.meta(id).story,
+      cut: this.cut(id),
+      revision,
+      proposal: proposal.success ? proposal.data : null,
+      critique: critique.success ? critique.data : null,
+      films: ['final.mp4']
+        .filter((f) => existsSync(join(dir, f)))
+        .map((f) => ({
+          file: f,
+          bytes: bytes(join(dir, f)),
+          at: statSync(join(dir, f)).mtimeMs,
+          current: rendered?.revision === revision,
+        })),
+      spent: this.spent(id),
+    };
+  }
+
+  // Bringing footage in ---------------------------------------------------------------------------
+  /** Looks at a file or folder and says what could be opened from it. Reads only. */
+  inspect(path: string): Found {
+    const full = resolve(path.trim().replace(/^"|"$/g, ''));
+    if (!path.trim() || !existsSync(full)) throw new Refused(404, 'There is nothing at that path.');
+    const title = basename(full).replace(/\.\w{2,4}$/, '');
+    if (statSync(full).isFile()) {
+      if (!VIDEO.has(extname(full).toLowerCase()))
+        throw new Refused(422, 'That file is not a video.');
+      return {
+        kind: 'video',
+        title,
+        folder: full,
+        takes: [{ name: safe(title), file: full, bytes: bytes(full) }],
+      };
+    }
+    const recorded = readLines(join(full, 'marks.jsonl'), markSchema)
+      .map((m) => m.step)
+      .filter((s) => NAME.test(s) && existsSync(join(full, 'video', s, 'game.mkv')));
+    if (recorded.length)
+      return {
+        kind: 'session',
+        title,
+        folder: full,
+        takes: [...new Set(recorded)].map((s) => ({
+          name: s,
+          file: join(full, 'video', s, 'game.mkv'),
+          bytes: bytes(join(full, 'video', s, 'game.mkv')),
+        })),
+      };
+    const pilot = existsSync(join(full, 'scenario.json'));
+    const dir = pilot && existsSync(join(full, 'raw')) ? join(full, 'raw') : full;
+    const takes = names(dir)
+      .filter((n) => ['.mp4', '.mov', '.webm', '.mkv'].includes(extname(n).toLowerCase()))
+      // Sim-Pilot keeps the .mkv it joined into the .mp4 of the same name.
+      .filter((n) => extname(n) !== '.mkv' || !existsSync(join(dir, n.replace(/\.mkv$/, '.mp4'))))
+      .map((n) => ({
+        name: safe(n.slice(0, -extname(n).length)),
+        file: join(dir, n),
+        bytes: bytes(join(dir, n)),
+      }));
+    if (takes.length === 0) throw new Refused(422, 'There is no footage in that folder.');
+    return { kind: pilot ? 'sim-pilot' : 'video', title, folder: full, takes };
+  }
+
+  /**
+   * Opens chosen takes as a new flight. The originals are only read: files on the same disk are linked
+   * (no room taken), others are copied, and everything the studio makes goes in the new folder.
+   */
+  open(found: Found, chosen: readonly string[], title: string): string {
+    const takes = found.takes.filter((t) => chosen.includes(t.name));
+    if (takes.length === 0) throw new Refused(422, 'Choose at least one take.');
+    const first = takes[0];
+    const id = this.create(
+      title || found.title,
+      found.folder,
+      first ? statSync(first.file).mtimeMs : Date.now(),
+    );
+    const dir = this.folder(id);
+    const bring = (from: string, to: string) => {
+      if (!existsSync(from)) return;
+      mkdirSync(resolve(to, '..'), { recursive: true });
+      try {
+        linkSync(from, to);
+      } catch {
+        copyFileSync(from, to);
+      }
+    };
+    const copy = (from: string, to: string) => {
+      if (existsSync(from)) {
+        mkdirSync(resolve(to, '..'), { recursive: true });
+        copyFileSync(from, to);
+      }
+    };
+    const marks: string[] = [];
+    for (const t of takes) {
+      if (found.kind === 'session') {
+        // game-fixed.mkv: the skill's own repaired copy, which it prefers.
+        for (const f of ['game.mkv', 'game-fixed.mkv', 'app.mkv', 'game.wav'])
+          bring(join(found.folder, 'video', t.name, f), join(dir, 'video', t.name, f));
+        for (const f of ['log', 'inputs.jsonl', 'shots.jsonl', 'telemetry.jsonl', 'marks.jsonl'])
+          copy(join(found.folder, 'logs', `${t.name}.${f}`), join(dir, 'logs', `${t.name}.${f}`));
+        const mark = readLines(join(found.folder, 'marks.jsonl'), markSchema).findLast(
+          (m) => m.step === t.name,
+        );
+        if (mark) marks.push(JSON.stringify(mark));
+      } else {
+        bring(t.file, join(dir, 'studio', 'source', `${t.name}${extname(t.file).toLowerCase()}`));
+        marks.push(JSON.stringify({ step: t.name, startMs: 0, gameStartMs: 0 }));
+        // Sim-Pilot's shots are choices of its pilot, not of the user: good to use, never locked.
+        const shots = readLines(
+          join(found.folder, 'logs', `${t.name}.shots.jsonl`),
+          shotSchema.partial().loose(),
+        ).filter((s) => s.t0 !== undefined && s.t1 !== undefined);
+        if (shots.length) {
+          mkdirSync(join(dir, 'logs'), { recursive: true });
+          writeWhole(
+            join(dir, 'logs', `${t.name}.shots.jsonl`),
+            shots
+              .map((s) =>
+                JSON.stringify({
+                  t0: s.t0,
+                  t1: s.t1,
+                  keep: 'pick',
+                  kind: 'sim-pilot',
+                  what: typeof s['name'] === 'string' ? s['name'] : 'Shot',
+                  ended: s['reason'],
+                }),
+              )
+              .join('\n'),
+          );
+        }
+      }
+    }
+    writeWhole(join(dir, 'marks.jsonl'), `${marks.join('\n')}\n`);
+    return id;
+  }
+}
+
+const safe = (n: string): string =>
+  n
+    .normalize('NFKD')
+    .replace(/[^\w.-]+/g, '-')
+    .replace(/^[^A-Za-z0-9]+/, '')
+    .slice(0, 80) || 'take';

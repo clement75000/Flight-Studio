@@ -1,0 +1,105 @@
+import { QueryClient, useMutation, useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import type { AppState, FlightSummary, FlightView, Job, JobKind, Kit } from '@flight-studio/core';
+
+export const queries = new QueryClient({
+  defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } },
+});
+export const keys = {
+  state: ['state'] as const,
+  flights: ['flights'] as const,
+  flight: (id: string) => ['flight', id] as const,
+  kit: (id: string) => ['flight', id, 'kit'] as const,
+};
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+export async function call<T>(
+  method: string,
+  url: string,
+  body?: unknown,
+  keepalive = false,
+): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch(url, {
+      method,
+      keepalive,
+      ...(body === undefined
+        ? {}
+        : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      'Flight-Studio is not answering. Start it again from its shortcut; a running recording is safe.',
+    );
+  }
+  const data = (await r.json().catch(() => null)) as (T & { error?: string }) | null;
+  if (!r.ok)
+    throw new ApiError(
+      r.status,
+      data?.error ??
+        (r.status === 401
+          ? 'Start Flight-Studio from its shortcut to sign in.'
+          : `The server answered ${r.status}.`),
+    );
+  return data as T;
+}
+export const post = <T>(url: string, body: unknown = {}): Promise<T> => call<T>('POST', url, body);
+export const flightUrl = (id: string) => `/api/flights/${encodeURIComponent(id)}`;
+/** The address of a file of a flight. `v` changes with the file, so a new render is never the old one. */
+export const media = (id: string, path: string, v?: number | string) =>
+  `/media/${encodeURIComponent(id)}/${path.split('/').map(encodeURIComponent).join('/')}${v === undefined ? '' : `?v=${v}`}`;
+
+export const useAppState = () =>
+  useQuery({ queryKey: keys.state, queryFn: () => call<AppState>('GET', '/api/state') });
+export const useFlights = () =>
+  useQuery({ queryKey: keys.flights, queryFn: () => call<FlightSummary[]>('GET', '/api/flights') });
+export const useFlight = (id: string) =>
+  useQuery({ queryKey: keys.flight(id), queryFn: () => call<FlightView>('GET', flightUrl(id)) });
+export const useKit = (id: string) =>
+  useQuery({ queryKey: keys.kit(id), queryFn: () => call<Kit>('GET', `${flightUrl(id)}/kit`) });
+
+/** The newest job of a flight (of one kind, or any). */
+export function useJob(id: string, kind?: JobKind): Job | null {
+  return (
+    useAppState().data?.jobs.findLast((j) => j.flight === id && (!kind || j.kind === kind)) ?? null
+  );
+}
+export const isOn = (j: Job | null): boolean =>
+  j !== null && (j.state === 'running' || j.state === 'waiting');
+export const useDo = (id: string) =>
+  useMutation({
+    mutationFn: (o: { kind: JobKind; text?: string }) =>
+      post<Job>(`${flightUrl(id)}/do/${o.kind}`, { text: o.text ?? '' }),
+    onSettled: () => queries.invalidateQueries({ queryKey: keys.state }),
+  });
+
+/** Follows the server's changes: `state`, or a flight's id when one of its jobs starts or ends. */
+export function useEvents(): void {
+  useEffect(() => {
+    const source = new EventSource('/api/events');
+    source.onopen = () => {
+      void queries.invalidateQueries();
+    };
+    source.onmessage = (e: MessageEvent<string>) => {
+      const topic = JSON.parse(e.data) as string;
+      if (topic === 'state') {
+        void queries.invalidateQueries({ queryKey: keys.state });
+        return;
+      }
+      void queries.invalidateQueries({ queryKey: keys.flight(topic) });
+      void queries.invalidateQueries({ queryKey: keys.flights });
+    };
+    return () => {
+      source.close();
+    };
+  }, []);
+}

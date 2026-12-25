@@ -1,0 +1,17 @@
+/* The only file with colours. A colour-grading room is painted neutral grey so the picture is judged
+   correctly; so is this. Yellow is only ever Claude's proposals, red only ever recording. */
+:root {
+  --suite: #2b2d2f;
+  --panel: #383b3d;
+  --well: #1e2021;
+  --key: #4a4e50;
+  --key-down: #5a5f61;
+  --ink: #ecedeb;
+  --quiet: #aeb3b4;
+  --edge: #8f9598;
+  --line: #4d5153;
+  --pencil: #f2c230;
+  --record: #e5484d;
+  --on-light: #1e2021;
+  --screen: #000000;
+}

@@ -1,0 +1,151 @@
+# Flight-Studio: an AI cinema studio for your own flights
+
+## Context
+
+`sim-session` records a flight well, but it is driven by chat, JSON files and command lines, and it only works with Remote Cockpit open. Editing (`studio`), music and publishing are separate skills used the same way. Flight-Studio puts them behind one local web app: record a flight you fly, with or without Remote Cockpit, let Claude find the story and make the first cut, fix it on a timeline, then render and get the publish kit.
+
+**Your choices**
+
+- Separate sibling of Sim-Pilot, whose finished runs can be opened here for editing.
+- AI director with Off / Suggest / Auto modes, starting on Suggest.
+- Complete path first.
+- Name: Flight-Studio.
+
+**What I found that shapes the design**
+
+| Finding                                                                                 | Consequence                                                             |
+| --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `run-step.mjs` always opens Remote Cockpit and loads Playwright from its checkout       | Recording without the app needs its own recorder                        |
+| `compose.mjs` skips any take without an app video                                       | App-less takes go through `import.mjs` (picture and sound joined first) |
+| Your 25 Dec flight: sound perfect (0 gaps), picture 393 freezes, 75 s frozen in 100 min | Recording health is a headline feature, shown before, during and after  |
+| ffmpeg 9.1 here has `gfxcapture` (captures one window) and `whisper`                    | Possible smoother capture, to be measured; offline speech search        |
+| `node-simconnect` (LGPL, already in Remote Cockpit) supports client data                | Telemetry and Shot Director control from Node, no SDK DLL               |
+| 4-core i7, GTX 1660 Ti                                                                  | No AI, proxy or render work while recording                             |
+| App-Installer only accepts public repos                                                 | Flight-Studio ships its own release zip, laid out so it can join later  |
+
+## Product
+
+**One promise:** land, and a watchable first cut is waiting for your notes.
+
+### Release 0.1 (this build): the complete path
+
+1. **Record.**
+   - Choose _Game only_ or _Game + Remote Cockpit_.
+   - Preflight checks: simulator, monitor, sound device with a live level, encoder, free disk space, Remote Cockpit paired.
+   - A 10-second test take is measured for freezes and sound gaps before the real one.
+   - While recording: elapsed time, phase, health, disk left, **Mark this moment**, Stop.
+2. **Flight log.** After Stop, the app joins telemetry, app inputs, Shot Director takes, camera cuts and spoken lines into one list of moments: pushback, rotation, touchdown rate, best takes, problems. This part is computed, not guessed.
+3. **AI first cut.**
+   - Claude reads the log and contact sheets, scores the moments, and proposes a story and an edit list.
+   - The app runs `edit.mjs --plan` on it and returns any errors to Claude, up to 3 times. Only a cut that passes is shown.
+   - Every clip says why it is there.
+4. **Cut.**
+   - Timeline editor: trim, split, reorder, titles, notes, app inset, best takes locked whole, undo/redo.
+   - **Notes to the editor**: "shorter taxi", "more exteriors in the climb". Claude's answer appears as a proposed change on the timeline, to accept or reject clip by clip.
+   - **Critic**: a second pass that flags dull stretches, unexplained steps and weak openings.
+5. **Render.** Queue with real progress, resumable, blocked while recording.
+6. **Publish kit.** Thumbnails, titles, description, chapters and tags from the `studio` skill, each with a Copy key and its length limit. The app never uploads.
+7. **Open other footage.** Existing sim-session folders, finished Sim-Pilot runs, or any video file.
+8. **Costs in sight.** Tokens and estimated cost per request and per flight, model choice, optional limit.
+
+### Later releases
+
+| Release              | Adds                                                                                                           |
+| -------------------- | -------------------------------------------------------------------------------------------------------------- |
+| 0.2 Live director    | Suggest and Auto modes, tablet/phone remote with pairing, shot plan written by Claude before the flight        |
+| 0.3 Sound and Shorts | Music samples to pick from, narration, captions, effects, vertical Shorts with aircraft framing, highlight cut |
+| 0.4 House style      | Learns from the changes you accept and reject, reusable formats, one-button "make the film"                    |
+
+**Live director safety (0.2).** It only moves the camera, never a flight control.
+
+- Claude plans shots before departure; in flight a small local rule engine decides, so there is no AI delay or CPU load.
+- _Auto_ plays only when parked with the brake set, or airborne above 1,500 ft AGL with the autopilot on. Never on taxi, takeoff roll or short final.
+- One key gives the view back. If you pick a view yourself, Auto stays quiet for 2 minutes.
+
+## Design direction
+
+- **Idea.** Colour-grading rooms are painted neutral grey so the picture is judged correctly. The interface does the same: neutral greys, and the footage is the only colourful thing on screen.
+- **Signature element: the flight is the timeline.** The altitude profile runs under the clips, so climb, cruise and descent are visible at a glance, and gaps show what was cut out.
+- **Palette.** Suite `#2B2D2F`, Panel `#383B3D`, Well `#1E2021`, Ink `#ECEDEB`, Quiet `#AEB3B4`. **Grease-pencil yellow `#F2C230`** only for Claude's proposals; **red `#E5484D`** only for recording. Contrast is tested.
+- **Type.** Archivo (OFL) alone: normal width for text, semi-condensed with tabular figures for times.
+- **Words.** Plain and sentence case: "Make a first cut", "Give the view back".
+
+```
+Flights / Lisbon to Madeira        Record  Log  [Cut]  Publish           $ used
++--------------------------------------------+-----------------------------+
+|                                            | Clip: Rotation              |
+|               picture                      | Why it is here              |
+|                                            | In / out, title, app inset  |
++--------------------------------------------+-----------------------------+
+| clips   [gate][taxi x6][ takeoff ][ climb  ]      [ approach ][ gate ]   |
+| app        --     --                 --                 --               |
+| flight  ____________/~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\_____________         |
++---------------------------------------------------------------------------+
+| Tell the editor what to change...                          [Send]        |
++---------------------------------------------------------------------------+
+```
+
+Record is usable at arm's length: 44 px minimum targets, 64 px for Stop and Mark. The editor is fully keyboard-driven (J/K/L, I/O, split, undo) and respects reduced motion. On phones, Record, Log and Publish work; Cut is view-only.
+
+## Architecture
+
+TypeScript monorepo (pnpm, strict), same conventions as Remote-Cockpit, GPL-3.0-only. No native modules.
+
+| Part             | Job                                                                                                                              |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/core`  | Pure logic: zod schemas (session, telemetry, moments, edit list), phase detection, edit-list operations and undo, proposal diffs |
+| `packages/sim`   | `node-simconnect` adapter: 1 Hz telemetry and events; mock flight for development                                                |
+| `packages/media` | ffmpeg jobs, capture, proxies, thumbnails, waveforms, wrappers around the skill scripts                                          |
+| `apps/recorder`  | Separate process with the `STOP`-file protocol, so a recording survives a server crash or restart                                |
+| `apps/server`    | Fastify on `127.0.0.1:4480`: REST, one event stream, video ranges, job queue, Claude runner                                      |
+| `apps/web`       | React 19, Vite, TanStack Query (server data), Zustand (editor state)                                                             |
+
+- **Files are the truth, no database.** Each flight keeps the skill's own layout (`session.json`, `marks.jsonl`, `logs/`, `video/<take>/`, `edl.json`, `publish/`) plus `logs/<take>.telemetry.jsonl` and `studio/` for the app's own data. The same folder still works from Claude Code.
+- **With Remote Cockpit**, the app starts the skill's `run-step.mjs --record --session <flight>` and adds telemetry beside it. This needs the Remote-Cockpit checkout, which you have.
+- **Without it**, `apps/recorder` captures game and sound with the same settings. `ddagrab` stays the default; `gfxcapture` replaces it only if the freeze measurement is better.
+- **Skills are called, never copied.** They are found in the plugin cache or a `Claude-Skills` checkout.
+- **Claude runs through Claude Code** with your account, as in Sim-Pilot; no API key. Notes and the critic get no tools. Cut and publish steps get a fixed allowlist inside the flight folder. Answers are checked against schemas.
+- **One heavy job at a time**, and none while recording.
+- **Security.** Local only, session cookie, Host and Origin checks, arguments passed as arrays, file access confined to the flights folder.
+
+**Reuse**
+
+| Existing file                                                                  | Used for                                                                                                                 |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `Sim-Pilot/simpilot/claude.py`                                                 | Model for the runner: detached process, resume, refusals, running-total costs, finding `claude` in the VS Code extension |
+| `Sim-Pilot/simpilot/{publish,skill}.py`                                        | Reading the publish kit, finding the skills                                                                              |
+| `sim-session/scripts/{shot-director,check-take}.mjs`, `audio_rec.py`           | Shot Director takes, health measurement, sound                                                                           |
+| `studio/scripts/{compose,import,edit,dropouts,speech,sheet,thumb,publish}.mjs` | Segments, render, sound repair, speech, contact sheets, kit                                                              |
+| `Remote-Cockpit/eslint.config.js`, CI and hooks                                | Layer boundaries, colour rule, checks                                                                                    |
+
+## Build steps
+
+1. **Repository.** Create the private `clement75000/Flight-Studio` with `main` and `dev`, licence, README, CLAUDE.md, CI, Dependabot, and skill notes for `ui:design` and `ui:verify`. Commit this plan as `docs/spec.md`, with short ADRs.
+2. **Core.** Schemas, phases, moments, edit-list operations, with tests. The generated edit list must pass `edit.mjs --plan`.
+3. **Record.** Telemetry, recorder, preflight, test take, health, `run-step` integration.
+4. **Library and log.** Import paths, proxies, thumbnails, waveform, flight log.
+5. **Claude.** Runner, first cut, notes, critic, costs, with a fake Claude for tests.
+6. **Interface.** Design system first, then Record, Log, Cut, Publish and Settings. Use `frontend-design`, then `ui:design` review and `ui:verify` at every size; fix all critical findings.
+7. **Render and publish kit.**
+8. **Quality pass.** `code-review`, `simplify` and `security-review`, then fixes.
+9. **Deploy.** Push, PR `dev` to `main`, green CI, tag `v0.1.0`. The release workflow builds `flight-studio-0.1.0-win-x64.zip` with the official signed `node.exe` and a `.cmd` launcher; ffmpeg comes from winget. Install that zip on this PC and start it.
+
+My working time for 0.1 is roughly 1 to 2 hours including builds, test renders and CI, plus your test flight.
+
+**Not touched:** Remote-Cockpit, Sim-Pilot, Shot-Director and Claude-Skills. If a skill needs a fix (likely `compose.mjs` accepting takes without an app), I will propose it as a separate PR.
+
+## Verification
+
+- **Automated:** lint, typecheck, unit tests (≥ 80 % on core), and Playwright on isolated ports with the mock flight, a generated sample video and the fake Claude: record, log, first cut, edit, note accepted, render, publish kit.
+- **Recovery:** kill the server mid-recording; the take must finish and reappear. Fill-disk and simulator-closed cases show clear messages.
+- **Real footage:** copy about 10 minutes of the 25 Dec flight into a test project, never editing the original. Run the real first cut with your Claude account, one note and a real render, then check frames, sound and chapters.
+- **Sim-Pilot:** open the Horseshoe Bend run read-only and preview it.
+- **Capture:** compare `ddagrab` and `gfxcapture` for freezes and CPU.
+- **Installed release:** start the published zip, not the checkout, and repeat the main path.
+- **Needs you:** MSFS running with a flight loaded, for one short recording without Remote Cockpit and one with it (6-digit pairing code). Until then I will report live recording as untested.
+
+## Risks
+
+- **Freezes may come from the simulator itself.** The app will show whether the capture or MSFS caused them; it cannot fix the second.
+- **MSFS 2024:** the skill only looks for Shot Director's log in MSFS 2020 folders. Recording should work in 2024, but take detection there is unconfirmed.
+- **Claude usage** counts against your plan. Contact sheets are capped per flight, and the measured cost of the first real cut will be in my report.

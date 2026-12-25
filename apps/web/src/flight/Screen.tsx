@@ -1,0 +1,39 @@
+import type { FlightView } from '@flight-studio/core';
+import type { Player } from './player';
+
+/** The picture, with the titles roughly where the render puts them. */
+export function Screen({ v, p }: { v: FlightView; p: Player }) {
+  const c = p.current;
+  const text =
+    c && p.where.at - c.from < 5
+      ? {
+          title: typeof c.clip['title'] === 'string' ? c.clip['title'] : '',
+          sub: typeof c.clip['sub'] === 'string' ? c.clip['sub'] : '',
+        }
+      : null;
+  const end = c?.id === 'intro' || c?.id === 'outro';
+  return (
+    <div className="screen two-up" aria-label={`Preview of ${v.title}`} role="group">
+      {([0, 1] as const).map((n) => (
+        <video
+          key={n}
+          ref={p.attach(n)}
+          className={p.front === n ? 'front' : ''}
+          preload="auto"
+          playsInline
+          aria-hidden={p.front !== n}
+          tabIndex={-1}
+        />
+      ))}
+      {text && (text.title || text.sub) && (
+        <div className={end ? 'card centre' : 'card'}>
+          {text.title && <strong>{text.title}</strong>}
+          {text.sub && <span>{text.sub}</span>}
+        </div>
+      )}
+      {c && typeof c.clip['speed'] === 'number' && c.clip['speed'] > 1 && (
+        <span className="speed">×{c.clip['speed']}</span>
+      )}
+    </div>
+  );
+}

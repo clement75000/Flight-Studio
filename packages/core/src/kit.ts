@@ -1,0 +1,133 @@
+/** Reads the studio skill's copy files (publish/*.md) into parts to paste. Odd files never throw. */
+export interface CopyPart {
+  readonly label: string;
+  readonly text: string;
+  readonly count: number;
+  readonly limit: number | null;
+}
+export interface CopyPiece {
+  readonly file: string;
+  readonly title: string;
+  readonly video: string | null;
+  readonly pictures: readonly string[];
+  readonly parts: readonly CopyPart[];
+  readonly holes: readonly string[];
+}
+
+const LIMITS: readonly [RegExp, number][] = [
+  [/hashtag/i, 2200],
+  [/title/i, 100],
+  [/tags/i, 500],
+  [/description/i, 5000],
+  [/caption/i, 2200],
+  [/reddit/i, 40000],
+  [/bluesky|\bx\b/i, 280],
+  [/discord/i, 2000],
+];
+
+/** YouTube counts commas between tags, and quotes around a tag of several words. */
+export function tagCount(text: string): number {
+  const tags = text
+    .replaceAll('\n', ',')
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean);
+  return (
+    tags.reduce((a, t) => a + t.length + (t.includes(' ') ? 2 : 0), 0) +
+    Math.max(0, tags.length - 1)
+  );
+}
+
+export function readCopy(file: string, text: string): CopyPiece {
+  const lines = text.replaceAll('\r', '').split('\n');
+  const title =
+    lines
+      .find((l) => /^#\s/.test(l))
+      ?.replace(/^#\s+/, '')
+      .trim() ?? file.replace(/\.md$/, '');
+  const parts: CopyPart[] = [];
+  let heading = '';
+  const quote: string[] = [];
+  let buffer: string[] = [];
+  let mode: 'fence' | 'rule' | null = null;
+  const seen = new Map<string, number>();
+  const push = (body: string, name = heading || title) => {
+    const clean = body.replace(/^\n+|\n+$/g, '');
+    if (!clean.trim()) return;
+    const n = (seen.get(name) ?? 0) + 1;
+    seen.set(name, n);
+    const isTags = /tags/i.test(name) && !/hashtag/i.test(name);
+    parts.push({
+      label: n > 1 ? `${name} ${n}` : name,
+      text: clean,
+      count: isTags ? tagCount(clean) : clean.length,
+      limit: LIMITS.find(([r]) => r.test(name))?.[1] ?? null,
+    });
+  };
+  for (const [i, line] of lines.entries()) {
+    const fence = /^\s*```/.test(line);
+    const rule = /^\s*-{3,}\s*$/.test(line);
+    if (mode === 'fence') {
+      if (fence) {
+        push(buffer.join('\n'));
+        mode = null;
+      } else buffer.push(line);
+      continue;
+    }
+    if (mode === 'rule') {
+      if (rule) {
+        push(buffer.join('\n'));
+        mode = null;
+      } else buffer.push(line);
+      continue;
+    }
+    const h = /^#{2,6}\s+(.*)$/.exec(line);
+    if (h?.[1]) {
+      flushQuote();
+      heading = h[1].trim();
+      continue;
+    }
+    if (fence) {
+      flushQuote();
+      mode = 'fence';
+      buffer = [];
+      continue;
+    }
+    if (rule && lines.slice(i + 1).some((l) => /^\s*-{3,}\s*$/.test(l))) {
+      flushQuote();
+      mode = 'rule';
+      buffer = [];
+      continue;
+    }
+    if (/^\s*>/.test(line)) {
+      quote.push(line.replace(/^\s*>\s?/, ''));
+      continue;
+    }
+    flushQuote();
+    const numbered = /title/i.test(heading)
+      ? /^\s*(?:\d+[.)]|[-*])\s+(.+)$/.exec(line)?.[1]
+      : undefined;
+    if (numbered)
+      push(
+        numbered
+          .replaceAll(/\*\*|`/g, '')
+          .replace(/\s*[(←].*$/, '')
+          .trim(),
+      );
+  }
+  flushQuote();
+  if (mode) push(buffer.join('\n'));
+  const files = [...new Set(text.match(/(?:videos|miniatures|screenshots)\/[\w.-]+\.\w+/g) ?? [])];
+  return {
+    file,
+    title,
+    parts,
+    video: files.find((f) => /\.(mp4|mov)$/i.test(f)) ?? null,
+    pictures: files.filter((f) => /\.(jpe?g|png)$/i.test(f)),
+    holes: [...new Set(text.match(/\[[A-Z0-9][A-Z0-9 .'/-]{2,}\](?!\()/g) ?? [])],
+  };
+  function flushQuote() {
+    if (quote.length) push(quote.join('\n'));
+    quote.length = 0;
+  }
+}
