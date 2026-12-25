@@ -13,6 +13,7 @@ export const queries = new QueryClient({
 export const keys = {
   state: ['state'] as const,
   flights: ['flights'] as const,
+  usage: ['usage'] as const,
   flight: (id: string) => ['flight', id] as const,
   kit: (id: string) => ['flight', id, 'kit'] as const,
 };
@@ -121,6 +122,7 @@ export function useEvents(): void {
         }
         void queries.invalidateQueries({ queryKey: keys.flight(topic) });
         void queries.invalidateQueries({ queryKey: keys.flights });
+        void queries.invalidateQueries({ queryKey: keys.usage });
       },
     });
   }, []);

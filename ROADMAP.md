@@ -43,6 +43,7 @@ the camera, never a flight control.
 - [x] **A shot plan from Claude** before departure. In flight, rules on this PC decide: no delay and no cost
 - [x] **Phone or tablet remote**, paired with a code, off until you turn it on
 - [x] Auto's shots reach the cut as good choices, not as locked best takes
+- [x] A Usage page: tokens, estimated cost and how full the plan's limits are
 
 **Still to check in the simulator**
 

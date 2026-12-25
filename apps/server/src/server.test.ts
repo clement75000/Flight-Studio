@@ -146,6 +146,10 @@ it('charges a continued request only for what it added', () => {
       costUSD: k,
     },
   });
-  expect(spentSince(u(3), u(1))).toEqual([{ model: 'm', tokens: 40, cost: 2 }]);
-  expect(spentSince(u(1), u(3))).toEqual([{ model: 'm', tokens: 20, cost: 1 }]);
+  expect(spentSince(u(3), u(1))).toEqual([
+    { model: 'm', tokens: 40, cost: 2, split: { in: 20, out: 20, read: 0, write: 0 } },
+  ]);
+  expect(spentSince(u(1), u(3))).toEqual([
+    { model: 'm', tokens: 20, cost: 1, split: { in: 10, out: 10, read: 0, write: 0 } },
+  ]);
 });

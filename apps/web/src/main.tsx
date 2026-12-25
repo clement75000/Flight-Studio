@@ -16,6 +16,7 @@ import { RemotePage } from './remote/RemotePage';
 import { SettingsPage } from './settings/SettingsPage';
 import { queries } from './shared/api';
 import { startTheme } from './shared/theme';
+import { UsagePage } from './usage/UsagePage';
 
 startTheme();
 
@@ -30,6 +31,7 @@ if (root)
             <Route element={<App />}>
               <Route index element={<FlightsPage />} />
               <Route path="record" element={<RecordPage />} />
+              <Route path="usage" element={<UsagePage />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route path="flight/:id" element={<FlightFrame />}>
                 <Route index element={<LogPage />} />

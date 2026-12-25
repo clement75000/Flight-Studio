@@ -3,6 +3,7 @@ import type { CopyPart, FlightView } from '@flight-studio/core';
 import { flightUrl, isOn, media, post, useDo, useJob, useKit } from '../shared/api';
 import { size } from '../shared/format';
 import { errorText, Key, Panel, Trouble } from '../shared/ui';
+import { Usual } from '../usage/Usual';
 import { useView } from './FlightFrame';
 
 export function PublishPage() {
@@ -77,6 +78,7 @@ export function PublishPage() {
           >
             {v.stage === 'published' ? 'Make it again' : 'Make the publish kit'}
           </Key>
+          <Usual of={[{ kind: 'Publish kit' }]} />
         </Panel>
         {act.error && <Trouble>{errorText(act.error)}</Trouble>}
       </aside>

@@ -31,6 +31,7 @@ import {
   shiftOf,
   shotPlanSchema,
   shotSchema,
+  spentRowSchema,
   withIds,
   type BestTake,
   type Cut,
@@ -169,12 +170,14 @@ export class Flights {
     );
   }
 
-  list(): FlightSummary[] {
+  ids(): string[] {
     if (!this.config.settings.library) return [];
-    return names(this.config.library)
-      .filter(
-        (n) => NAME.test(n) && existsSync(join(this.config.library, n, 'studio', 'flight.json')),
-      )
+    return names(this.config.library).filter(
+      (n) => NAME.test(n) && existsSync(join(this.config.library, n, 'studio', 'flight.json')),
+    );
+  }
+  list(): FlightSummary[] {
+    return this.ids()
       .map((n) => this.summary(n))
       .sort((a, b) => b.at - a.at);
   }
@@ -385,15 +388,7 @@ export class Flights {
   }
 
   spent(id: string): Spent {
-    let rows: Spent['rows'] = [];
-    try {
-      rows = readFileSync(join(this.folder(id), 'studio', 'spent.jsonl'), 'utf8')
-        .split('\n')
-        .filter(Boolean)
-        .map((l) => JSON.parse(l) as Spent['rows'][number]);
-    } catch {
-      /* nothing asked yet */
-    }
+    const rows = readLines(join(this.folder(id), 'studio', 'spent.jsonl'), spentRowSchema);
     return {
       requests: new Set(rows.map((r) => r.at)).size,
       tokens: rows.reduce((a, r) => a + r.tokens, 0),

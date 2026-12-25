@@ -14,7 +14,7 @@ One test file: `pnpm vitest run apps/server/src/path.test.ts`. pnpm is pinned in
 - `packages/core`: pure. Schemas, phases, moments, the cut (`edl.ts`), proposals, publish copy, the live director's rules (`director.ts`). Shared with the web app.
 - `packages/sim`: SimConnect telemetry, Shot Director's data link and camera moves. `packages/media`: ffmpeg, capture, health, calls to the skill scripts.
 - `apps/recorder`: films one take. Ends on a `STOP` file in the flight's folder; writes its state to `recording.json`.
-- `apps/server`: `flights.ts` (folders), `jobs.ts` (queue), `studio.ts` (work behind each button), `claude.ts` (runs Claude Code), `prompts.ts`, `http.ts`, `director.ts` (runs the live director), `remote.ts` (the phone's own server, port + 1), `links.ts` (what is connected; its light link to the simulator exists only while a page is open and nothing is recorded).
+- `apps/server`: `flights.ts` (folders), `jobs.ts` (queue), `studio.ts` (work behind each button), `claude.ts` (runs Claude Code), `prompts.ts`, `http.ts`, `usage.ts` (what Claude used, the plan's limits), `director.ts` (runs the live director), `remote.ts` (the phone's own server, port + 1), `links.ts` (what is connected; its light link to the simulator exists only while a page is open and nothing is recorded).
 - `apps/web`: `flight/player.ts` plays the cut from preview copies; `flight/editor.ts` holds the cut, undo and autosave; `shared/server-link.ts` follows the server and comes back by itself; `topbar/` is the bar's right end.
 - `tests/fakes`: stand-ins for the skills and Claude Code. Keep their arguments and messages equal to the real ones.
 
