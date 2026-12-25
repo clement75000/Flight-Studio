@@ -40,9 +40,10 @@ function Menu({ flight }: { flight: string }) {
         ref={key}
         id="chats-key"
         type="button"
-        className="chats-key"
+        className="bar-key chats-key"
         aria-expanded={on}
         aria-controls="chat-list"
+        title="Chats"
         aria-label={working ? 'Chats, Claude is working' : 'Chats'}
         onClick={() => {
           setOn(!on);
@@ -52,7 +53,7 @@ function Menu({ flight }: { flight: string }) {
           <path d="M4 5h16v11H11l-5 4v-4H4z" />
           {working && <path className="dots" d="M8 10.5h.01M12 10.5h.01M16 10.5h.01" />}
         </svg>
-        <span>Chats</span>
+        <span className="word">Chats</span>
       </button>
       {on && (
         <List

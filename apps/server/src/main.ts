@@ -102,7 +102,20 @@ const origins = [
   ...(process.env['FS_WEB_PORT'] ? [Number(process.env['FS_WEB_PORT'])] : []),
 ].flatMap((n) => [`http://127.0.0.1:${n}`, `http://localhost:${n}`]);
 const app = await makeServer(
-  { config, flights, jobs, recordings, studio, chats, director, remote, links, web, version, origins },
+  {
+    config,
+    flights,
+    jobs,
+    recordings,
+    studio,
+    chats,
+    director,
+    remote,
+    links,
+    web,
+    version,
+    origins,
+  },
   events,
 );
 await app.listen({ host: '127.0.0.1', port });

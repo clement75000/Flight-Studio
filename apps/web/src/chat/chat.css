@@ -1,29 +1,5 @@
 /* Conversations with Claude. The windows take room beside the page or under it, and never cover it,
    except on a narrow screen, where they are a sheet of their own. */
-.chat-menu {
-  position: relative;
-  margin-left: auto;
-}
-.chats-key {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  color: var(--quiet);
-  font: inherit;
-  cursor: pointer;
-}
-.chats-key[aria-expanded='true'] {
-  background: var(--picked);
-  box-shadow: inset 0 0 0 1px var(--picked-edge);
-  color: var(--ink);
-}
 .chats-key path {
   fill: none;
   stroke: currentColor;
@@ -36,6 +12,7 @@
 }
 .chat-list {
   position: absolute;
+  /* Under the bar's tools, which it is part of. */
   right: 0;
   top: calc(100% + 4px);
   z-index: 8;
@@ -380,21 +357,10 @@
   .working .grow {
     flex-basis: 100%;
   }
-  .bar {
-    position: relative;
-  }
-  .chat-menu {
-    position: static;
-  }
-  .chats-key {
-    padding: 0 10px;
-  }
-  .chats-key span {
+}
+/* The icon alone: the bar's other words need the room. */
+@media (max-width: 960px) {
+  .chats-key.bar-key .word {
     display: none;
-  }
-  .chat-list {
-    left: 8px;
-    right: 8px;
-    width: auto;
   }
 }
