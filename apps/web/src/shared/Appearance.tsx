@@ -1,4 +1,3 @@
-import './appearance.css';
 import { useId } from 'react';
 import { CHOICES, useTheme, type Choice, type Theme } from './theme';
 import { Panel } from './ui';
@@ -32,7 +31,7 @@ export function ThemePicker() {
   const name = useId();
   return (
     <fieldset className="themes">
-      <legend>Theme</legend>
+      <legend className="only-spoken">Theme</legend>
       {CHOICES.map((c) => (
         <label key={c} className={c === choice ? 'on' : ''}>
           <span className="minis" aria-hidden="true">

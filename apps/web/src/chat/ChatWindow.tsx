@@ -184,7 +184,7 @@ function Reply({ flight, v }: { flight: string; v: ChatView }) {
         </div>
       )}
       {v.lost && !v.on && (
-        <div className="chat-lost">
+        <div className="trouble">
           <p>
             Claude Code no longer has this conversation. A new one can start from what was said
             here.
@@ -250,7 +250,7 @@ function Announce({ v, waiting }: { v: ChatView; waiting: boolean }) {
     );
   }
   return (
-    <p className="chat-heard" role="status">
+    <p className="only-spoken" role="status">
       {v.on && waiting ? 'Waiting for its turn' : said}
     </p>
   );

@@ -1,0 +1,152 @@
+/* The frame of one flight, its log and its publish kit. */
+.flight {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: var(--page-wide);
+  margin-inline: auto;
+  padding: var(--space-2) var(--gutter-end) calc(var(--space-6) + env(safe-area-inset-bottom))
+    var(--gutter-start);
+}
+.flight > * {
+  min-width: 0;
+}
+.flight-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.flight-bar h1 {
+  flex: 1;
+  min-width: 0;
+}
+input.title:not([type]) {
+  background: none;
+  border-color: transparent;
+  font-size: var(--text-xl);
+  font-weight: 650;
+  padding-inline-start: 0;
+  text-overflow: ellipsis;
+}
+input.title:not([type]):focus {
+  background: var(--well);
+  padding-inline-start: var(--space-3);
+}
+.cost {
+  position: relative;
+  min-width: 100px;
+}
+.cost summary {
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+.cost table {
+  font-size: var(--text-s);
+}
+
+.screen {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 68dvh;
+  background: var(--screen);
+  color-scheme: dark; /* the video's own controls lie on the picture */
+}
+.moments button {
+  display: flex;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: var(--target);
+  padding: var(--space-2) var(--space-3);
+  text-align: start;
+}
+.moments button[aria-current='true'] {
+  background: var(--picked);
+  box-shadow: var(--hairline) var(--picked-edge);
+}
+.moments .time {
+  min-width: 3.6em;
+  color: var(--quiet);
+}
+
+/* The flight itself is the timeline: its altitude runs under everything. */
+.profile {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.profile polygon {
+  fill: var(--key);
+}
+.profile polyline {
+  fill: none;
+  stroke: var(--quiet);
+  stroke-width: 1.5;
+}
+.flight-strip {
+  position: relative;
+  height: 72px;
+  background: var(--well);
+  border-radius: var(--radius-s);
+  overflow: hidden;
+}
+.flight-strip input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.flight-strip:focus-within {
+  outline: var(--ring);
+  outline-offset: 2px;
+}
+.needle {
+  position: absolute;
+  inset-block: 0;
+  width: 2px;
+  translate: -1px;
+  background: var(--ink);
+  box-shadow: 0 0 0 1px var(--halo);
+  pointer-events: none;
+}
+
+.pictures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr));
+  gap: var(--space-2);
+}
+.pictures button {
+  display: block;
+  width: 100%;
+  border-radius: 0;
+  background: var(--well);
+}
+.pictures img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+.part {
+  align-items: flex-start;
+}
+.part .sign {
+  margin-inline-end: var(--space-1);
+}
+
+@container page (max-width: 700px) {
+  .flight-bar {
+    flex-wrap: wrap;
+    gap: 0 var(--space-2);
+  }
+  .flight-bar h1 {
+    flex-basis: 100%;
+  }
+  .flight-bar nav {
+    flex: 1;
+  }
+}

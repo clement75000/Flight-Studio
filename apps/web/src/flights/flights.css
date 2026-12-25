@@ -1,0 +1,25 @@
+.flights {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: var(--space-8) var(--space-6);
+}
+.flights a {
+  display: flex;
+  flex-direction: column;
+  text-decoration: none;
+}
+.flights img,
+.no-poster {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--well);
+  border-radius: var(--radius-s);
+  margin-block-end: var(--space-2);
+}
+.flights strong {
+  font-size: var(--text-l);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}

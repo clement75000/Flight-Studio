@@ -44,7 +44,6 @@ export function OpenFootage({ close }: { close: () => void }) {
           Close
         </Key>
       }
-      className="open"
     >
       <form
         onSubmit={(e) => {

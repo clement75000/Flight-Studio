@@ -80,7 +80,7 @@ function List({
   const open = useChatWindows((s) => s.open[flight]) ?? [];
   const { show, hideAll } = useChatWindows();
   return (
-    <div id="chat-list" className="chat-list" role="group" aria-label="Conversations">
+    <div id="chat-list" className="pop chat-list" role="group" aria-label="Conversations">
       {flight !== NEXT && <Ask flight={flight} done={done} />}
       {list.length === 0 && (
         <p className="quiet">

@@ -160,7 +160,7 @@ function End({ x }: { x: Of<'end'> }) {
   if (x.state === 'done') return <p className="chat-end quiet">{cost || 'Done'}</p>;
   if (x.state === 'stopped') return <p className="chat-end quiet">You stopped it. {cost}</p>;
   return (
-    <div className="chat-failed">
+    <div className="trouble">
       <span className="sign" aria-hidden="true">
         !
       </span>

@@ -1,0 +1,314 @@
+/* The parts every page is made of. Rows and stacks are flexbox with a gap; what is in a stack is as wide as the
+   stack, but for its keys. */
+.stack,
+.panel,
+.empty,
+.note,
+form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+:is(.stack, .panel, .empty, .note, form):not(.row) > .key {
+  align-self: flex-start;
+}
+.row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.quiet {
+  color: var(--quiet);
+}
+.wrap,
+.lines {
+  overflow-wrap: anywhere;
+}
+.lines {
+  white-space: pre-wrap;
+}
+.time {
+  font-stretch: 85%;
+  font-variant-numeric: tabular-nums;
+}
+.only-spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Surfaces: raised above the page, or sunk into it. */
+.panel,
+.note,
+.part,
+.modes label,
+.chat-ask {
+  background: var(--panel);
+  box-shadow: var(--hairline) var(--panel-edge);
+  border-radius: var(--radius-m);
+}
+.empty,
+.verdict,
+.working {
+  background: var(--well);
+  box-shadow: var(--hairline) var(--panel-edge);
+  border-radius: var(--radius-m);
+}
+.trouble,
+.pop {
+  background: var(--well);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-m);
+}
+/* What a button opens, under its right end. */
+.pop {
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-1));
+  inset-inline-end: 0;
+  z-index: var(--layer-pop);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: min(400px, 100vw - 2 * var(--gutter));
+  max-height: calc(100dvh - var(--bar) - var(--space-6));
+  overflow: auto;
+  padding: var(--space-4);
+}
+
+.key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--target);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-s);
+  background: var(--key);
+  color: var(--ink);
+  box-shadow: var(--hairline) var(--key-edge);
+  font-weight: 600;
+  text-decoration: none;
+  text-align: center;
+  user-select: none;
+}
+.key:active {
+  background: var(--key-down);
+}
+.key.main {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.key.pencil {
+  background: var(--pencil);
+  color: var(--on-pencil);
+  box-shadow: var(--hairline) var(--pencil-line);
+}
+.key.record {
+  background: var(--record);
+  color: var(--on-record);
+  font-weight: 700;
+}
+.key.quiet {
+  background: none;
+  box-shadow: none;
+  text-decoration: underline;
+  color: var(--ink);
+}
+.key.big {
+  min-height: var(--target-big);
+  padding: var(--space-3) var(--space-6);
+  font-size: var(--text-l);
+}
+.key:disabled {
+  background: none;
+  color: var(--quiet);
+  box-shadow: var(--hairline) var(--line);
+  cursor: default;
+}
+@media (hover: hover) {
+  .key:hover:enabled:not(.main, .pencil, .record, .quiet),
+  a.key:hover:not(.main) {
+    background: var(--key-down);
+  }
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.tabs button {
+  min-height: var(--target);
+  padding-inline: var(--space-3);
+  color: var(--quiet);
+}
+.tabs button[aria-pressed='true'] {
+  background: var(--picked);
+  box-shadow: var(--hairline) var(--picked-edge);
+  color: var(--ink);
+}
+
+.panel {
+  padding: var(--space-5);
+}
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.field > span {
+  font-size: var(--text-s);
+  font-weight: 550;
+}
+.tick {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--target);
+  cursor: pointer;
+}
+.tick > span:not(.time) {
+  display: grid;
+}
+
+/* A choice with a line of words: a card for each. */
+.modes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--space-2);
+}
+.modes.three {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+}
+.modes legend,
+.takes legend {
+  font-weight: 600;
+  margin-block-end: var(--space-2);
+}
+.modes label {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  cursor: pointer;
+}
+.modes label > span {
+  display: grid;
+  align-content: start;
+}
+.modes label.on {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.sign {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.5em;
+  height: 1.5em;
+  border-radius: var(--radius-round);
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: 750;
+  font-size: var(--text-s);
+}
+.tag {
+  margin-inline-start: var(--space-2);
+  padding-inline: var(--space-2);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-s);
+  font-size: var(--text-s);
+  white-space: nowrap;
+}
+.rec {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.rec i {
+  width: 0.7em;
+  height: 0.7em;
+  border-radius: var(--radius-round);
+  background: var(--record-mark);
+}
+
+.checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.checks li {
+  display: flex;
+  gap: var(--space-3);
+}
+.checks li > div {
+  min-width: 0;
+}
+.checks .ok .sign {
+  background: none;
+  color: var(--ink);
+  box-shadow: var(--hairline) var(--edge);
+}
+.checks .warn .sign {
+  background: var(--key);
+  color: var(--ink);
+}
+.fix {
+  font-size: var(--text-s);
+  overflow-wrap: anywhere;
+}
+
+/* Words, then their keys at the end of the line, or under them where there is no room. */
+.trouble,
+.verdict,
+.working,
+.part {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+:is(.trouble, .verdict, .working, .part) > :is(.grow, p) {
+  flex: 1 1 200px;
+}
+.trouble {
+  align-items: flex-start;
+}
+.trouble .lines {
+  max-height: 9em;
+  overflow: auto;
+}
+.verdict,
+.working {
+  align-items: center;
+}
+.verdict > p {
+  max-width: none;
+}
+.working .grow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.empty {
+  gap: var(--space-2);
+  padding: var(--space-10) var(--space-6);
+}
+.empty h2 {
+  font-size: var(--text-xl);
+}

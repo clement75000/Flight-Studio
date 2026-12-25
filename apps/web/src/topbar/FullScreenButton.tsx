@@ -65,7 +65,7 @@ export function FullScreenButton() {
       >
         {full ? <LeaveFullIcon /> : <FullIcon />}
       </button>
-      <span role="status" className={told ? 'tip' : 'only-spoken'}>
+      <span role="status" className={told ? 'pop tip' : 'only-spoken'}>
         {told}
       </span>
     </div>

@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
@@ -66,27 +66,6 @@ describe.each(THEMES)('the %s theme', (theme) => {
   it('tells the browser whether it is dark, for its own controls', () => {
     expect(block(theme)).toContain(`color-scheme: ${theme === 'light' ? 'light' : 'dark'};`);
   });
-});
-
-const files = readdirSync(import.meta.dirname, { recursive: true, encoding: 'utf8' }).filter(
-  (f) => /\.(css|tsx?)$/.test(f) && !/^theme\.(css|test\.ts)$/.test(f),
-);
-const read = (f: string) => readFileSync(join(import.meta.dirname, f), 'utf8');
-it('keeps every colour in theme.css', () => {
-  for (const f of files)
-    expect(read(f).match(/#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(/gi) ?? [], f).toEqual([]);
-});
-it('uses only names that theme.css has', () => {
-  const known = tokens('suite');
-  for (const f of files) {
-    const text = read(f);
-    const own = new Set([...text.matchAll(/(--[\w-]+)['"]?\s*:/g)].map((m) => m[1]));
-    const used = [...text.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1] ?? '');
-    expect(
-      used.filter((n) => !known.has(n.slice(2)) && !own.has(n)),
-      f,
-    ).toEqual([]);
-  }
 });
 
 it('shows before the first paint what the page shows after', () => {

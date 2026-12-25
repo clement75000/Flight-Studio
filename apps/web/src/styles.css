@@ -1,0 +1,20 @@
+/* Every style, in order. A later layer wins over an earlier one, whatever its selectors, so a page can change
+   a shared part without a longer selector. styles.test.ts holds the rules of these files. */
+@layer base, ui, page;
+
+@import './theme.css' layer(base);
+@import './tokens.css' layer(base);
+@import './styles/base.css' layer(base);
+@import './styles/ui.css' layer(ui);
+@import './styles/shell.css' layer(page);
+@import './topbar/topbar.css' layer(page);
+@import './shared/appearance.css' layer(page);
+@import './flights/flights.css' layer(page);
+@import './record/record.css' layer(page);
+@import './settings/settings.css' layer(page);
+@import './usage/usage.css' layer(page);
+@import './flight/flight.css' layer(page);
+@import './flight/cut.css' layer(page);
+@import './flight/timeline.css' layer(page);
+@import './chat/chat.css' layer(page);
+@import './styles/forced.css' layer(page);

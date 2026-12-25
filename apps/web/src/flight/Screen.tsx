@@ -16,26 +16,28 @@ export function Screen({ v, p }: { v: FlightView; p: Player }) {
   const place = at === 'top' || at === 'bottom' ? `card centre ${at}` : 'card centre';
   return (
     <div className="screen two-up" aria-label={`Preview of ${v.title}`} role="group">
-      {([0, 1] as const).map((n) => (
-        <video
-          key={n}
-          ref={p.attach(n)}
-          className={p.front === n ? 'front' : ''}
-          preload="auto"
-          playsInline
-          aria-hidden={p.front !== n}
-          tabIndex={-1}
-        />
-      ))}
-      {text && (text.title || text.sub) && (
-        <div className={end ? place : 'card'}>
-          {text.title && <strong>{text.title}</strong>}
-          {text.sub && <span>{text.sub}</span>}
-        </div>
-      )}
-      {c && typeof c.clip['speed'] === 'number' && c.clip['speed'] > 1 && (
-        <span className="speed">×{c.clip['speed']}</span>
-      )}
+      <div className="frame">
+        {([0, 1] as const).map((n) => (
+          <video
+            key={n}
+            ref={p.attach(n)}
+            className={p.front === n ? 'front' : ''}
+            preload="auto"
+            playsInline
+            aria-hidden={p.front !== n}
+            tabIndex={-1}
+          />
+        ))}
+        {text && (text.title || text.sub) && (
+          <div className={end ? place : 'card'}>
+            {text.title && <strong>{text.title}</strong>}
+            {text.sub && <span>{text.sub}</span>}
+          </div>
+        )}
+        {c && typeof c.clip['speed'] === 'number' && c.clip['speed'] > 1 && (
+          <span className="speed">×{c.clip['speed']}</span>
+        )}
+      </div>
     </div>
   );
 }

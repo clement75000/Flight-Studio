@@ -1,0 +1,43 @@
+/* A contrast theme of the device drops shadows and fills, so what they said is drawn with borders. */
+@media (forced-colors: active) {
+  .forced-note {
+    display: block;
+  }
+  .mini,
+  .screen,
+  .thumbs,
+  .sign,
+  .key.main:enabled,
+  a.key.main,
+  .key.pencil:enabled,
+  .key.record:enabled,
+  .clip.pencil .clip-name,
+  .camera .tabs button[aria-pressed='true'],
+  .rec i,
+  .needle,
+  .ghost,
+  .grip,
+  .flag,
+  .whole .used,
+  progress {
+    forced-color-adjust: none;
+  }
+  .key,
+  .panel,
+  .modes label,
+  .note,
+  .part,
+  .clip button {
+    border: 1px solid var(--edge);
+  }
+  .clip.selected button,
+  .modes label.on {
+    outline: var(--ring);
+    outline-offset: -3px;
+  }
+  nav a.active,
+  .tabs button[aria-pressed='true'],
+  .moments button[aria-current='true'] {
+    border: 2px solid var(--picked-edge);
+  }
+}

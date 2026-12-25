@@ -1,0 +1,137 @@
+.pairing .row {
+  align-items: flex-end;
+}
+.pairing .field {
+  flex: 0 1 280px;
+}
+
+/* While recording: read at arm's length, in the middle of what is left of the screen. */
+.live {
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  padding-block: var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
+  text-align: center;
+}
+.elapsed {
+  font-size: clamp(4.5rem, 20cqi, 11rem);
+  line-height: 0.95;
+  font-weight: 600;
+  font-stretch: 80%;
+}
+.readouts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: var(--space-4);
+  width: min(100%, 900px);
+}
+.readouts dt {
+  color: var(--quiet);
+}
+.readouts dd {
+  font-size: var(--text-xl);
+  font-weight: 600;
+}
+.live-keys {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-4);
+}
+
+/* With the director, the clock makes room for the camera. */
+.directed .elapsed {
+  font-size: clamp(3.5rem, 12cqi, 6rem);
+}
+.camera {
+  width: min(100%, var(--page-narrow));
+  text-align: start;
+}
+.camera .tabs button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: 600;
+}
+.camera-says {
+  min-height: 5.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-l);
+}
+.camera-says strong {
+  font-size: var(--text-xl);
+  line-height: 1.2;
+}
+.camera-keys .key {
+  flex: 1 1 200px;
+}
+.camera.planned,
+.shot-plan {
+  box-shadow: inset 0 0 0 2px var(--pencil-line);
+}
+.camera.filming {
+  background: var(--well);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.shot-plan dl {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.shot-plan dt {
+  font-weight: 600;
+  color: var(--quiet);
+}
+.shot-plan dd {
+  padding-block: var(--space-1);
+}
+
+@container page (max-width: 700px) {
+  .live-keys {
+    align-self: stretch;
+  }
+  .live-keys .key {
+    flex: 1 0 100%;
+  }
+}
+@media (max-height: 500px) {
+  .live {
+    justify-content: flex-start;
+    gap: var(--space-2);
+    padding-block-start: var(--space-3);
+  }
+  .elapsed {
+    font-size: 4.5rem;
+  }
+  /* A phone on its side: the clock joins the title, so the camera keys need no scrolling. */
+  .live.directed {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-content: start;
+    justify-items: center;
+    gap: var(--space-2) var(--space-4);
+    padding-block-start: var(--space-2);
+  }
+  .directed > * {
+    grid-column: 1 / -1;
+  }
+  .directed > .rec {
+    grid-column: 1;
+    justify-self: end;
+    font-size: var(--text-xl);
+  }
+  .directed > .elapsed {
+    grid-column: 2;
+    justify-self: start;
+    font-size: var(--text-2xl);
+  }
+  .camera {
+    padding-block: var(--space-3);
+    gap: var(--space-2);
+  }
+  .camera-says {
+    min-height: 4rem;
+  }
+}

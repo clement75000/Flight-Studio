@@ -63,11 +63,11 @@ function Before({ last, flight }: { last: Recording | null; flight: string | nul
   });
   const blocked = checks.data?.some((c) => c.state === 'bad') ?? true;
   return (
-    <main className="page record">
+    <main className="page">
       <h1>{flight ? <AnotherTake id={flight} /> : 'Record a flight'}</h1>
       {last && !last.test && <Ended r={last} />}
       <div className="two">
-        <div>
+        <div className="stack">
           <fieldset className="modes">
             <legend>What to film</legend>
             {MODES.map((m) => (
@@ -172,7 +172,7 @@ const Ended = ({ r }: { r: Recording }) => {
     <Trouble action={link}>{r.message || 'The recording failed.'}</Trouble>
   ) : (
     <div className="verdict">
-      <p className="grow">Your last recording is saved.</p>
+      <p>Your last recording is saved.</p>
       {link}
     </div>
   );

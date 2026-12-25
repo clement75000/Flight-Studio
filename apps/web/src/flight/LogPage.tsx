@@ -27,14 +27,14 @@ export function LogPage() {
     return (
       <div className="empty">
         <h2>Nothing is recorded here yet</h2>
-        <p>
-          <Link to={`/record?flight=${encodeURIComponent(v.id)}`}>Record a take</Link>
-        </p>
+        <Link className="key main" to={`/record?flight=${encodeURIComponent(v.id)}`}>
+          Record a take
+        </Link>
       </div>
     );
   return (
-    <div className="log">
-      <div className="log-main">
+    <div className="two aside">
+      <div className="stack">
         {v.takes.length > 1 && (
           <div className="tabs" role="group" aria-label="Takes">
             {v.takes.map((t) => (
@@ -75,7 +75,7 @@ export function LogPage() {
           </div>
         )}
       </div>
-      <aside>
+      <aside className="stack">
         {v.takes.every((t) => t.ready) &&
           (v.cut ? (
             <Panel title="The story">
