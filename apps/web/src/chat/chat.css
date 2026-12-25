@@ -1,0 +1,366 @@
+/* Conversations with Claude. The windows take room beside the page or under it, and never cover it,
+   except on a narrow screen, where they are a sheet of their own. */
+.chats-key path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+}
+.chats-key .dots {
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+.chat-list {
+  position: absolute;
+  /* Under the bar's tools, which it is part of. */
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 8;
+  display: grid;
+  gap: 12px;
+  width: min(400px, calc(100vw - 16px));
+  max-height: calc(100dvh - 80px);
+  overflow: auto;
+  padding: 16px;
+  background: var(--well);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+}
+.chat-list form,
+.chat-reply form {
+  gap: 8px;
+}
+.chat-list label,
+.chat-reply label {
+  font-weight: 600;
+}
+.chat-list li button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.chat-list li button:hover {
+  background: var(--panel);
+}
+.chat-list strong,
+.chat-window h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-dock {
+  position: sticky;
+  z-index: 4;
+  display: flex;
+  background: var(--well);
+}
+.chat-dock.at-bottom {
+  bottom: 0;
+  flex-direction: column;
+  border-top: 1px solid var(--edge);
+}
+.app:has(> .at-side) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.app:has(> .at-side) > .bar {
+  grid-column: 1 / -1;
+}
+.chat-dock.at-side {
+  top: 0;
+  align-self: start;
+  height: calc(100dvh - 52px);
+  border-left: 1px solid var(--edge);
+}
+.chat-dock.at-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+}
+/* The page under the sheet can't be reached by Tab or a screen reader either. */
+.app:has(> .at-sheet) > :not(.at-sheet) {
+  visibility: hidden;
+}
+.chat-edge {
+  position: relative;
+  flex: none;
+  background: var(--key);
+  box-shadow: inset 0 0 0 1px var(--key-edge);
+  touch-action: none;
+}
+.chat-edge::before {
+  content: '';
+  position: absolute;
+}
+.at-side .chat-edge::before {
+  inset: 0 -8px;
+}
+.at-bottom .chat-edge::before {
+  inset: -8px 0;
+}
+.at-side .chat-edge {
+  width: 8px;
+  cursor: ew-resize;
+}
+.at-bottom .chat-edge {
+  height: 8px;
+  cursor: ns-resize;
+}
+.chat-windows {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  gap: 8px;
+  overflow: auto;
+}
+.at-side .chat-windows {
+  flex-direction: column;
+}
+.chat-window {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--suite);
+  outline-offset: -3px;
+}
+.at-side .chat-window {
+  min-height: 360px;
+}
+.at-bottom .chat-window {
+  min-width: min(100%, 360px);
+}
+.at-sheet .chat-window:not(.front) {
+  display: none;
+}
+.chat-window > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 16px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--panel-edge);
+}
+.chat-window > header p {
+  font-size: 0.875rem;
+}
+.chat-reader {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.chat-log {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  outline-offset: -3px;
+}
+.chat-log > * {
+  flex: none;
+}
+.chat-log h3 {
+  font-size: 0.875rem;
+  color: var(--quiet);
+}
+.chat-newest {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 1px solid var(--edge);
+}
+.chat-ask {
+  padding: 12px 14px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--panel-edge);
+  border-radius: 6px;
+}
+.chat-ask summary,
+.chat-steps summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-size: 0.875rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.chat-ask pre {
+  max-height: 50dvh;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chat-say-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+}
+.chat-say-head .key {
+  font-size: 0.875rem;
+  padding: 0 8px;
+}
+.chat-steps {
+  color: var(--quiet);
+  font-size: 0.875rem;
+}
+.chat-steps li {
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.chat-steps code {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-offer {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 14px;
+  border: 2px solid var(--pencil-line);
+  border-radius: 6px;
+}
+.chat-end {
+  font-size: 0.875rem;
+}
+.chat-failed,
+.chat-lost {
+  display: flex;
+  gap: 8px;
+  padding: 12px;
+  background: var(--well);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+}
+.chat-lost {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.chat-reply {
+  display: grid;
+  gap: 8px;
+  padding: 10px 16px 14px;
+  border-top: 1px solid var(--line);
+}
+.chat-reply form {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  justify-items: stretch;
+}
+.chat-reply label {
+  grid-column: 1 / -1;
+  font-size: 0.875rem;
+}
+.chat-reply textarea {
+  field-sizing: content;
+  max-height: 30dvh;
+}
+.chat-now {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.chat-heard {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.markdown {
+  display: grid;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.markdown > * {
+  min-width: 0;
+}
+.markdown :is(h3, h4, h5) {
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 650;
+  margin: 4px 0 0;
+}
+.markdown p {
+  white-space: pre-line;
+}
+.markdown :is(ul, ol) {
+  padding-left: 1.5em;
+}
+.markdown ul {
+  list-style: disc;
+}
+.markdown ol {
+  list-style: decimal;
+}
+.markdown code,
+.chat-log pre {
+  font:
+    0.875em/1.5 ui-monospace,
+    Consolas,
+    monospace;
+}
+.markdown :not(pre) > code {
+  padding: 1px 5px;
+  background: var(--well);
+  border-radius: 3px;
+}
+.chat-log pre {
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  background: var(--well);
+  border-radius: 4px;
+}
+.markdown blockquote {
+  margin: 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--edge);
+}
+.markdown hr {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.chat-table {
+  overflow-x: auto;
+}
+
+@media (max-width: 700px) {
+  /* A job at work has two keys now: its words get a line of their own. */
+  .working {
+    flex-wrap: wrap;
+  }
+  .working .grow {
+    flex-basis: 100%;
+  }
+}
+/* The icon alone: the bar's other words need the room. */
+@media (max-width: 960px) {
+  .chats-key.bar-key .word {
+    display: none;
+  }
+}

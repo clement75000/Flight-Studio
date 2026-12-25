@@ -154,7 +154,13 @@ it('lets a phone in by its code only, and shows it nothing but the recording', a
   expect((await ask('POST', '/api/pair', { body: { code: fresh } })).statusCode).toBe(409); // once
   const live = await ask('GET', '/api/live', { cookie });
   expect(Object.keys(live.json<LiveState>())).toEqual(['now', 'recording', 'director']);
-  for (const url of ['/api/state', '/api/flights', '/api/settings', '/media/x/y.mp4'])
+  for (const url of [
+    '/api/state',
+    '/api/flights',
+    '/api/flights/next/chats',
+    '/api/settings',
+    '/media/x/y.mp4',
+  ])
     expect((await ask('GET', url, { cookie })).statusCode, url).toBe(404);
   expect((await ask('POST', '/api/open', { cookie, body: { path: 'C:/' } })).statusCode).toBe(404);
 

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useOutletContext, useParams } from 'react-router';
 import type { FlightView, Job, JobKind } from '@flight-studio/core';
+import { useChatWindows } from '../chat/state';
 import {
   blocks,
   call,
@@ -50,7 +51,19 @@ export function FlightFrame() {
         </nav>
         <Cost v={data} />
       </div>
-      {isOn(job) && job && <Working job={job} />}
+      {isOn(job) && job && (
+        <Working job={job}>
+          {job.chat && (
+            <Key
+              onClick={() => {
+                if (job.chat) useChatWindows.getState().show(id, job.chat);
+              }}
+            >
+              Show the chat
+            </Key>
+          )}
+        </Working>
+      )}
       {job?.state === 'failed' && <Failure key={job.id} job={job} />}
       <Outlet context={data} />
     </main>

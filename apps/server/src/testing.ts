@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import type { FlightView, Job } from '@flight-studio/core';
+import type { ChatEvent, FlightView, Job } from '@flight-studio/core';
+import { Chats } from './chats';
 import { Config } from './config';
 import { Director } from './director';
 import { Flights } from './flights';
@@ -22,6 +23,7 @@ export class TestServer {
   readonly tmp = mkdtempSync(join(tmpdir(), 'flight-studio-'));
   app!: FastifyInstance;
   config!: Config;
+  flights!: Flights;
   jobs!: Jobs;
   recordings!: Recordings;
   director!: Director;
@@ -29,6 +31,8 @@ export class TestServer {
   links!: Links;
   /** Whether a page is open. */
   watched = true;
+  /** What open pages were told about conversations. */
+  readonly told: ChatEvent[] = [];
 
   async start(): Promise<this> {
     const library = join(this.tmp, 'flights');
@@ -45,8 +49,11 @@ export class TestServer {
       FS_TAKES: join(root, 'tests/fakes/takes'),
     });
     this.config = new Config(root);
-    const flights = new Flights(this.config);
+    const flights = (this.flights = new Flights(this.config));
     const studio = new Studio(this.config, flights);
+    const chats = new Chats(this.config, flights, (e) => {
+      this.told.push(e);
+    });
     this.jobs = new Jobs(
       () => this.recordings.on,
       () => {},
@@ -89,6 +96,7 @@ export class TestServer {
         jobs: this.jobs,
         recordings: this.recordings,
         studio,
+        chats,
         director: this.director,
         remote: this.remote,
         links: this.links,

@@ -74,7 +74,7 @@ export const recordingSchema = z.object({
 export type Recording = z.infer<typeof recordingSchema>;
 
 export type JobKind =
-  'plan' | 'import' | 'prepare' | 'cut' | 'note' | 'critic' | 'render' | 'publish';
+  'plan' | 'import' | 'prepare' | 'cut' | 'note' | 'critic' | 'render' | 'publish' | 'chat';
 export interface Job {
   readonly id: string;
   readonly flight: string;
@@ -84,6 +84,8 @@ export interface Job {
   readonly progress: number | null;
   readonly at: number;
   readonly error: string;
+  /** The conversation this job is part of. */
+  readonly chat?: string;
 }
 
 export interface TakeInfo {

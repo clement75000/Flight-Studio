@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { PING } from '@flight-studio/core';
+import { PING, type ChatEvent } from '@flight-studio/core';
 
 /** The page's own link to Flight-Studio on the PC. `connecting` only until the first answer. */
 export const useServerLink = create<{ state: 'connecting' | 'open' | 'lost' }>(() => ({
@@ -16,7 +16,12 @@ export const SILENT_MS = 25_000;
  */
 export function follow(
   url: string,
-  on: { open: () => void; topic: (t: string) => void; refused: () => void },
+  on: {
+    open: () => void;
+    topic: (t: string) => void;
+    refused: () => void;
+    chat?: ((e: ChatEvent) => void) | undefined;
+  },
 ): () => void {
   let source: EventSource | null = null;
   let heard = Date.now();
@@ -44,6 +49,10 @@ export function follow(
       const topic = JSON.parse(e.data) as string;
       if (topic !== PING) on.topic(topic);
     };
+    s.addEventListener('chat', (e: MessageEvent<string>) => {
+      heard = Date.now();
+      on.chat?.(JSON.parse(e.data) as ChatEvent);
+    });
     s.onerror = () => {
       const refused = s.readyState === EventSource.CLOSED && !told;
       lose();

@@ -14,11 +14,13 @@ import {
   clipSchema,
   critiqueSchema,
   edlSchema,
+  mayPropose,
   movesFor,
   PHASES,
   proposalSchema,
   readCopy,
   shotPlanSchema,
+  transcript,
   withIds,
   type FlightView,
   type Kit,
@@ -39,7 +41,8 @@ import {
   scriptEnv,
   type Step,
 } from '@flight-studio/media';
-import { ask, type Session } from './claude';
+import { NEXT, type Chats } from './chats';
+import { ask, type Session, type Talk } from './claude';
 import { readJson, writeWhole, type Config } from './config';
 import { readLines, type Flights } from './flights';
 import {
@@ -49,7 +52,9 @@ import {
   flightFacts,
   notePrompt,
   publishPrompt,
+  replyPrompt,
   shotPlanPrompt,
+  talkPrompt,
 } from './prompts';
 import { Refused, said } from './refused';
 
@@ -83,6 +88,12 @@ const firstCutSchema = z.object({
   clips: z.array(plainClip).min(1).max(120),
   outro: end,
 });
+
+/** A cut in words, for the conversation. */
+const cutWords = (story: string, clips: z.infer<typeof firstCutSchema>['clips']): string =>
+  [story, clips.map((c) => `1. **${c.title || c.phase || 'Clip'}**: ${c.why}`).join('\n')].join(
+    '\n\n',
+  );
 
 /** The work behind each button, one method per job. */
 export class Studio {
@@ -195,7 +206,7 @@ export class Studio {
   }
 
   /** Claude's first cut, checked by the edit engine and sent back until it passes. */
-  async firstCut(id: string, wish: string, step: Step): Promise<void> {
+  async firstCut(id: string, wish: string, step: Step, talk: Talk): Promise<void> {
     const { dir, v, facts } = this.ready(id);
     const t = this.config.tools;
     const per = Math.max(1, Math.floor(SHEETS / v.takes.length));
@@ -218,6 +229,7 @@ export class Studio {
         may: 'look',
         schema: firstCutSchema,
         step,
+        talk,
         ...(session ? { session } : {}),
       });
       session = a.session;
@@ -226,6 +238,7 @@ export class Studio {
         problems = got.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('\n');
       else {
         const { story, ...edl } = got.data;
+        talk.say(cutWords(story, edl.clips));
         const cut = withIds(edlSchema.parse({ logo: false, ...edl }));
         problems = checkCut(cut, lengths, v.best)
           .map((p) => `${p.clip ?? ''} ${p.text}`.trim())
@@ -256,6 +269,7 @@ export class Studio {
         }
       }
       text = againPrompt(problems);
+      if (n < TRIES) talk.again(`The edit engine refused this cut:\n${problems.slice(0, 1500)}`);
     }
     throw new Error(
       `Claude made ${TRIES} cuts and the edit engine refused each one. The last reason:\n${problems.slice(0, 1500)}`,
@@ -263,8 +277,8 @@ export class Studio {
   }
 
   /** The shots Claude would film on the coming flight, for the live director to follow. */
-  async planShots(words: string, moves: readonly Move[], step: Step): Promise<void> {
-    const dir = join(this.config.data, 'next');
+  async planShots(words: string, moves: readonly Move[], step: Step, talk: Talk): Promise<void> {
+    const dir = join(this.config.data, NEXT);
     mkdirSync(join(dir, 'studio'), { recursive: true });
     const phases = PHASES.filter((p) => movesFor(moves, p).length > 0);
     const [first, ...rest] = [
@@ -286,6 +300,7 @@ export class Studio {
       may: 'none',
       schema: answer,
       step,
+      talk,
     });
     const got = answer.safeParse(a.data);
     if (!got.success)
@@ -296,6 +311,11 @@ export class Studio {
       return m ? [{ ...b, title: m.title }] : [];
     });
     if (!beats.length) throw new Error('None of the planned shots fits its phase. Try again.');
+    talk.say(
+      [got.data.say, beats.map((b) => `- **${b.phase}: ${b.title}.** ${b.why}`).join('\n')].join(
+        '\n\n',
+      ),
+    );
     writeWhole(
       join(dir, 'studio', 'shotplan.json'),
       JSON.stringify({ say: got.data.say, beats }, null, 2),
@@ -316,7 +336,7 @@ export class Studio {
       : null;
   }
 
-  async note(id: string, note: string, step: Step): Promise<void> {
+  async note(id: string, note: string, step: Step, talk: Talk): Promise<void> {
     const { dir, facts, cut } = this.withCut(id);
     const a = await ask(this.config, dir, {
       flight: id,
@@ -325,16 +345,67 @@ export class Studio {
       may: 'none',
       schema: proposalSchema,
       step,
+      talk,
     });
-    const got = proposalSchema.safeParse(a.data);
+    this.propose(dir, a.data, talk);
+  }
+  /** Changes to the film: kept for the user to accept, one by one. Nothing is changed here. */
+  private propose(dir: string, data: unknown, talk: Talk): void {
+    const got = proposalSchema.safeParse(data);
     if (!got.success)
       throw new Error(
         'Claude proposed something the editor can’t do. Say it another way and try again.',
       );
+    talk.say(got.data.say);
     writeWhole(join(dir, 'studio', 'proposal.json'), JSON.stringify(got.data, null, 2));
+    if (got.data.ops.length) talk.offer(got.data.ops.length);
   }
 
-  async critic(id: string, step: Step): Promise<void> {
+  /**
+   * Goes on with a conversation, or answers a first question. Whatever started it, Claude gets words only,
+   * or this flight's contact sheets: never the publish step's commands.
+   */
+  async reply(id: string, chat: string, chats: Chats, fresh: boolean, step: Step, talk: Talk) {
+    const { view, session, home } = chats.kept(id, chat);
+    const { kind } = view;
+    const words = view.items.findLast((x) => x.t === 'ask')?.text ?? '';
+    const dir = chats.home(id);
+    const flight = id === NEXT ? null : this.ready(id);
+    const cut = flight?.v.cut ?? null;
+    const sheets = flight && home === 'flight' ? this.sheets(dir) : [];
+    const on = fresh ? null : session;
+    const before =
+      view.items.length > 1 ? transcript({ ...view, items: view.items.slice(0, -1) }) : '';
+    const schema = mayPropose(kind) && cut ? proposalSchema : null;
+    const a = await ask(this.config, home === 'next' ? chats.home(NEXT) : dir, {
+      flight: id,
+      what: kind === 'question' && !before ? 'Question' : 'Reply in a chat',
+      text: on
+        ? replyPrompt(kind, words, cut)
+        : talkPrompt(kind, words, { facts: flight?.facts ?? '', cut, sheets, before }),
+      may: sheets.length ? 'look' : 'none',
+      book: dir,
+      step,
+      talk,
+      ...(schema ? { schema } : {}),
+      ...(on ? { session: on } : {}),
+    });
+    if (!schema) return;
+    const got = schema.safeParse(a.data);
+    if (got.success && !got.data.ops.length) talk.say(got.data.say);
+    else this.propose(dir, a.data, talk);
+  }
+  private sheets(dir: string): string[] {
+    const sheets = join(dir, 'studio', 'sheets');
+    return existsSync(sheets)
+      ? readdirSync(sheets)
+          .filter((n) => /^[\w.-]+\.jpg$/.test(n))
+          .slice(0, SHEETS * 2)
+          .map((n) => `studio/sheets/${n}`)
+      : [];
+  }
+
+  async critic(id: string, step: Step, talk: Talk): Promise<void> {
     const { dir, facts, cut } = this.withCut(id);
     const a = await ask(this.config, dir, {
       flight: id,
@@ -343,11 +414,16 @@ export class Studio {
       may: 'none',
       schema: critiqueSchema,
       step,
+      talk,
     });
-    writeWhole(
-      join(dir, 'studio', 'critique.json'),
-      JSON.stringify(critiqueSchema.parse(a.data), null, 2),
+    const said = critiqueSchema.parse(a.data);
+    talk.say(
+      [
+        said.verdict,
+        said.findings.map((f) => `- **${f.problem}** (${f.level}) ${f.fix}`).join('\n'),
+      ].join('\n\n'),
     );
+    writeWhole(join(dir, 'studio', 'critique.json'), JSON.stringify(said, null, 2));
   }
 
   async render(id: string, step: Step): Promise<void> {
@@ -374,7 +450,7 @@ export class Studio {
     writeWhole(join(dir, 'studio', 'rendered.json'), JSON.stringify({ revision }));
   }
 
-  async publish(id: string, step: Step): Promise<void> {
+  async publish(id: string, step: Step, talk: Talk): Promise<void> {
     const v = this.flights.view(id);
     if (!v.films.length) throw new Refused(409, 'Render the film first.');
     const slug =
@@ -395,6 +471,7 @@ export class Studio {
       may: 'publish',
       product: v.takes.some((t) => t.hasApp) ? 'remote-cockpit' : 'shot-director',
       step,
+      talk,
     });
     if (!this.kit(id).pieces.length)
       throw new Error('Claude ended without writing the texts. Try again.');
