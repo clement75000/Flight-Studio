@@ -8,6 +8,9 @@ thumbnails, titles, description and chapters.
 It runs on your own PC. Nothing is uploaded for you: when you ask Claude for something, it is sent small pictures and the
 log of that flight through Claude Code, with your account.
 
+Making the publish kit lets Claude run the studio skill's scripts (`node`, `python`, `ffmpeg`) on your PC. That is as much
+trust as running the skill yourself: it is not a sandbox. The other requests can't run anything.
+
 ## Install (Windows)
 
 1. Install what it works with:
