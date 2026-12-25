@@ -260,6 +260,7 @@ function listen(a: Ask): (e: Event) => void {
     if (e.type === 'stream_event') {
       if (e.event?.type === 'content_block_start') {
         words = '';
+        if (e.event.content_block?.type === 'text') a.step.say('Claude is writing', null);
         json = e.event.content_block?.name === 'StructuredOutput' ? '' : null;
       }
       if (e.event?.type !== 'content_block_delta') return;
