@@ -46,6 +46,9 @@ leave, Claude can write a shot plan for the flight. In the air nothing is asked 
 To keep these keys on a phone or tablet, open **Settings**, turn on **Phone or tablet** and press **Show a code**. Windows
 may ask about the network: allow private networks only. The page isn't encrypted, so use it only on a network you trust.
 
+**Settings**, under **Appearance**, has the themes: System, Suite (neutral grey), Night, Light and High contrast. Each device
+keeps its own, so a phone can be on Night while the PC is not: its choice is at the bottom of its page.
+
 **Open footage** brings in a sim-session folder, a finished Sim-Pilot run or any video. The originals are only read.
 
 Closing the page or the app never ends a recording. Open it again to stop.

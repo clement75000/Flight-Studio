@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { LiveState } from '@flight-studio/core';
 import { Live } from '../record/Live';
 import { ApiError, call, post, queries, useEvents } from '../shared/api';
+import { AppearanceFold } from '../shared/Appearance';
 import { errorText, Field, Key, Trouble } from '../shared/ui';
 
 /** The PC's times, moved to this device's clock: the two are seldom set alike. */
@@ -19,8 +20,15 @@ async function getLive(): Promise<LiveState> {
   };
 }
 
-/** The recording page on a paired phone or tablet. */
-export function RemotePage() {
+/** The recording page on a paired phone or tablet, with this device's own choice of theme below it. */
+export const RemotePage = () => (
+  <>
+    <Remote />
+    <AppearanceFold />
+  </>
+);
+
+function Remote() {
   const live = useQuery({ queryKey: ['live'], queryFn: getLive, retry: false });
   if (live.error instanceof ApiError && live.error.status === 401) return <Pair />;
   if (live.error && !live.data)

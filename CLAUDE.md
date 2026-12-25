@@ -27,6 +27,6 @@ One test file: `pnpm vitest run apps/server/src/path.test.ts`. pnpm is pinned in
 - Never upload or post anything.
 - The live director only moves the camera. Auto fails closed: unknown or old flight data means it waits (ADR 0005).
 - The main server stays on 127.0.0.1. A new route is not for the phone unless it is in `liveRoutes` (ADR 0006).
-- Colours live only in `apps/web/src/theme.css`: yellow is Claude's proposals, red is recording. Contrast is tested.
+- Colours live only in `apps/web/src/theme.css`: yellow is Claude's proposals, red is recording. Every theme has the same names; contrast is tested in each. `shared/theme.ts` chooses one, and `public/theme.js` does the same before the first paint.
 - Words on screen: plain, sentence case, no jargon. Errors say what happened and what to do.
 - Conventional Commits with a scope. `main` is the only lasting branch: branch from it, PR to it, and merge only when CI is green. A release is a version bump and a `v*` tag on `main`.

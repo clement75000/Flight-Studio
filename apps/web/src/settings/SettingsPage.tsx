@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { MODELS, type Settings } from '@flight-studio/core';
 import { call, queries, useAppState } from '../shared/api';
+import { AppearancePanel } from '../shared/Appearance';
 import { RemotePanel } from './RemotePanel';
 import { Checks, errorText, Field, Key, Panel, Trouble } from '../shared/ui';
 
@@ -146,6 +147,7 @@ function Form({ saved }: { saved: Saved }) {
           </Key>
         </div>
         <div className="stack">
+          <AppearancePanel />
           <RemotePanel />
           <Panel title="On this computer">
             <Checks list={state?.tools ?? []} />
