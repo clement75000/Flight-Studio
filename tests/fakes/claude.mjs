@@ -8,6 +8,9 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const args = process.argv.slice(2);
 if (args[0] === '--version') {
@@ -23,14 +26,30 @@ const text = readFileSync(0, 'utf8');
 if (process.env.FAKE_LOG)
   appendFileSync(process.env.FAKE_LOG, `${JSON.stringify({ args, text, cwd: process.cwd() })}\n`);
 const resumed = args.includes('--resume');
-const session = resumed ? args[args.indexOf('--resume') + 1] : 's-1';
+// Claude Code keeps a session under the folder it was made in, and finds it only from there.
+const kept = join(
+  process.env.FS_DATA ?? tmpdir(),
+  'claude-sessions',
+  process
+    .cwd()
+    .replace(/[^A-Za-z0-9]/g, '-')
+    .slice(-150),
+);
+const session = resumed ? args[args.indexOf('--resume') + 1] : randomUUID();
+if (resumed && !existsSync(join(kept, session))) {
+  console.error(`No conversation found with session ID: ${session}`);
+  process.exit(1);
+}
+const before = resumed ? Number(readFileSync(join(kept, session), 'utf8')) : 0;
+mkdirSync(kept, { recursive: true });
+writeFileSync(join(kept, session), String(before + 1));
 const schema = args.includes('--json-schema') ? args[args.indexOf('--json-schema') + 1] : '';
 if (schema.includes('"$schema"')) {
   console.error('Error: --json-schema is not a valid JSON Schema: no schema with key or ref');
   process.exit(1);
 }
 const send = (e) => console.log(JSON.stringify({ ...e, session_id: session }));
-const n = resumed ? 2 : 1; // a continued session reports the total of its requests so far
+const n = before + 1; // a continued session reports the total of its requests so far
 const modelUsage = {
   'claude-test': {
     inputTokens: 10 * n,
@@ -50,8 +69,31 @@ const end = (structured_output, more = {}) =>
     modelUsage,
     ...more,
   });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+/** With --include-partial-messages a block arrives in pieces first, and whole after them. */
+const block = async (content, field, pieces, ms) => {
+  const event = (e) =>
+    args.includes('--include-partial-messages') &&
+    send({ type: 'stream_event', parent_tool_use_id: null, event: { index: 0, ...e } });
+  const empty = content.type === 'text' ? { text: '' } : { input: {} };
+  event({ type: 'content_block_start', content_block: { ...content, ...empty } });
+  for (const p of pieces) {
+    event({ type: 'content_block_delta', delta: { type: `${field}_delta`, [DELTA[field]]: p } });
+    if (ms) await wait(ms);
+  }
+  event({ type: 'content_block_stop' });
+  send({ type: 'assistant', parent_tool_use_id: null, message: { content: [content] } });
+};
+const DELTA = { text: 'text', input_json: 'partial_json' };
+const cutUp = (t) => t.match(/[^]{1,24}/g) ?? [];
 const tool = (name, input) =>
-  send({ type: 'assistant', message: { content: [{ type: 'tool_use', name, input }] } });
+  block({ type: 'tool_use', name, input }, 'input_json', cutUp(JSON.stringify(input)));
+const speak = (t, ms = 0) => block({ type: 'text', text: t }, 'text', cutUp(t), ms);
+/** An answer in a fixed form is a tool call of its own, then the result. */
+const answer = async (o) => {
+  await tool('StructuredOutput', o);
+  end(o);
+};
 
 send({ type: 'system', subtype: 'init' });
 // As Claude Code 2.1 tells it for an account with a plan: fractions, and seconds since 1970.
@@ -78,10 +120,13 @@ send({
     },
   },
 });
+// What the pilot wrote in a conversation, new or continued.
+const said = /^(?:The pilot answers|THE PILOT SAYS): (".*")$/m.exec(text)?.[1];
+const words = said && !schema.includes('"beats"') ? JSON.parse(said) : null;
 if (schema.includes('"beats"')) {
   // The first move offered for each phase, and one that can't be played where it is put.
   const first = (phase) => new RegExp(`^- (\\S+) \\([^)]*\\b${phase}\\b`, 'm').exec(text)?.[1];
-  end({
+  await answer({
     say: 'A quiet departure, and a coast that comes closer in every shot.',
     beats: [
       { phase: 'Gate', move: first('Gate'), why: 'It shows where the flight begins.' },
@@ -98,9 +143,9 @@ if (schema.includes('"beats"')) {
   const take = seg?.[1] ?? last?.take;
   const len = Number(seg?.[2] ?? last?.len);
   writeFileSync('studio/fake.json', JSON.stringify({ take, len }));
-  tool('Read', { file_path: 'studio/sheets/1.jpg' });
+  await tool('Read', { file_path: 'studio/sheets/1.jpg' });
   const s = (a) => Math.round(a * len * 10) / 10;
-  end({
+  await answer({
     story:
       'A short hop with the sun behind the wing. It starts on a quiet stand and ends on the same coast.',
     // The first try breaks a rule on purpose, as a real one may.
@@ -108,7 +153,7 @@ if (schema.includes('"beats"')) {
       seg: take,
       in: s(0.5),
       out: s(0.62),
-      title: resumed ? 'Lisbon – Madeira' : 'Refuse this',
+      title: before ? 'Lisbon – Madeira' : 'Refuse this',
     },
     clips: [
       {
@@ -138,8 +183,13 @@ if (schema.includes('"beats"')) {
     ],
     outro: { seg: take, in: s(0.82), out: s(0.98), title: 'Welcome to Madeira' },
   });
+} else if (schema.includes('"ops"') && words !== null && !/shorter|title|change/i.test(words)) {
+  await answer({
+    say: 'It opens on the approach because that is the **question** of the film: will it land?',
+    ops: [],
+  });
 } else if (schema.includes('"ops"')) {
-  end({
+  await answer({
     say: 'The taxi is shorter now, and the approach has a title that says what is at stake.',
     ops: [
       {
@@ -157,7 +207,7 @@ if (schema.includes('"beats"')) {
     ],
   });
 } else if (schema.includes('"findings"')) {
-  end({
+  await answer({
     verdict: 'A clear little story. The middle needs one more view from outside.',
     findings: [
       {
@@ -168,8 +218,31 @@ if (schema.includes('"beats"')) {
       },
     ],
   });
+} else if (words !== null) {
+  // "slowly" gives a test the time to stop it, hide it or watch it.
+  if (args.includes('Read')) await tool('Read', { file_path: 'studio/sheets/1.jpg' });
+  const reply = `## What the flight shows
+
+You asked: *${words.slice(0, 80)}*
+
+1. The **taxi** is long, but the light is good
+2. The approach is the best part
+
+| Part | Seconds |
+| --- | ---: |
+| Taxi | 3 |
+| Approach | 4 |
+
+\`\`\`
+c1 → c3
+\`\`\`
+
+See [the approach chart](https://example.com/madeira) and <b>no page of its own</b>.`;
+  await speak(reply, /slowly/i.test(words) ? 250 : 0);
+  end(undefined, { result: reply });
 } else {
-  tool('Bash', { command: 'node thumb.mjs', description: 'Making the thumbnails' });
+  await speak('I read the edit first, then make the thumbnails.');
+  await tool('Bash', { command: 'node thumb.mjs', description: 'Making the thumbnails' });
   mkdirSync('publish/videos', { recursive: true });
   mkdirSync('publish/miniatures', { recursive: true });
   copyFileSync('final.mp4', 'publish/videos/lisbon-madeira.mp4');
@@ -193,5 +266,6 @@ if (schema.includes('"beats"')) {
     'publish/youtube-lisbon-madeira.md',
     `# YouTube: Lisbon to Madeira\n\nVideo: videos/lisbon-madeira.mp4\n\n## Titles\n\n1. Lisbon to Madeira in one quiet evening\n2. The approach pilots talk about\n\n## Description\n\n---\nFrom Lisbon to Madeira, in real time.\n\nLivery by [LIVERY AUTHOR]\n\n0:00 Lisbon – Madeira\n---\n\n## Tags\n\n\`\`\`\nmsfs, madeira approach, flight simulator\n\`\`\`\n`,
   );
-  end(undefined, { result: 'Done' });
+  await speak('The kit is in **publish/**: five thumbnails and the texts.');
+  end(undefined, { result: 'The kit is in **publish/**: five thumbnails and the texts.' });
 }

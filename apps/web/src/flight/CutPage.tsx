@@ -71,7 +71,7 @@ function useKeys(v: FlightView, cut: Cut, p: Player) {
     const down = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (
-        el.closest('input:not([type=range]), textarea, select, summary') ||
+        el.closest('input:not([type=range]), textarea, select, summary, .chat-dock, .chat-menu') ||
         (e.key === ' ' && el.closest('button, a'))
       )
         return;

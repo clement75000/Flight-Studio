@@ -78,7 +78,7 @@ export const Checks = ({ list }: { list: readonly Check[] }) => (
 );
 
 /** A job at work, with its Stop key. */
-export const Working = ({ job }: { job: Job }) => (
+export const Working = ({ job, children }: { job: Job; children?: ReactNode }) => (
   <div className="working" role="status">
     <div className="grow">
       <span>{job.state === 'waiting' ? job.text || 'Waiting for its turn' : job.text}</span>
@@ -87,6 +87,7 @@ export const Working = ({ job }: { job: Job }) => (
         {...(job.progress === null ? {} : { value: job.progress })}
       />
     </div>
+    {children}
     <Key
       onClick={() => {
         void post(`/api/jobs/${job.id}/stop`).catch(() => {});

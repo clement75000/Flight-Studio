@@ -1,6 +1,14 @@
 import { QueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import type { AppState, FlightSummary, FlightView, Job, JobKind, Kit } from '@flight-studio/core';
+import type {
+  AppState,
+  ChatEvent,
+  FlightSummary,
+  FlightView,
+  Job,
+  JobKind,
+  Kit,
+} from '@flight-studio/core';
 import { follow } from './server-link';
 
 export const queries = new QueryClient({
@@ -76,10 +84,12 @@ export const useFlight = (id: string) =>
 export const useKit = (id: string) =>
   useQuery({ queryKey: keys.kit(id), queryFn: () => call<Kit>('GET', `${flightUrl(id)}/kit`) });
 
-/** The newest job of a flight (of one kind, or any). */
+/** The newest job of a flight: of one kind, or any but talk, which has its own window. */
 export function useJob(id: string, kind?: JobKind): Job | null {
   return (
-    useAppState().data?.jobs.findLast((j) => j.flight === id && (!kind || j.kind === kind)) ?? null
+    useAppState().data?.jobs.findLast(
+      (j) => j.flight === id && (kind ? j.kind === kind : j.kind !== 'chat'),
+    ) ?? null
   );
 }
 export const isOn = (j: Job | null): boolean =>
@@ -106,7 +116,7 @@ export function useNow(): number {
 }
 
 /** Follows the server's changes: `state`, or a flight's id when one of its jobs starts or ends. */
-export function useEvents(): void {
+export function useEvents(onChat?: (e: ChatEvent) => void): void {
   useEffect(() => {
     const all = () => {
       void queries.invalidateQueries();
@@ -114,6 +124,7 @@ export function useEvents(): void {
     return follow('/api/events', {
       open: all,
       refused: all,
+      chat: onChat,
       topic: (topic) => {
         if (topic === 'state') {
           void queries.invalidateQueries({ queryKey: keys.state });
@@ -125,5 +136,5 @@ export function useEvents(): void {
         void queries.invalidateQueries({ queryKey: keys.usage });
       },
     });
-  }, []);
+  }, [onChat]);
 }

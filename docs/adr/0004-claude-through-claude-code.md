@@ -6,4 +6,4 @@ from a fixed list. Answers follow a JSON schema; a first cut must also pass the 
 two corrections.
 
 The publish step's list includes `node`, `python` and `ffmpeg`, which the studio skill's scripts need. That is as much
-trust as running the skill by hand; it is not a sandbox.
+trust as running the skill by hand; it is not a sandbox. Replies in a conversation never get it (ADR 0007).

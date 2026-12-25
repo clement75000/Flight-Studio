@@ -13,9 +13,11 @@ import {
   PING,
   withIds,
   type AppState,
-  type JobKind,
+  type ChatEvent,
   type LiveState,
 } from '@flight-studio/core';
+import { chatRoutes, FIRST_WORDS, type AskedKind } from './chat-routes';
+import { NEXT, type Chats } from './chats';
 import type { Config } from './config';
 import type { Director } from './director';
 import type { Flights } from './flights';
@@ -26,6 +28,7 @@ import type { Remote } from './remote';
 import { Refused, said } from './refused';
 import type { Studio } from './studio';
 import { Usage } from './usage';
+import type { Talk } from './claude';
 
 export interface Parts {
   readonly config: Config;
@@ -33,6 +36,7 @@ export interface Parts {
   readonly jobs: Jobs;
   readonly recordings: Recordings;
   readonly studio: Studio;
+  readonly chats: Chats;
   readonly director: Director;
   readonly remote: Remote;
   readonly links: Links;
@@ -89,6 +93,10 @@ export class Events {
   /** Tells every open page what changed: `state`, or a flight's id. */
   send(topic: string) {
     for (const r of this.open) r.write(`data: ${JSON.stringify(topic)}\n\n`);
+  }
+  /** More of a conversation, under a name of its own: pages that show none never hear it. */
+  chat(e: ChatEvent) {
+    for (const r of this.open) r.write(`event: chat\ndata: ${JSON.stringify(e)}\n\n`);
   }
   close() {
     for (const r of this.open) r.end();
@@ -184,7 +192,7 @@ export async function webFiles(
 }
 
 export async function makeServer(p: Parts, events: Events): Promise<FastifyInstance> {
-  const { config, flights, jobs, recordings, studio, director, remote, links } = p;
+  const { config, flights, jobs, recordings, studio, chats, director, remote, links } = p;
   const app = base();
   const signedIn = (cookie: string | undefined) =>
     (cookie ?? '')
@@ -287,18 +295,16 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
   app.get('/api/flights/:id/kit', (q) => studio.kit(parse(at, q.params).id));
 
   const text = z.object({ text: z.string().max(4000).default('') });
-  const work: Partial<
-    Record<
-      JobKind,
-      (id: string, words: string) => (s: Parameters<Studio['prepare']>[1]) => Promise<void>
-    >
-  > = {
-    prepare: (id) => (s) => studio.prepare(id, s),
-    cut: (id, w) => (s) => studio.firstCut(id, w, s),
-    note: (id, w) => (s) => studio.note(id, w, s),
-    critic: (id) => (s) => studio.critic(id, s),
-    render: (id) => (s) => studio.render(id, s),
-    publish: (id) => (s) => studio.publish(id, s),
+  type S = Parameters<Studio['prepare']>[1];
+  const work = {
+    prepare: (id: string, s: S) => studio.prepare(id, s),
+    render: (id: string, s: S) => studio.render(id, s),
+  };
+  const asked: Record<AskedKind, (id: string, w: string, s: S, t: Talk) => Promise<void>> = {
+    cut: (id, w, s, t) => studio.firstCut(id, w, s, t),
+    note: (id, w, s, t) => studio.note(id, w, s, t),
+    critic: (id, _w, s, t) => studio.critic(id, s, t),
+    publish: (id, _w, s, t) => studio.publish(id, s, t),
   };
   app.post('/api/flights/:id/do/:kind', (q) => {
     const { id, kind } = parse(
@@ -308,10 +314,20 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
     const words = parse(text, q.body).text.trim();
     flights.folder(id);
     if (kind === 'note' && !words) throw new Refused(422, 'Write what to change.');
-    const make = work[kind];
-    if (!make) throw new Refused(404, 'There is no such job.');
-    return jobs.add(id, kind, make(id, words));
+    if (kind === 'prepare' || kind === 'render')
+      return jobs.add(id, kind, (s) => work[kind](id, s));
+    // Each request to Claude is a conversation, kept from the moment it is asked for.
+    jobs.check(id, kind);
+    const first = FIRST_WORDS[kind](words);
+    const chat = chats.open(id, kind, first.title, first.text);
+    return jobs.add(
+      id,
+      kind,
+      (s) => chats.turn(id, chat, s, (t) => asked[kind](id, words, s, t)),
+      chat,
+    );
   });
+  chatRoutes(app, p);
   app.post('/api/jobs/:id/stop', (q) => {
     jobs.stop(parse(at, q.params).id);
     return { ok: true };
@@ -321,7 +337,19 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
   app.post('/api/plan', (q) => {
     const words = parse(z.object({ text: z.string().max(2000).default('') }), q.body).text.trim();
     const moves = [...config.moves.values()].map((x) => x.move);
-    return jobs.add('next', 'plan', (s) => studio.planShots(words, moves, s));
+    jobs.check(NEXT, 'plan');
+    const chat = chats.open(
+      NEXT,
+      'plan',
+      'Shot plan',
+      `Plan the shots of my next flight.${words ? `\n\n${words}` : ''}`,
+    );
+    return jobs.add(
+      NEXT,
+      'plan',
+      (s) => chats.turn(NEXT, chat, s, (t) => studio.planShots(words, moves, s, t)),
+      chat,
+    );
   });
   app.delete('/api/plan', () => {
     rmSync(join(config.data, 'next', 'studio', 'shotplan.json'), { force: true });

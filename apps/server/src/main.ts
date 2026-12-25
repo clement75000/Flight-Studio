@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Chats } from './chats';
 import { Config } from './config';
 import { Director } from './director';
 import { Flights } from './flights';
@@ -58,6 +59,9 @@ const changed = () => {
 };
 const flights = new Flights(config);
 const studio = new Studio(config, flights);
+const chats = new Chats(config, flights, (e) => {
+  events.chat(e);
+});
 const jobs: Jobs = new Jobs(
   () => recordings.on,
   (flight, turn) => {
@@ -98,7 +102,7 @@ const origins = [
   ...(process.env['FS_WEB_PORT'] ? [Number(process.env['FS_WEB_PORT'])] : []),
 ].flatMap((n) => [`http://127.0.0.1:${n}`, `http://localhost:${n}`]);
 const app = await makeServer(
-  { config, flights, jobs, recordings, studio, director, remote, links, web, version, origins },
+  { config, flights, jobs, recordings, studio, chats, director, remote, links, web, version, origins },
   events,
 );
 await app.listen({ host: '127.0.0.1', port });

@@ -7,6 +7,7 @@ import {
   type Op,
   type Proposal,
 } from '@flight-studio/core';
+import { Markdown } from '../chat/Markdown';
 import { call, flightUrl, isOn, keys, queries, useDo, useJob } from '../shared/api';
 import { errorText, Key, Trouble } from '../shared/ui';
 import { Usual } from '../usage/Usual';
@@ -140,7 +141,9 @@ function Proposed({
   };
   return (
     <div className="proposed" role="region" aria-label="Claude’s proposal">
-      <p className="say">{proposal.say}</p>
+      <div className="say">
+        <Markdown text={proposal.say} />
+      </div>
       <ul>
         {proposal.ops.map((o, i) => (
           <li key={i}>

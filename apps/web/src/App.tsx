@@ -3,9 +3,11 @@ import { errorText, Trouble } from './shared/ui';
 import { blocks, useAppState, useEvents, useNow } from './shared/api';
 import { clock } from './shared/format';
 import { BarTools } from './topbar/BarTools';
+import { ChatDock } from './chat/ChatDock';
+import { hear } from './chat/data';
 
 export function App() {
-  useEvents();
+  useEvents(hear);
   const { data, error } = useAppState();
   const r = data?.recording;
   const on = r && ['starting', 'recording', 'finishing'].includes(r.state);
@@ -47,6 +49,7 @@ export function App() {
           data && <Outlet />
         )}
       </div>
+      <ChatDock />
     </div>
   );
 }

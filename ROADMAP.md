@@ -44,6 +44,7 @@ the camera, never a flight control.
 - [x] **Phone or tablet remote**, paired with a code, off until you turn it on
 - [x] Auto's shots reach the cut as good choices, not as locked best takes
 - [x] A Usage page: tokens, estimated cost and how full the plan's limits are
+- [x] **Conversations with Claude**: read, answer or stop each request, in windows you can hide
 
 **Still to check in the simulator**
 

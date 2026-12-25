@@ -22,8 +22,18 @@ export class Jobs {
     return this.busy;
   }
 
-  add(flight: string, kind: JobKind, work: Work): Job {
+  /** Whether a conversation has a job that waits or runs. */
+  talking(chat: string): boolean {
+    return this.rows.some(
+      (r) => r.job.chat === chat && ['waiting', 'running'].includes(r.job.state),
+    );
+  }
+  /** Refuses what is already being done. Replies in different conversations may wait side by side. */
+  check(flight: string, kind: JobKind, chat?: string): void {
+    if (chat && this.talking(chat))
+      throw new Refused(409, 'Claude is still answering in this conversation.');
     if (
+      kind !== 'chat' &&
       this.rows.some(
         (r) =>
           r.job.flight === flight &&
@@ -32,6 +42,10 @@ export class Jobs {
       )
     )
       throw new Refused(409, 'This is already being done.');
+  }
+
+  add(flight: string, kind: JobKind, work: Work, chat?: string): Job {
+    this.check(flight, kind, chat);
     const row = {
       job: {
         id: randomUUID(),
@@ -42,6 +56,7 @@ export class Jobs {
         progress: null,
         at: Date.now(),
         error: '',
+        ...(chat ? { chat } : {}),
       } as Job,
       work,
       stop: new AbortController(),

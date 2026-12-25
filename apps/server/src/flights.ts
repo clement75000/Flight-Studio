@@ -310,6 +310,13 @@ export class Flights {
   /** Gives the shot plan made before the flight, and what it cost, to the flight it was made for. */
   adoptPlan(id: string): void {
     const next = join(this.config.data, 'next');
+    // What was said about it too. Copied, as the flight may be on another disk.
+    const chats = join(next, 'studio', 'chats');
+    for (const n of names(chats)) {
+      mkdirSync(join(this.folder(id), 'studio', 'chats'), { recursive: true });
+      copyFileSync(join(chats, n), join(this.folder(id), 'studio', 'chats', n));
+    }
+    rmSync(chats, { recursive: true, force: true });
     const plan = shotPlanSchema.safeParse(readJson(join(next, 'studio', 'shotplan.json')));
     if (!plan.success) return;
     const dir = join(this.folder(id), 'studio');

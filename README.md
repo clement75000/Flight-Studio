@@ -40,6 +40,13 @@ Claude plan was when Claude Code last told. Costs are estimates at API prices; w
 against your plan rather than being billed. Under **Settings** you can limit what one request may cost, and be told when a
 month passes an amount. The numbers live in the flights: deleting a flight takes its numbers with it.
 
+### Talk with Claude
+
+**Chats** in the top bar lists every request made for a flight: what was asked, what Claude did, its answer and the cost.
+Open one to follow it or to write a reply, or ask a new question. Windows can be hidden, resized and moved, and hiding one
+doesn't stop the work. A reply can't run anything on your PC. When it changes the film, you get a proposal to accept or
+reject. Conversations are kept in the flight's folder, under `studio/chats`.
+
 ### The camera while you fly
 
 With [Shot Director](https://github.com/clement75000/Shot-Director) in the simulator, Flight-Studio can film the outside
