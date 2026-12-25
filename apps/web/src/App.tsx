@@ -1,7 +1,8 @@
 import { Link, NavLink, Outlet } from 'react-router';
 import { errorText, Trouble } from './shared/ui';
-import { useAppState, useEvents, useNow } from './shared/api';
+import { blocks, useAppState, useEvents, useNow } from './shared/api';
 import { clock } from './shared/format';
+import { BarTools } from './topbar/BarTools';
 
 export function App() {
   useEvents();
@@ -26,17 +27,19 @@ export function App() {
             {on ? (
               <span className="rec">
                 <i aria-hidden="true" />
-                Recording <Elapsed since={r.startedAt} />
+                <span className="rec-word">Recording</span> <Elapsed since={r.startedAt} />
               </span>
             ) : (
               'Record'
             )}
           </NavLink>
+          <NavLink to="/usage">Usage</NavLink>
           <NavLink to="/settings">Settings</NavLink>
         </nav>
+        <BarTools />
       </header>
       <div id="content" className="content" tabIndex={-1}>
-        {error ? (
+        {blocks(error, data) ? (
           <main className="page">
             <Trouble>{errorText(error)}</Trouble>
           </main>

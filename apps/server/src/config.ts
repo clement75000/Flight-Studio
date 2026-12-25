@@ -130,6 +130,10 @@ export class Config {
     this.found = null;
     this.installed = null;
   }
+  /** The command that starts Claude Code, or null when it is not installed. */
+  get claudeFound(): string[] | null {
+    return this.look().claude;
+  }
   get claude(): string[] {
     const c = this.look().claude;
     if (!c)

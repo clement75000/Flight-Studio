@@ -1,4 +1,5 @@
 import nodeSimConnect from 'node-simconnect';
+import { AFTER_QUIT_MS, makeReach, RETRY_MS, sawQuit } from './reach';
 
 const { open, Protocol, ClientDataPeriod, ClientDataRequestFlag } = nodeSimConnect;
 
@@ -8,7 +9,6 @@ const COMMAND = 1;
 const STATUS = 2;
 const WHOLE = 10;
 const REQUEST = 3;
-const RETRY_MS = 5000;
 
 /** A command as the area holds it. Refuses one that would be cut off. */
 export function commandText(id: number, command: object): Buffer {
@@ -30,19 +30,35 @@ export interface CameraLink {
   readonly close: () => void;
 }
 
+export interface CameraOptions {
+  readonly name?: string;
+  /** True when the simulator answers, false when it is gone or can't be reached. */
+  readonly onLink?: (up: boolean) => void;
+  /** Only watched, for as long as a page is open: looks for the simulator in the cheapest way. */
+  readonly idle?: boolean;
+}
+
 /** Talks to Shot Director inside the simulator, and keeps trying while it is away. */
-export function linkCamera(onStatus: (status: unknown) => void): CameraLink {
+export function linkCamera(
+  onStatus: (status: unknown) => void,
+  { name = 'Flight-Studio director', onLink = () => {}, idle = false }: CameraOptions = {},
+): CameraLink {
+  const reach = idle ? makeReach() : null;
   let send: ((command: object) => boolean) | null = null;
   let shut = () => {};
   let closed = false;
   let timer: NodeJS.Timeout | undefined;
   let id = Date.now() % 1_000_000;
-  const again = () => {
-    if (!closed) timer = setTimeout(() => void connect(), RETRY_MS);
+  const again = (ms = RETRY_MS) => {
+    if (!closed) timer = setTimeout(() => void connect(), ms);
   };
   const connect = async () => {
     try {
-      const { handle } = await open('Flight-Studio director', Protocol.KittyHawk);
+      const can = await reach?.();
+      if (closed) return;
+      if (can === 'never') return; // nobody knows: nothing is said
+      if (can === 'absent') throw new Error('The simulator is not running.');
+      const { handle } = await open(name, Protocol.KittyHawk);
       let heard = 0;
       const ask = () =>
         handle.requestClientData(
@@ -57,12 +73,13 @@ export function linkCamera(onStatus: (status: unknown) => void): CameraLink {
         if (Date.now() - heard > RETRY_MS) ask();
       }, RETRY_MS);
       let up = true;
-      const gone = () => {
+      const gone = (ms?: number) => {
         if (!up) return;
         up = false;
         clearInterval(nag);
         send = null;
-        again();
+        onLink(false);
+        again(ms);
       };
       shut = () => {
         up = false;
@@ -74,9 +91,18 @@ export function linkCamera(onStatus: (status: unknown) => void): CameraLink {
         shut();
         return;
       }
-      handle.on('quit', gone);
-      handle.on('close', gone);
-      handle.on('error', gone);
+      // It is closing: let go at once, and don't come back while it does.
+      handle.on('quit', () => {
+        sawQuit();
+        gone(AFTER_QUIT_MS);
+        handle.close();
+      });
+      handle.on('close', () => {
+        gone();
+      });
+      handle.on('error', () => {
+        gone();
+      });
       handle.on('clientData', (r) => {
         if (r.requestID !== REQUEST) return;
         heard = Date.now();
@@ -94,7 +120,10 @@ export function linkCamera(onStatus: (status: unknown) => void): CameraLink {
         handle.setClientData(COMMAND, WHOLE, 0, 0, AREA, commandText(++id, command));
         return true;
       };
+      onLink(true);
     } catch {
+      if (closed) return;
+      onLink(false);
       again(); // not running yet
     }
   };

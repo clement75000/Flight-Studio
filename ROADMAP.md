@@ -43,12 +43,14 @@ the camera, never a flight control.
 - [x] **A shot plan from Claude** before departure. In flight, rules on this PC decide: no delay and no cost
 - [x] **Phone or tablet remote**, paired with a code, off until you turn it on
 - [x] Auto's shots reach the cut as good choices, not as locked best takes
+- [x] A Usage page: tokens, estimated cost and how full the plan's limits are
 
 **Still to check in the simulator**
 
 - [ ] A flight in Suggest, then one in Auto
 - [ ] The autopilot is read correctly on the FlyByWire A32NX
 - [ ] The remote on a real phone or tablet
+- [ ] The connections button, with the simulator started and closed while the app is open
 
 **Done when** a real flight was filmed in Suggest and in Auto, Auto never moved the camera outside its limits, and the
 autopilot was read correctly on the FlyByWire A32NX.

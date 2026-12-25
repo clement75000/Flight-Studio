@@ -1,8 +1,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { LiveState } from '@flight-studio/core';
+import '../topbar/topbar.css';
 import { Live } from '../record/Live';
 import { ApiError, call, post, queries, useEvents } from '../shared/api';
+import { AppearanceFold } from '../shared/Appearance';
+import { useServerLink } from '../shared/server-link';
 import { errorText, Field, Key, Trouble } from '../shared/ui';
 
 /** The PC's times, moved to this device's clock: the two are seldom set alike. */
@@ -19,9 +22,25 @@ async function getLive(): Promise<LiveState> {
   };
 }
 
-/** The recording page on a paired phone or tablet. */
-export function RemotePage() {
-  const live = useQuery({ queryKey: ['live'], queryFn: getLive, retry: false });
+/** The recording page on a paired phone or tablet, with this device's own choice of theme below it. */
+export const RemotePage = () => (
+  <>
+    <Remote />
+    <AppearanceFold />
+  </>
+);
+
+function Remote() {
+  const live = useQuery({
+    queryKey: ['live'],
+    queryFn: getLive,
+    retry: false,
+    // Opened before the PC was ready: it comes by itself.
+    refetchInterval: (q) =>
+      !q.state.data && q.state.error instanceof ApiError && q.state.error.status === 0
+        ? 3000
+        : false,
+  });
   if (live.error instanceof ApiError && live.error.status === 401) return <Pair />;
   if (live.error && !live.data)
     return (
@@ -47,13 +66,34 @@ export function RemotePage() {
 function Paired({ l }: { l: LiveState }) {
   useEvents();
   const r = l.recording;
-  return r && ['starting', 'recording', 'finishing'].includes(r.state) ? (
-    <Live r={r} d={l.director} />
-  ) : (
-    <main className="page live">
-      <h1>Ready</h1>
-      <p>Start the recording on your PC. The camera and the keys appear here.</p>
-    </main>
+  return (
+    <>
+      <LostPc />
+      {r && ['starting', 'recording', 'finishing'].includes(r.state) ? (
+        <Live r={r} d={l.director} />
+      ) : (
+        <main className="page live">
+          <h1>Ready</h1>
+          <p>Start the recording on your PC. The camera and the keys appear here.</p>
+        </main>
+      )}
+    </>
+  );
+}
+
+function LostPc() {
+  const lost = useServerLink((s) => s.state === 'lost');
+  return (
+    <div className="lost-pc" role="status">
+      {lost && (
+        <p>
+          <span className="badge" aria-hidden="true">
+            !
+          </span>
+          Lost the PC. Reconnecting. A running recording goes on.
+        </p>
+      )}
+    </div>
   );
 }
 

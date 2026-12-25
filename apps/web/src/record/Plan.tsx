@@ -4,6 +4,7 @@ import type { DirectorMode } from '@flight-studio/core';
 import { call, isOn, keys, post, queries, useAppState, useJob } from '../shared/api';
 import { dollars } from '../shared/format';
 import { errorText, Field, Key, Panel, Trouble, Working } from '../shared/ui';
+import { Usual } from '../usage/Usual';
 
 const MODES: { id: DirectorMode; name: string; text: string }[] = [
   { id: 'off', name: 'Off', text: 'You move the camera yourself.' },
@@ -118,6 +119,7 @@ function ShotPlan() {
       <Key type="submit" disabled={ask.isPending}>
         Plan the shots
       </Key>
+      <Usual of={[{ kind: 'Shot plan' }]} />
     </form>
   );
 }

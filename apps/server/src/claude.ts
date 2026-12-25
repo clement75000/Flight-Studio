@@ -1,10 +1,12 @@
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
+import type { SpentRow } from '@flight-studio/core';
 import { killTree, type Step } from '@flight-studio/media';
 import type { Config } from './config';
 import { Refused } from './refused';
+import { keepLimits } from './usage';
 
 /** Only what the publish step's scripts need. Every other command is refused by Claude Code itself. */
 const PUBLISH_TOOLS = [
@@ -84,10 +86,7 @@ export interface Answer {
 export const tokensOf = (u: z.infer<typeof usageRow>): number =>
   u.inputTokens + u.outputTokens + u.cacheReadInputTokens + u.cacheCreationInputTokens;
 /** What one request used: running totals minus those before it, unless the count started again. */
-export function spentSince(
-  now: Usage,
-  before: Usage,
-): { model: string; tokens: number; cost: number }[] {
+export function spentSince(now: Usage, before: Usage): Omit<SpentRow, 'what' | 'at'>[] {
   return Object.entries(now)
     .map(([model, u]) => {
       const b = before[model];
@@ -96,6 +95,12 @@ export function spentSince(
         model,
         tokens: tokensOf(u) - (old ? tokensOf(old) : 0),
         cost: u.costUSD - (old?.costUSD ?? 0),
+        split: {
+          in: u.inputTokens - (old?.inputTokens ?? 0),
+          out: u.outputTokens - (old?.outputTokens ?? 0),
+          read: u.cacheReadInputTokens - (old?.cacheReadInputTokens ?? 0),
+          write: u.cacheCreationInputTokens - (old?.cacheCreationInputTokens ?? 0),
+        },
       };
     })
     .filter((r) => r.tokens > 0 || r.cost > 0);
@@ -150,19 +155,62 @@ function doing(e: Event): string | null {
   return null;
 }
 
+/** Our environment without the traces of a Claude Code session the app may have been started from. */
+function claudeEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  for (const k of ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SSE_PORT'])
+    Reflect.deleteProperty(env, k);
+  return env;
+}
+
+/** `claude auth status` came with 2.1.41. An older one would take the words for a request, and spend it. */
+const AUTH_SINCE = [2, 1, 41];
+export function canTellAuth(version: string): boolean {
+  const v = /^(\d+)\.(\d+)\.(\d+)/.exec(version.trim())?.slice(1).map(Number);
+  if (!v) return false;
+  const i = v.findIndex((n, k) => n !== AUTH_SINCE[k]);
+  return i < 0 || (v[i] ?? 0) > (AUTH_SINCE[i] ?? 0);
+}
+/** Whether Claude Code is signed in, as it says itself. Makes no request. */
+export async function signedIn(
+  command: readonly string[],
+  cwd: string,
+): Promise<'signed-in' | 'signed-out' | 'unknown'> {
+  const [program = '', ...before] = command;
+  const say = (args: string[]) =>
+    new Promise<string>((resolve) => {
+      const p = execFile(
+        program,
+        [...before, ...args],
+        { cwd, env: claudeEnv(), windowsHide: true, timeout: 15_000 },
+        // Signed out ends with an error code, and still says so in words.
+        (_e, out) => {
+          resolve(out);
+        },
+      );
+      p.stdin?.on('error', () => {});
+      p.stdin?.end();
+    });
+  if (!canTellAuth(await say(['--version']))) return 'unknown';
+  try {
+    const r = z.object({ loggedIn: z.boolean() }).parse(JSON.parse(await say(['auth', 'status'])));
+    return r.loggedIn ? 'signed-in' : 'signed-out';
+  } catch {
+    return 'unknown';
+  }
+}
+
 /** Asks Claude through Claude Code, with the user's own account. */
 export async function ask(config: Config, dir: string, a: Ask): Promise<Answer> {
   const [program = '', ...before] = config.claude;
   const { model, cap } = config.settings;
   const args = [...before, ...argsFor(a, { model, cap, plugin: dirname(config.tools.skills) })];
   const env: NodeJS.ProcessEnv = {
-    ...process.env,
+    ...claudeEnv(),
     FFMPEG: config.tools.ffmpeg,
     FFPROBE: config.tools.ffprobe,
     ...(a.product ? { MEDIA_PRODUCT: a.product } : {}),
   };
-  for (const k of ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SSE_PORT'])
-    Reflect.deleteProperty(env, k);
   a.step.say('Claude is thinking', null);
   const { result, words } = await new Promise<{ result: Event | null; words: string }>(
     (resolve, reject) => {
@@ -202,6 +250,7 @@ export async function ask(config: Config, dir: string, a: Ask): Promise<Answer> 
         const e = eventSchema.safeParse(raw);
         if (!e.success) return;
         if (e.data.type === 'result') result = e.data;
+        if (e.data.type === 'rate_limit_event') keepLimits(config.data, raw);
         const text = doing(e.data);
         if (text) a.step.say(text, null);
       };

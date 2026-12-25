@@ -46,7 +46,7 @@
 5. **Render.** Queue with real progress, resumable, blocked while recording.
 6. **Publish kit.** Thumbnails, titles, description, chapters and tags from the `studio` skill, each with a Copy key and its length limit. The app never uploads.
 7. **Open other footage.** Existing sim-session folders, finished Sim-Pilot runs, or any video file.
-8. **Costs in sight.** Tokens and estimated cost per request and per flight, model choice, optional limit.
+8. **Costs in sight.** Tokens and estimated cost per request and per flight, model choice, optional limit. The Usage page adds them up from each flight's `studio/spent.jsonl`; deleting a flight takes its numbers with it, as there is no other ledger ([0002](adr/0002-files-are-the-truth.md)). How full the plan is comes from Claude Code's `rate_limit_event` lines, kept with the time they were seen in `limits.json` in the app's data folder. Optional monthly amount: it warns, and never blocks.
 
 ### Later releases
 
@@ -67,6 +67,7 @@
 - **Idea.** Colour-grading rooms are painted neutral grey so the picture is judged correctly. The interface does the same: neutral greys, and the footage is the only colourful thing on screen.
 - **Signature element: the flight is the timeline.** The altitude profile runs under the clips, so climb, cruise and descent are visible at a glance, and gaps show what was cut out.
 - **Palette.** Suite `#2B2D2F`, Panel `#383B3D`, Well `#1E2021`, Ink `#ECEDEB`, Quiet `#AEB3B4`. **Grease-pencil yellow `#F2C230`** only for Claude's proposals; **red `#E5484D`** only for recording. Contrast is tested.
+- **Themes.** Suite is the default. Night, Light and High contrast give other values to the same names, in neutral greys; System follows the device. No tints and no accent colour, and the picture stays on black. The choice is kept per device.
 - **Type.** Archivo (OFL) alone: normal width for text, semi-condensed with tabular figures for times.
 - **Words.** Plain and sentence case: "Make a first cut", "Give the view back".
 

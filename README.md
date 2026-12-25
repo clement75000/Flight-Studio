@@ -30,6 +30,16 @@ An NVIDIA graphics card is needed to record and render.
    Keys: Space or K/L play, J back, I/O set the edges, S split, Delete remove, Alt+arrows move, Ctrl+Z undo.
 4. **Publish**: render, then make the publish kit and copy its texts.
 
+The button at the top right says what Flight-Studio is connected to: press it to see each connection, and what to do when
+one is missing. The one beside it fills the screen (Alt+Enter).
+
+### What Claude uses
+
+**Usage** adds up the tokens and the estimated cost of your requests by day, flight, kind and model, and shows how full your
+Claude plan was when Claude Code last told. Costs are estimates at API prices; with a Claude subscription, the use counts
+against your plan rather than being billed. Under **Settings** you can limit what one request may cost, and be told when a
+month passes an amount. The numbers live in the flights: deleting a flight takes its numbers with it.
+
 ### The camera while you fly
 
 With [Shot Director](https://github.com/clement75000/Shot-Director) in the simulator, Flight-Studio can film the outside
@@ -45,6 +55,9 @@ leave, Claude can write a shot plan for the flight. In the air nothing is asked 
 
 To keep these keys on a phone or tablet, open **Settings**, turn on **Phone or tablet** and press **Show a code**. Windows
 may ask about the network: allow private networks only. The page isn't encrypted, so use it only on a network you trust.
+
+**Settings**, under **Appearance**, has the themes: System, Suite (neutral grey), Night, Light and High contrast. Each device
+keeps its own, so a phone can be on Night while the PC is not: its choice is at the bottom of its page.
 
 **Open footage** brings in a sim-session folder, a finished Sim-Pilot run or any video. The originals are only read.
 
