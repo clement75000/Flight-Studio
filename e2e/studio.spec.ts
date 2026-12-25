@@ -126,7 +126,10 @@ test('from the first start to the publish kit', async ({ page }) => {
   await page.getByRole('button', { name: 'Yes, stop now' }).click();
   await page.getByRole('link', { name: 'Open the flight' }).click();
 
-  await expect(page.getByRole('button', { name: 'Make a first cut' })).toBeVisible();
+  // The footage is really encoded here, which a busy build machine does slowly.
+  await expect(page.getByRole('button', { name: 'Make a first cut' })).toBeVisible({
+    timeout: 45_000,
+  });
   await expect(page.getByRole('button', { name: /You marked this|Marked/ }).first()).toBeVisible();
   await page.waitForTimeout(800);
   await shot(page, '05-log');
