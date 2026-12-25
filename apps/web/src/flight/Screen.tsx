@@ -12,6 +12,8 @@ export function Screen({ v, p }: { v: FlightView; p: Player }) {
         }
       : null;
   const end = c?.id === 'intro' || c?.id === 'outro';
+  const at = c?.clip['titleAt'];
+  const place = at === 'top' || at === 'bottom' ? `card centre ${at}` : 'card centre';
   return (
     <div className="screen two-up" aria-label={`Preview of ${v.title}`} role="group">
       {([0, 1] as const).map((n) => (
@@ -26,7 +28,7 @@ export function Screen({ v, p }: { v: FlightView; p: Player }) {
         />
       ))}
       {text && (text.title || text.sub) && (
-        <div className={end ? 'card centre' : 'card'}>
+        <div className={end ? place : 'card'}>
           {text.title && <strong>{text.title}</strong>}
           {text.sub && <span>{text.sub}</span>}
         </div>

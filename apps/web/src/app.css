@@ -842,6 +842,14 @@ td.time {
     0 0 0.2em var(--screen);
   font-size: max(14px, 2.6cqw);
 }
+.card.centre.top {
+  align-content: start;
+  padding-top: 4.7cqw;
+}
+.card.centre.bottom {
+  align-content: end;
+  padding-bottom: 4.7cqw;
+}
 .speed {
   position: absolute;
   right: 3cqw;
