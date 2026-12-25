@@ -73,6 +73,10 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* How many columns: Days.tsx sets it. */
+.bars {
+  --n: 1;
+}
 .plot {
   position: relative;
   height: 160px;
@@ -124,9 +128,9 @@
   width: calc(100cqw / var(--n));
   height: 160px;
 }
-.plot:focus-within:has(:focus-visible) {
+.bars:has(:focus-visible) {
   outline: 3px solid var(--focus);
-  outline-offset: 2px;
+  outline-offset: 4px;
 }
 .ends {
   display: flex;
