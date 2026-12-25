@@ -14,14 +14,17 @@ import {
   clipSchema,
   critiqueSchema,
   edlSchema,
+  forEngine,
   mayPropose,
   movesFor,
+  nameChapters,
   PHASES,
   proposalSchema,
   readCopy,
   shotPlanSchema,
   transcript,
   withIds,
+  type Cut,
   type FlightView,
   type TakeInfo,
   type Kit,
@@ -42,6 +45,7 @@ import {
   scriptEnv,
   type Step,
 } from '@flight-studio/media';
+import { brought, cameAlong, giveUp, setBrought } from './bring-cut';
 import { NEXT, type Chats } from './chats';
 import { ask, type Session, type Talk } from './claude';
 import { readJson, writeWhole, type Config } from './config';
@@ -116,19 +120,22 @@ export class Studio {
     if (asked && freed) this.flights.setFreed(id, null);
     await this.flights.bringIn(id, step);
     this.flights.softenAuto(id);
+    const along = new Set(cameAlong(dir).segments);
     for (const mark of this.flights.marks(id)) {
       const take = mark.step;
       const video = join(dir, 'video', take);
       const source = this.flights.source(dir, take);
+      // Came along with a cut as a finished segment: only its previews are made.
+      const given = along.has(take);
       if (
         existsSync(join(dir, 'studio', 'takes', `${take}.json`)) ||
         (!asked && freed && Object.hasOwn(freed.takes, take)) ||
-        (!source && !existsSync(join(video, 'game.mkv')))
+        (!given && !source && !existsSync(join(video, 'game.mkv')))
       )
         continue;
       // An editing copy cut short looks like a whole one: only a finished one leaves this mark.
       const whole = join(dir, 'studio', 'takes', `${take}.copied`);
-      if (!existsSync(whole)) {
+      if (!given && !existsSync(whole)) {
         for (const kind of ['.game.mp4', '.mp4', '.pip.mp4', '.game.mp4.cuts.json'])
           rmSync(join(dir, 'segments', take + kind), { force: true });
         if (source) {
@@ -151,7 +158,7 @@ export class Studio {
         mkdirSync(join(dir, 'studio', 'takes'), { recursive: true });
         writeFileSync(whole, '');
       }
-      if (!source && !existsSync(join(dir, 'studio', 'health', `${take}.json`))) {
+      if (!given && !source && !existsSync(join(dir, 'studio', 'health', `${take}.json`))) {
         step.say('Measuring the recording', null);
         mkdirSync(join(dir, 'studio', 'health'), { recursive: true });
         writeWhole(
@@ -159,7 +166,14 @@ export class Studio {
           JSON.stringify(await measure(t.skills, t.ffprobe, take, video)),
         );
       }
-      const files = await makePreviews(t, dir, take, step);
+      let files;
+      try {
+        files = await makePreviews(t, dir, take, step);
+      } catch (e) {
+        if (!given || step.signal.aborted) throw e;
+        giveUp(this.flights, id, take, e);
+        continue;
+      }
       await findCuts(t, dir, take, step);
       await run(
         t.ffmpeg,
@@ -191,6 +205,7 @@ export class Studio {
     }
     // Claude's sheets were removed too: a conversation still looks at them.
     if (asked && freed?.sheets) await this.makeSheets(dir, this.flights.takes(id), step);
+    await this.checkBrought(id, step);
   }
   private async makeSheets(dir: string, takes: readonly TakeInfo[], step: Step) {
     const per = Math.max(1, Math.floor(SHEETS / takes.length));
@@ -204,17 +219,46 @@ export class Studio {
     return sheets;
   }
 
+  /** Asks the edit engine about a cut that was just brought in, so its verdict is there before a render. */
+  private async checkBrought(id: string, step: Step): Promise<void> {
+    const dir = this.flights.folder(id);
+    const b = brought(dir);
+    const v = this.flights.view(id);
+    if (b?.engine !== null || !v.cut || b.revision !== v.revision) return;
+    if (v.takes.some((t) => !t.ready)) return;
+    let engine = '';
+    step.say('The edit engine checks the cut', null);
+    try {
+      await planCut(
+        this.config.tools,
+        dir,
+        this.engineCut(dir, v.cut),
+        v.takes.some((t) => t.hasApp),
+        step.signal,
+      );
+    } catch (e) {
+      if (step.signal.aborted) throw e;
+      engine = said(e).slice(0, 1500);
+    }
+    setBrought(dir, { engine });
+  }
+  /** The file the edit engine reads: the cut itself, unless it has a title sequence to explain. */
+  private engineCut(dir: string, cut: Cut): string {
+    const next = forEngine(cut, (seg) => this.changesIn(dir, seg));
+    if (next === cut) return join(dir, 'edl.json');
+    const file = join(dir, 'studio', 'engine.json');
+    writeWhole(file, JSON.stringify(next, null, 2));
+    return file;
+  }
+  private changesIn(dir: string, seg: string): number[] {
+    const r = z
+      .object({ cuts: z.array(z.number()) })
+      .safeParse(readJson(join(dir, 'segments', `${seg}.game.mp4.cuts.json`)));
+    return r.success ? r.data.cuts : [];
+  }
+
   private cameraCuts(dir: string, v: FlightView): Record<string, number[]> {
-    return Object.fromEntries(
-      v.takes.map((t) => [
-        t.seg,
-        (
-          readJson(join(dir, 'segments', `${t.seg}.game.mp4.cuts.json`)) as {
-            cuts?: number[];
-          } | null
-        )?.cuts ?? [],
-      ]),
-    );
+    return Object.fromEntries(v.takes.map((t) => [t.seg, this.changesIn(dir, t.seg)]));
   }
   private ready(id: string): { dir: string; v: FlightView; facts: string } {
     const v = this.flights.view(id);
@@ -456,6 +500,7 @@ export class Studio {
     await renderCut(
       this.config.tools,
       dir,
+      this.engineCut(dir, cut),
       out,
       cut.clips.length + 2,
       v.takes.some((t) => t.hasApp),
@@ -468,7 +513,9 @@ export class Studio {
         'The film is rendered, but final.mp4 is open in another program. Close it and render again.',
       );
     }
-    renameSync(join(dir, 'studio', 'render.chapters.txt'), join(dir, 'final.chapters.txt'));
+    const chapters = join(dir, 'studio', 'render.chapters.txt');
+    writeWhole(join(dir, 'final.chapters.txt'), nameChapters(readFileSync(chapters, 'utf8'), cut));
+    rmSync(chapters, { force: true });
     writeWhole(join(dir, 'studio', 'rendered.json'), JSON.stringify({ revision }));
   }
 

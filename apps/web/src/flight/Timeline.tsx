@@ -271,13 +271,15 @@ function WholeFlight({ v, cut, p, top }: { v: FlightView; cut: Cut; p: Player; t
         <span className="quiet">Lit parts are in the film. Slide to look at the rest.</span>
       </div>
       <div className="flight-strip whole">
-        {[cut.intro, ...cut.clips, cut.outro].map((c, i) => (
-          <span
-            key={i}
-            className="used"
-            style={{ left: x(c.seg, c.in), width: wide(c.out - c.in) }}
-          />
-        ))}
+        {[cut.intro, ...cut.clips, cut.outro]
+          .filter((c) => c.seg in starts)
+          .map((c, i) => (
+            <span
+              key={i}
+              className="used"
+              style={{ left: x(c.seg, c.in), width: wide(c.out - c.in) }}
+            />
+          ))}
         {v.takes.map((t) => (
           <span
             key={t.seg}

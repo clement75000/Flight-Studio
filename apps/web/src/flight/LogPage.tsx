@@ -7,6 +7,7 @@ import { Profile } from '../shared/Profile';
 import { Key, Panel } from '../shared/ui';
 import { FirstCut } from './FirstCut';
 import { useView } from './FlightFrame';
+import { OriginOffer } from './OriginCut';
 
 const KIND: Record<Moment['kind'], string> = {
   flight: 'Flight',
@@ -22,7 +23,8 @@ export function LogPage() {
   const [seg, setSeg] = useState('');
   const take = v.takes.find((t) => t.seg === seg) ?? v.takes[0];
   const act = useDo(v.id);
-  const preparing = isOn(useJob(v.id, 'prepare'));
+  const bringing = isOn(useJob(v.id, 'import'));
+  const preparing = isOn(useJob(v.id, 'prepare')) || bringing;
   if (!take)
     return (
       <div className="empty">
@@ -78,6 +80,7 @@ export function LogPage() {
         )}
       </div>
       <aside className="stack">
+        <OriginOffer v={v} />
         {v.takes.every((t) => t.ready) &&
           (v.cut ? (
             <Panel title="The story">

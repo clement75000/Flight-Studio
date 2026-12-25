@@ -28,6 +28,8 @@ interface Editor {
   select: (id: string) => void;
   /** Writes now what is not written yet. False when it could not be. */
   flush: (leaving?: boolean) => Promise<boolean>;
+  /** The server is about to put another cut here, maybe one we had before: take it, whichever it is. */
+  expectAnother: () => void;
   /** Drops our changes for the server's. */
   takeTheirs: () => Promise<void>;
 }
@@ -142,6 +144,9 @@ export const useEditor = create<Editor>((set, get) => {
       } finally {
         writing = null;
       }
+    },
+    expectAnother: () => {
+      known = new Set([revision]);
     },
     takeTheirs: async () => {
       const v = await call<FlightView>('GET', flightUrl(get().id));

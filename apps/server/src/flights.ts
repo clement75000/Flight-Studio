@@ -20,6 +20,7 @@ import { basename, extname, join, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import {
   critiqueSchema,
+  cutFound,
   edlSchema,
   inputSchema,
   markSchema,
@@ -35,6 +36,7 @@ import {
   withIds,
   type BestTake,
   type Cut,
+  type CutFound,
   type FlightSummary,
   type FlightView,
   type Health,
@@ -46,6 +48,7 @@ import {
 } from '@flight-studio/core';
 import type { Step } from '@flight-studio/media';
 import { readJson, writeWhole, type Config } from './config';
+import { bringCut, cutOf, filmsOf } from './bring-cut';
 import { Refused } from './refused';
 
 /** Footage still to copy from another disk; `to` is inside the flight's folder. */
@@ -69,6 +72,11 @@ export interface Found {
     readonly file: string;
     readonly bytes: number;
   }[];
+  /** The cut that folder holds, or why it can't be opened. */
+  readonly cut: CutFound | null;
+  readonly trouble: string;
+  /** Films already rendered there. */
+  readonly films: readonly string[];
 }
 
 /** A shot the live director asked for, and for whom. */
@@ -197,6 +205,27 @@ export class Flights {
     return [...all.values()]
       .filter((m) => NAME.test(m.step))
       .sort((a, b) => a.startMs - b.startMs || a.step.localeCompare(b.step));
+  }
+
+  addMarks(id: string, marks: readonly TakeMark[]): void {
+    const file = join(this.folder(id), 'marks.jsonl');
+    const now = existsSync(file) ? readFileSync(file, 'utf8').trimEnd() : '';
+    if (marks.length)
+      writeWhole(
+        file,
+        `${[...(now ? [now] : []), ...marks.map((m) => JSON.stringify(m))].join('\n')}\n`,
+      );
+  }
+  /** Takes a segment out of the list of takes. Its files stay. */
+  dropMark(id: string, take: string): void {
+    const file = join(this.folder(id), 'marks.jsonl');
+    writeWhole(
+      file,
+      readLines(file, markSchema.loose())
+        .filter((m) => m.step !== take)
+        .map((m) => `${JSON.stringify(m)}\n`)
+        .join(''),
+    );
   }
 
   takes(id: string): TakeInfo[] {
@@ -465,6 +494,21 @@ export class Flights {
     };
   }
 
+  /** Links a file into a flight; one on another disk is copied by the next job. */
+  bring(id: string, take: string, from: string, to: string): void {
+    const dir = this.folder(id);
+    mkdirSync(resolve(dir, to, '..'), { recursive: true });
+    try {
+      linkSync(from, join(dir, to));
+    } catch (e) {
+      // Taken already: never write there, it may be the user's own file.
+      if ((e as NodeJS.ErrnoException).code === 'EEXIST') throw e;
+      writeWhole(
+        join(dir, 'studio', 'copies.json'),
+        JSON.stringify([...this.copies(dir).filter((c) => c.to !== to), { take, from, to }]),
+      );
+    }
+  }
   /** What is still to copy from another disk. */
   copies(dir: string): Copy[] {
     return (readJson(join(dir, 'studio', 'copies.json')) as Copy[] | null) ?? [];
@@ -472,9 +516,12 @@ export class Flights {
   /** Copies footage that is on another disk. Part of a job, so never during a recording. */
   async bringIn(id: string, step: Step): Promise<void> {
     const dir = this.folder(id);
-    for (const { from, to } of this.copies(dir)) {
+    // Read again each time: more may be asked for while a long copy runs.
+    for (;;) {
+      const next = this.copies(dir).find((c) => !existsSync(join(dir, c.to)));
+      if (!next) break;
+      const { from, to } = next;
       const target = join(dir, to);
-      if (existsSync(target)) continue;
       const total = Math.max(1, bytes(from));
       const part = `${target}.part`;
       const count = new Transform({
@@ -511,8 +558,17 @@ export class Flights {
         title,
         folder: full,
         takes: [{ name: safe(title), file: full, bytes: bytes(full) }],
+        cut: null,
+        trouble: '',
+        films: [],
       };
     }
+    const cut = cutOf(full, title);
+    const more = {
+      cut: cut && typeof cut !== 'string' ? cutFound(cut.cut) : null,
+      trouble: typeof cut === 'string' ? cut : '',
+      films: filmsOf(full),
+    };
     const recorded = readLines(join(full, 'marks.jsonl'), markSchema)
       .map((m) => m.step)
       .filter((s) => NAME.test(s) && existsSync(join(full, 'video', s, 'game.mkv')));
@@ -526,6 +582,7 @@ export class Flights {
           file: join(full, 'video', s, 'game.mkv'),
           bytes: bytes(join(full, 'video', s, 'game.mkv')),
         })),
+        ...more,
       };
     const pilot = existsSync(join(full, 'scenario.json'));
     const dir = pilot && existsSync(join(full, 'raw')) ? join(full, 'raw') : full;
@@ -546,14 +603,14 @@ export class Flights {
       for (let n = 2; used.has(t.name.toLowerCase()); n++) t.name = `${base}-${n}`;
       used.add(t.name.toLowerCase());
     }
-    return { kind: pilot ? 'sim-pilot' : 'video', title, folder: full, takes };
+    return { kind: pilot ? 'sim-pilot' : 'video', title, folder: full, takes, ...more };
   }
 
   /**
    * Opens chosen takes as a new flight. The originals are only read: files on the same disk are linked
    * (no room taken), others are copied, and everything the studio makes goes in the new folder.
    */
-  open(found: Found, chosen: readonly string[], title: string): string {
+  open(found: Found, chosen: readonly string[], title: string, withCut = false): string {
     const takes = found.takes.filter((t) => chosen.includes(t.name));
     if (takes.length === 0) throw new Refused(422, 'Choose at least one take.');
     const first = takes[0];
@@ -563,17 +620,8 @@ export class Flights {
       first ? statSync(first.file).mtimeMs : Date.now(),
     );
     const dir = this.folder(id);
-    const later: Copy[] = [];
     const bring = (take: string, from: string, to: string) => {
-      if (!existsSync(from)) return;
-      mkdirSync(resolve(dir, to, '..'), { recursive: true });
-      try {
-        linkSync(from, join(dir, to));
-      } catch (e) {
-        // Taken already: never write there, it may be the user's own file.
-        if ((e as NodeJS.ErrnoException).code === 'EEXIST') throw e;
-        later.push({ take, from, to });
-      }
+      if (existsSync(from)) this.bring(id, take, from, to);
     };
     const copy = (from: string, to: string) => {
       if (existsSync(from)) {
@@ -625,8 +673,16 @@ export class Flights {
         }
       }
     }
-    if (later.length) writeWhole(join(dir, 'studio', 'copies.json'), JSON.stringify(later));
     writeWhole(join(dir, 'marks.jsonl'), `${marks.join('\n')}\n`);
+    const cut = withCut ? cutOf(found.folder, this.meta(id).title) : null;
+    if (cut && typeof cut !== 'string')
+      try {
+        const takes = found.takes.map((t) => t.name);
+        bringCut(this, id, cut, takes, null);
+      } catch (e) {
+        // The footage is open all the same, and the flight's page still offers the cut.
+        console.error('The cut could not be brought in', e);
+      }
     return id;
   }
 }

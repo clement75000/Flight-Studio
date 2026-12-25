@@ -94,7 +94,7 @@ export function trim(
   );
 }
 
-/** Splits at a time of the take. Titles stay with the first half; notes go where they fall. */
+/** Splits at a time of the take. Titles stay with the first half; notes and a picture go where they fall. */
 export function split(cut: Cut, id: string, at: number): Cut {
   const i = cut.clips.findIndex((c) => c.id === id);
   const c = cut.clips[i];
@@ -105,6 +105,21 @@ export function split(cut: Cut, id: string, at: number): Cut {
   if (notes) {
     first.notes = notes.filter((n) => n.at < at);
     second.notes = notes.filter((n) => n.at >= at);
+  }
+  const still = z.looseObject({ from: z.number().default(0.8) }).safeParse(c['still']);
+  if (still.success) {
+    // Its times count from the start of its clip, on the screen.
+    const gone = (at - c.in) / (c.speed ?? 1);
+    if (still.data.from < gone) delete second['still'];
+    else {
+      delete first['still'];
+      const { from, to } = still.data;
+      second['still'] = {
+        ...still.data,
+        from: r1(from - gone),
+        ...(typeof to === 'number' ? { to: r1(to - gone) } : {}),
+      };
+    }
   }
   return { ...cut, clips: [...cut.clips.slice(0, i), first, second, ...cut.clips.slice(i + 1)] };
 }

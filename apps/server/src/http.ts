@@ -20,6 +20,7 @@ import type { Bin } from './bin';
 import { chatRoutes, FIRST_WORDS, type AskedKind } from './chat-routes';
 import { NEXT, type Chats } from './chats';
 import type { Config } from './config';
+import { cutRoutes } from './cut-routes';
 import type { Director } from './director';
 import type { Flights } from './flights';
 import { HELD, type Jobs } from './jobs';
@@ -287,15 +288,17 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
         path: z.string().min(1),
         takes: z.array(z.string()).min(1),
         title: z.string().default(''),
+        cut: z.boolean().default(true),
       }),
       q.body,
     );
-    await storage.mayOpen(b.path, b.takes);
-    const id = flights.open(flights.inspect(b.path), b.takes, b.title);
+    await storage.mayOpen(b.path, b.takes, b.cut);
+    const id = flights.open(flights.inspect(b.path), b.takes, b.title, b.cut);
     jobs.add(id, 'prepare', (s) => studio.prepare(id, s));
     return { id };
   });
 
+  cutRoutes(app, p, events);
   app.put('/api/flights/:id/cut', (q) => {
     const { id } = parse(at, q.params);
     const b = parse(z.object({ cut: edlSchema, revision: z.string() }), q.body);

@@ -10,6 +10,7 @@ import {
   type RoomState,
 } from '@flight-studio/core';
 import { quickLength } from '@flight-studio/media';
+import { cameAlong, comesAlong, type FolderCut } from './bring-cut';
 import type { Config } from './config';
 import { disk, readTree } from './disk';
 import type { Flights } from './flights';
@@ -31,6 +32,42 @@ export async function lengthOf(config: Config, file: string): Promise<number | n
   }
 }
 
+/** Footage that is a finished segment already: only its preview is made. */
+const finished = (seconds: number | null, game: number): Footage => ({
+  ...{ seconds, game, sound: 0, app: false },
+  ...{ recorded: false, mended: false, copied: true },
+});
+/** What comes along with a cut: bytes to copy from another disk, its pictures (always copied), its previews. */
+export async function needAlong(
+  config: Config,
+  from: FolderCut,
+  takes: readonly string[],
+): Promise<{ copy: number; pictures: number; footage: Footage[] }> {
+  const here = await disk.device(config.library);
+  const along = comesAlong(from, takes);
+  let copy = 0;
+  const footage: Footage[] = [];
+  for (const files of along.segments) {
+    for (const f of files) if ((await disk.device(f)) !== here) copy += await sizeOf(f);
+    const [game = ''] = files;
+    footage.push(finished(await lengthOf(config, game), await sizeOf(game)));
+  }
+  let pictures = 0;
+  for (const f of along.pictures) pictures += await sizeOf(f);
+  return { copy, pictures, footage };
+}
+/** Refuses a cut whose footage and pictures can't fit, before anything of the flight is changed. */
+export async function checkAlong(
+  config: Config,
+  from: FolderCut,
+  takes: readonly string[],
+): Promise<void> {
+  const { copy, pictures, footage } = await needAlong(config, from, takes);
+  const need = { sure: copy + pictures, ...prepareNeed(footage) };
+  const { free, state } = await roomFor(config, need);
+  if (state === 'no') throw noRoom(config, 'bring this cut in', need, free);
+}
+
 /** What preparing a flight will write. `asked`: takes whose editing files were removed are made again too. */
 export async function needToPrepare(
   config: Config,
@@ -43,8 +80,16 @@ export async function needToPrepare(
   let sure = 0;
   for (const c of waiting) if (!(await sizeOf(join(dir, c.to)))) sure += await sizeOf(c.from);
   const footage: Footage[] = [];
+  const along = new Set(cameAlong(dir).segments);
   for (const t of flights.takes(id)) {
     if (t.ready || (t.freed && !asked)) continue;
+    if (along.has(t.seg)) {
+      const to = `segments/${t.seg}.game.mp4`;
+      const here = join(dir, to);
+      const file = (await sizeOf(here)) ? here : waiting.find((c) => c.to === to)?.from;
+      if (file) footage.push(finished(await lengthOf(config, file), await sizeOf(file)));
+      continue;
+    }
     /** A file of the take, here or still on its disk. */
     const at = async (name: string) =>
       (await sizeOf(join(dir, 'video', t.seg, name))) ||
@@ -56,7 +101,6 @@ export async function needToPrepare(
       waiting.find((c) => c.take === t.seg && /^studio[\\/]source[\\/]/.test(c.to))?.from;
     const video = source ?? join(dir, 'video', t.seg, 'game.mkv');
     const game = source ? await sizeOf(source) : await at('game.mkv');
-    // Footage that came with a cut has no recording: next to nothing is written for it.
     if (!game) continue;
     footage.push({
       seconds: t.seconds || (await lengthOf(config, video)),

@@ -1,11 +1,11 @@
-import type { FlightView } from '@flight-studio/core';
+import { isDrawn, type FlightView } from '@flight-studio/core';
 import type { Player } from './player';
 
 /** The picture, with the titles roughly where the render puts them. */
 export function Screen({ v, p }: { v: FlightView; p: Player }) {
   const c = p.current;
   const text =
-    c && p.where.at - c.from < 5
+    c && !isDrawn(c.clip) && p.where.at - c.from < 5
       ? {
           title: typeof c.clip['title'] === 'string' ? c.clip['title'] : '',
           sub: typeof c.clip['sub'] === 'string' ? c.clip['sub'] : '',

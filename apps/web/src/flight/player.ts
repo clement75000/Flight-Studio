@@ -108,7 +108,8 @@ export function useCutPlayer(id: string, cut: Cut): Player {
       }
       const p = clipAt(list, w.at);
       if (!p) return;
-      if (v.currentTime < p.clip.out - 0.02 && !v.ended) {
+      // A clip whose footage is missing is passed over.
+      if (v.currentTime < p.clip.out - 0.02 && !v.ended && !v.error) {
         const at = Math.min(
           p.to - 0.002,
           Math.max(w.at, p.from + (v.currentTime - p.clip.in) / speedOf(p)),

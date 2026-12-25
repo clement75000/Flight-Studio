@@ -45,6 +45,7 @@ the camera, never a flight control.
 - [x] Auto's shots reach the cut as good choices, not as locked best takes
 - [x] A Usage page: tokens, estimated cost and how full the plan's limits are
 - [x] **Storage**: what each flight takes, and freeing the files that can be made again
+- [x] **Go on with a cut made elsewhere**: a sim-session folder's `edl.json` opens in the timeline
 - [x] **Conversations with Claude**: read, answer or stop each request, in windows you can hide
 
 **Still to check in the simulator**

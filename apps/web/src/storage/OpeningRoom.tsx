@@ -5,10 +5,19 @@ import { Trouble } from '../shared/ui';
 import { space } from './words';
 
 /** Before footage is opened: whether it is copied, and what editing it will take. */
-export function OpeningRoom({ path, takes }: { path: string; takes: readonly string[] }) {
+export function OpeningRoom({
+  path,
+  takes,
+  cut,
+}: {
+  path: string;
+  takes: readonly string[];
+  /** Its cut comes too, with the opening, ending and pictures that needs. */
+  cut: boolean;
+}) {
   const { data: r } = useQuery({
-    queryKey: [...keys.storage, 'opening', path, takes],
-    queryFn: () => post<Room>('/api/storage/opening', { path, takes }),
+    queryKey: [...keys.storage, 'opening', path, takes, cut],
+    queryFn: () => post<Room>('/api/storage/opening', { path, takes, cut }),
     enabled: takes.length > 0,
     placeholderData: (old) => old,
     retry: false,

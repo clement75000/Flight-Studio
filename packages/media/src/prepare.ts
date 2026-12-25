@@ -336,27 +336,24 @@ export const planCut = (
 export async function renderCut(
   t: Tools,
   flight: string,
+  file: string,
   out: string,
   clips: number,
   app: boolean,
   step: Step,
 ): Promise<string> {
   let done = 0;
-  const log = await run(
-    process.execPath,
-    [script(t, 'edit.mjs'), flight, join(flight, 'edl.json'), '--out', out],
-    {
-      env: scriptEnv(t, app),
-      cwd: flight,
-      signal: step.signal,
-      onLine: (l) => {
-        if (l.startsWith('encoded clip')) {
-          done++;
-          step.say(`Clip ${done} of about ${clips}`, Math.min(0.98, done / clips));
-        }
-      },
+  const log = await run(process.execPath, [script(t, 'edit.mjs'), flight, file, '--out', out], {
+    env: scriptEnv(t, app),
+    cwd: flight,
+    signal: step.signal,
+    onLine: (l) => {
+      if (l.startsWith('encoded clip')) {
+        done++;
+        step.say(`Clip ${done} of about ${clips}`, Math.min(0.98, done / clips));
+      }
     },
-  );
+  });
   writeFileSync(join(flight, 'studio', 'render.log'), log);
   return log;
 }

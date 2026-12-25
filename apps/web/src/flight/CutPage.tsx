@@ -17,6 +17,7 @@ import { Assistant } from './Assistant';
 import { FirstCut } from './FirstCut';
 import { useView } from './FlightFrame';
 import { Inspector } from './Inspector';
+import { BroughtNote, OriginOffer } from './OriginCut';
 import { useCutPlayer, type Player } from './player';
 import { Screen } from './Screen';
 import { Timeline } from './Timeline';
@@ -47,7 +48,9 @@ export function CutPage() {
         <p>
           {v.freed
             ? 'Your cut is safe. It opens again once the editing files are made.'
-            : 'The cut starts when the footage is prepared.'}
+            : v.cut
+              ? 'The cut is here. It opens when the footage is prepared.'
+              : 'The cut starts when the footage is prepared.'}
         </p>
       </div>
     );
@@ -62,6 +65,7 @@ export function CutPage() {
       </div>
     ) : v.cut ? null : (
       <div className="page narrow">
+        <OriginOffer v={v} />
         <FirstCut v={v} />
       </div>
     );
@@ -187,6 +191,7 @@ function Room({ v, cut }: { v: FlightView; cut: Cut }) {
           Your last change is not saved. {error}
         </Trouble>
       )}
+      <BroughtNote v={v} cut={cut} problems={problems} p={p} />
       <div className="room-top">
         <div className="viewer">
           <Screen v={v} p={p} />
