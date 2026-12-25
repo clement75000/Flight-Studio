@@ -3,7 +3,6 @@ import { Key } from '../shared/ui';
 import { ChatWindow } from './ChatWindow';
 import { useCurrentFlight } from './data';
 import { clamp, SIZES, useChatWindows, usePlace, type Place } from './state';
-import './chat.css';
 
 const NONE: string[] = [];
 

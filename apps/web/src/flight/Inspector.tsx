@@ -92,7 +92,7 @@ export function Inspector({
   const taxi = /taxi/i.test(cut.clips.slice(0, at + 1).findLast((c) => c.phase)?.phase ?? '');
   return (
     <Panel title={clipName(v, clip)} className="inspector">
-      {clip.why && <p className="why">{clip.why}</p>}
+      {clip.why && <p>{clip.why}</p>}
       {notes}
       <Text
         label="Title"

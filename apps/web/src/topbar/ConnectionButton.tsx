@@ -93,7 +93,7 @@ function List({ id, rows, close }: { id: string; rows: readonly Row[]; close: ()
     panel.current?.focus();
   }, []);
   return (
-    <section ref={panel} id={id} className="connections" aria-label="Connections" tabIndex={-1}>
+    <section ref={panel} id={id} className="pop connections" aria-label="Connections" tabIndex={-1}>
       <h2>Connections</h2>
       <ul>
         {rows.map((r) => (

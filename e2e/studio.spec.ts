@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const shot = (page: Page, name: string) =>
   page.screenshot({ path: `test-results/shots/${name}.png`, fullPage: true });
@@ -165,6 +165,12 @@ test('from the first start to the publish kit', async ({ page }) => {
   const proposal = page.getByRole('region', { name: 'Claude’s proposal' });
   await expect(proposal).toBeVisible();
   await expect(page.getByRole('button', { name: /^Over the water/ })).toBeVisible();
+  // Its keys are in sight, and the whole room is, without scrolling anything.
+  await expect(proposal.getByRole('button', { name: /^Accept/ })).toBeInViewport({ ratio: 1 });
+  await expect(proposal.getByRole('button', { name: 'Reject all' })).toBeInViewport({ ratio: 1 });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollHeight - innerHeight),
+  ).toBeLessThanOrEqual(0);
   await shot(page, '07-proposal');
   await inThemes(page, '07-proposal');
   await proposal.getByRole('checkbox').first().uncheck();
@@ -195,8 +201,29 @@ test('from the first start to the publish kit', async ({ page }) => {
   await expect(page.getByText('Publish kit ready')).toBeVisible();
   await shot(page, '10-flights');
   await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Phone or tablet' })).toBeVisible();
   await shot(page, '11-settings');
   expect(errors).toEqual([]);
+});
+
+test('a wide page has its keys at the edge and no hole in the middle', async ({ page }) => {
+  await enter(page);
+  const box = async (of: Locator) => {
+    const b = await of.boundingBox();
+    if (!b) throw new Error('not there');
+    return { left: b.x, right: b.x + b.width };
+  };
+  await page.goto('/record');
+  const key = await box(page.getByRole('link', { name: 'Open the flight' }));
+  const bar = await box(page.locator('.verdict').first());
+  expect(bar.right - key.right).toBeLessThanOrEqual(20);
+  await page.goto('/settings');
+  const panel = (name: string) =>
+    page.locator('.panel').filter({ has: page.getByRole('heading', { name, exact: true }) });
+  const gap = (await box(panel('Appearance'))).left - (await box(panel('Folders'))).right;
+  expect(gap).toBeGreaterThan(0);
+  expect(gap).toBeLessThanOrEqual(40);
 });
 
 for (const [name, width, height] of [

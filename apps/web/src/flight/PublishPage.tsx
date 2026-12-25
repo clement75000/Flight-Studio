@@ -19,8 +19,8 @@ export function PublishPage() {
       </div>
     );
   return (
-    <div className="log">
-      <div className="log-main">
+    <div className="two aside">
+      <div className="stack">
         {film ? (
           <video className="screen" controls src={media(v.id, film.file, Math.round(film.at))} />
         ) : (
@@ -33,7 +33,7 @@ export function PublishPage() {
         )}
         <Kit v={v} />
       </div>
-      <aside>
+      <aside className="stack">
         <Panel title="The film">
           {film && (
             <p>
@@ -90,7 +90,7 @@ function Kit({ v }: { v: FlightView }) {
   const { data } = useKit(v.id);
   return (
     data?.pieces.map((piece) => (
-      <section key={piece.file} className="kit">
+      <section key={piece.file} className="stack">
         <h2>{piece.title}</h2>
         {piece.holes.length > 0 && (
           <Trouble>Fill these in before you post: {piece.holes.join(', ')}</Trouble>

@@ -95,7 +95,6 @@ function ShotPlan() {
   }
   return (
     <form
-      className="plan-form"
       onSubmit={(e) => {
         e.preventDefault();
         ask.mutate();

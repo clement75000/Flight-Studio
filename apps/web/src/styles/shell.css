@@ -1,0 +1,117 @@
+/* The page's frame: the bar, the page, and the chat windows beside or under it (chat.css). */
+.app {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+/* Pages ask how wide they are, not how wide the window is: a chat window beside them takes room. */
+.content {
+  container: page / inline-size;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  outline: none;
+}
+.skip {
+  position: absolute;
+  inset-inline-start: -999px;
+}
+.skip:focus {
+  inset: var(--space-2) auto auto var(--space-2);
+  z-index: var(--layer-skip);
+  background: var(--ink);
+  color: var(--on-ink);
+  padding: var(--space-3);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: calc(var(--space-1) + env(safe-area-inset-top)) var(--gutter-end) var(--space-1)
+    var(--gutter-start);
+  background: var(--well);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target);
+  text-decoration: none;
+  font-weight: 700;
+  font-stretch: 112%;
+}
+nav {
+  display: flex;
+  gap: var(--space-1);
+}
+nav a {
+  display: flex;
+  align-items: center;
+  min-height: var(--target);
+  padding-inline: var(--space-3);
+  text-decoration: none;
+  color: var(--quiet);
+  border-radius: var(--radius-s);
+}
+nav a.active {
+  color: var(--ink);
+  background: var(--picked);
+  box-shadow: var(--hairline) var(--picked-edge);
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  width: 100%;
+  max-width: var(--page);
+  margin-inline: auto;
+  padding: var(--space-8) var(--gutter-end) calc(var(--space-10) + env(safe-area-inset-bottom))
+    var(--gutter-start);
+}
+.page > * {
+  min-width: 0;
+}
+.narrow {
+  max-width: var(--page-narrow);
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+}
+/* The work, and what goes with it beside it. */
+.two {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--space-8);
+  align-items: start;
+}
+.two.aside {
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+  gap: var(--space-6);
+}
+@container page (max-width: 840px) {
+  .two,
+  .two.aside {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+}
+@container page (max-width: 700px) {
+  .page {
+    padding-block: var(--space-5) calc(var(--space-8) + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 700px) {
+  .bar {
+    gap: var(--space-1);
+    padding-inline: max(var(--space-2), env(safe-area-inset-left))
+      max(var(--space-2), env(safe-area-inset-right));
+    justify-content: space-between;
+  }
+}

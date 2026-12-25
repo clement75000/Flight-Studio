@@ -1,0 +1,16 @@
+.devices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.devices li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+/* The six digits, here and on the phone. */
+strong.code,
+input.code {
+  font-size: var(--text-2xl);
+  letter-spacing: 0.12em;
+}

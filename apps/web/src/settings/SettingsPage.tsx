@@ -45,7 +45,7 @@ function Form({ saved }: { saved: Saved }) {
           save.mutate();
         }}
       >
-        <div>
+        <div className="stack">
           <Panel title="Folders">
             <Field label="Flights folder">
               <input

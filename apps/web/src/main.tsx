@@ -1,6 +1,5 @@
 import '@fontsource-variable/archivo/wdth.css';
-import './theme.css';
-import './app.css';
+import './styles.css';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

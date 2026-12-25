@@ -251,12 +251,14 @@ function Room({ v, cut }: { v: FlightView; cut: Cut }) {
               Your editor
             </button>
           </div>
-          {p.where.kind === 'raw' ? (
-            <AddClip key={p.where.seg} v={v} p={p} at={p.where} />
-          ) : (
-            <Inspector v={v} cut={cut} p={p} problems={problems} />
-          )}
-          <Assistant v={v} cut={cut} p={p} />
+          <div className="pane">
+            {p.where.kind === 'raw' ? (
+              <AddClip key={p.where.seg} v={v} p={p} at={p.where} />
+            ) : (
+              <Inspector v={v} cut={cut} p={p} problems={problems} />
+            )}
+            <Assistant v={v} cut={cut} p={p} />
+          </div>
         </div>
       </div>
       <Timeline v={v} cut={cut} p={p} problems={problems} />

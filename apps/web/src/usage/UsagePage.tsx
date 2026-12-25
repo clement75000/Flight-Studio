@@ -1,4 +1,3 @@
-import './usage.css';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -47,10 +46,10 @@ export function UsagePage() {
         <>
           <MonthWarning month={data.month} />
           <div
-            className={`usage ${isPlaceholderData ? 'waiting' : ''}`}
+            className={`stack usage ${isPlaceholderData ? 'waiting' : ''}`}
             aria-busy={isPlaceholderData}
           >
-            <div className="usage-top">
+            <div className="two aside">
               <div className="stack">
                 <Total total={data.total} period={data.period} />
                 {data.bars.length > 1 && data.total.requests > 0 && (

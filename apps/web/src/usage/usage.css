@@ -1,53 +1,38 @@
 .usage {
-  display: grid;
-  gap: 24px;
+  gap: var(--space-6);
 }
 .usage.waiting {
   opacity: 0.6;
 }
-.usage-top {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
-  gap: 24px;
-  align-items: start;
-}
-.usage .stack,
-.usage .panel {
-  min-width: 0;
-}
 .figures {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px 40px;
+  gap: var(--space-3) var(--space-10);
 }
 .figures dt,
 .own dt {
   color: var(--quiet);
 }
 .figures dd {
-  font-size: 1.75rem;
+  font-size: var(--text-2xl);
   line-height: 1.2;
   font-weight: 650;
 }
 .figures.split {
-  gap: 8px 28px;
+  gap: var(--space-2) var(--space-8);
 }
 .figures.split dd {
-  font-size: 1.0625rem;
+  font-size: var(--text-l);
 }
 .limits,
 .own {
-  display: grid;
-  gap: 18px;
-  width: 100%;
-}
-.limits li {
-  display: grid;
-  gap: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
 }
 .limits progress {
   height: 8px;
-  margin: 4px 0;
+  margin-block: var(--space-2);
   background: var(--well);
   box-shadow: 0 0 0 1px var(--panel-edge);
 }
@@ -58,34 +43,23 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 0 12px;
+  gap: 0 var(--space-3);
 }
 
-.usage-days .bars,
-.usage-days details {
-  width: 100%;
-}
-.usage-days summary {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
 /* How many columns: Days.tsx sets it. */
 .bars {
   --n: 1;
 }
 .plot {
+  --high: 160px;
   position: relative;
-  height: 160px;
+  height: var(--high);
   border-block: 1px solid var(--line);
   container-type: inline-size;
 }
 .columns {
   display: flex;
-  align-items: end;
+  align-items: flex-end;
   gap: min(2px, 0.4cqw);
   height: 100%;
 }
@@ -94,7 +68,7 @@
   min-width: 0;
   max-width: calc(100cqw / var(--n));
   background: var(--edge);
-  border-radius: 4px 4px 0 0;
+  border-radius: var(--radius-s) var(--radius-s) 0 0;
 }
 .columns .some {
   min-height: 3px;
@@ -106,7 +80,7 @@
 .columns .on::after {
   content: '';
   position: absolute;
-  top: calc(100% + 1px);
+  inset-block-start: calc(100% + 1px);
   width: calc(100cqw / var(--n) - min(2px, 0.4cqw));
   height: 4px;
   background: var(--ink);
@@ -118,7 +92,6 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  margin: 0;
   opacity: 0;
   cursor: pointer;
   touch-action: pan-y;
@@ -126,60 +99,55 @@
 .plot input::-webkit-slider-thumb {
   appearance: none;
   width: calc(100cqw / var(--n));
-  height: 160px;
+  height: var(--high);
 }
 .bars:has(:focus-visible) {
-  outline: 3px solid var(--focus);
+  outline: var(--ring);
   outline-offset: 4px;
 }
 .ends {
   display: flex;
   justify-content: space-between;
-  padding-top: 8px;
+  padding-block-start: var(--space-2);
 }
 
 .groups {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-  gap: 24px;
+  gap: var(--space-6);
   align-items: start;
 }
 .numbers td {
   vertical-align: top;
 }
-.numbers th:not(:first-child),
-.numbers td:not(:first-child) {
-  text-align: right;
-  padding-left: 12px;
+.numbers :is(th, td):not(:first-child) {
+  text-align: end;
+  padding-inline-start: var(--space-3);
 }
 .numbers td:first-child {
   overflow-wrap: anywhere;
 }
 .numbers :is(th, td):last-child {
-  padding-right: 0;
+  padding-inline-end: 0;
 }
 .named {
   display: grid;
   align-content: center;
-  min-height: 44px;
+  min-height: var(--target);
   overflow-wrap: anywhere;
   text-decoration: none;
 }
 a.named span:first-child {
   text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
-.requests {
-  width: 100%;
-}
 .requests li {
   display: grid;
   grid-template-columns: 3fr 4fr 4fr 6em;
-  gap: 2px 20px;
+  gap: 0 var(--space-5);
   align-items: center;
-  padding: 8px 0;
-  border-top: 1px solid var(--line);
+  padding-block: var(--space-2);
+  border-block-start: 1px solid var(--line);
 }
 .requests li > div:not(.named) {
   display: grid;
@@ -187,16 +155,10 @@ a.named span:first-child {
   min-width: 0;
 }
 .price {
-  text-align: right;
+  text-align: end;
   font-weight: 600;
 }
-
-@media (max-width: 1000px) {
-  .usage-top {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (max-width: 700px) {
+@container page (max-width: 700px) {
   .requests li {
     grid-template-columns: minmax(0, 1fr) auto;
   }

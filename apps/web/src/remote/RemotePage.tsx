@@ -1,7 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { LiveState } from '@flight-studio/core';
-import '../topbar/topbar.css';
 import { Live } from '../record/Live';
 import { ApiError, call, post, queries, useEvents } from '../shared/api';
 import { AppearanceFold } from '../shared/Appearance';
@@ -24,10 +23,12 @@ async function getLive(): Promise<LiveState> {
 
 /** The recording page on a paired phone or tablet, with this device's own choice of theme below it. */
 export const RemotePage = () => (
-  <>
-    <Remote />
+  <div className="app">
+    <div className="content">
+      <Remote />
+    </div>
     <AppearanceFold />
-  </>
+  </div>
 );
 
 function Remote() {

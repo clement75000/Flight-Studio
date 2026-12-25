@@ -1,0 +1,235 @@
+/* The cutting room: picture and side panel in one row, the timeline under them. The timeline is as high as it is;
+   the row takes what is left of the window, and the side scrolls inside it. */
+.room {
+  --side: clamp(320px, 36cqi, 400px);
+  --keys: calc(var(--target) + var(--space-2)); /* the keys under the picture, and the gap */
+  --least: 272px; /* the picture never gets smaller: then the page scrolls */
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.room > * {
+  min-width: 0;
+}
+.room-top {
+  flex: 1 1 0;
+  min-height: calc(var(--least) + var(--keys));
+  /* No higher than the picture at its full width. */
+  max-height: calc(
+    (min(100cqi, var(--page-wide)) - 2 * var(--gutter) - var(--space-4) - var(--side)) * 9 / 16 +
+      var(--keys)
+  );
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr) var(--side);
+  gap: var(--space-4);
+}
+.viewer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.two-up {
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: none;
+  aspect-ratio: auto;
+  container-type: size;
+  display: grid;
+  place-items: center;
+}
+/* The film's own frame, so the titles lie where the render puts them, not on the black beside it. */
+.frame {
+  position: relative;
+  width: min(100cqw, 100cqh * 16 / 9);
+  aspect-ratio: 16 / 9;
+  container-type: inline-size;
+  overflow: hidden;
+}
+.frame video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  visibility: hidden;
+}
+.frame video.front {
+  visibility: visible;
+}
+.card {
+  position: absolute;
+  inset-inline-start: 5cqw;
+  inset-block-end: 7cqw;
+  display: grid;
+  padding: 0.6cqw 1.4cqw;
+  background: color-mix(in srgb, var(--caption) 80%, transparent);
+  color: var(--on-screen);
+  font-size: max(var(--text-xs), 1.7cqw);
+}
+.card strong {
+  font-size: 1.6em;
+  line-height: 1.2;
+}
+.card.centre {
+  inset: 0;
+  background: none;
+  place-content: center;
+  text-align: center;
+  text-shadow:
+    0 0 0.5em var(--screen),
+    0 0 0.2em var(--screen);
+  font-size: max(var(--text-s), 2.6cqw);
+}
+.card.centre.top {
+  align-content: start;
+  padding-block-start: 4.7cqw;
+}
+.card.centre.bottom {
+  align-content: end;
+  padding-block-end: 4.7cqw;
+}
+.speed {
+  position: absolute;
+  inset: 3cqw 3cqw auto auto;
+  padding-inline: var(--space-2);
+  background: var(--caption);
+  color: var(--on-screen);
+  font-weight: 700;
+}
+.transport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.transport .key.main {
+  min-width: 92px;
+}
+.saved {
+  min-width: 5em;
+  text-align: end;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 0;
+}
+.pane {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.side[data-pane='clip'] .assistant,
+.side[data-pane='editor'] .inspector {
+  display: none;
+}
+.inspector {
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+.problem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding-inline-start: var(--space-3);
+  border-inline-start: 3px solid var(--ink);
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: var(--space-3);
+}
+.edges {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.edge {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+.edge .field {
+  flex: 1;
+}
+
+.note {
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+.note label {
+  font-weight: 650;
+}
+.proposed {
+  --inset: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--inset) var(--inset) 0;
+  border: 2px solid var(--pencil-line);
+  border-radius: var(--radius-m);
+}
+.proposed li,
+.critique li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+}
+.proposed li label {
+  flex: 1;
+  min-width: 0;
+}
+/* However long the list, its keys stay in sight. */
+.proposed > .row {
+  position: sticky;
+  inset-block-end: 0;
+  margin-inline: calc(-1 * var(--inset));
+  padding: var(--space-2) var(--inset) var(--space-3);
+  border-block-start: 1px solid var(--line);
+  border-radius: 0 0 var(--radius-m) var(--radius-m);
+  background: var(--suite);
+}
+/* What the keyboard reaches is scrolled clear of them. */
+.proposed li :is(input, button) {
+  scroll-margin-block-end: calc(var(--target) + var(--space-8));
+}
+.say {
+  font-size: var(--text-l);
+}
+
+@container page (max-width: 840px) {
+  .room-top {
+    flex: none;
+    min-height: 0;
+    max-height: none;
+    grid-template: none / minmax(0, 1fr);
+  }
+  .two-up {
+    flex: none;
+    aspect-ratio: 16 / 9;
+    max-height: 68dvh;
+  }
+  .pane {
+    overflow: visible;
+  }
+}
+/* The cut is for watching on a phone. */
+@container page (max-width: 700px) {
+  .side[data-pane] .assistant {
+    display: flex;
+  }
+  .side > .tabs,
+  .side .inspector,
+  .transport .edit,
+  .saved,
+  .grip {
+    display: none;
+  }
+}

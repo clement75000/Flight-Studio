@@ -1,4 +1,3 @@
-import './topbar.css';
 import { ChatsKey } from '../chat/ChatsKey';
 import { ConnectionButton } from './ConnectionButton';
 import { FullScreenButton } from './FullScreenButton';

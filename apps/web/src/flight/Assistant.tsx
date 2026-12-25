@@ -33,7 +33,7 @@ export function Assistant({ v, cut, p }: { v: FlightView; cut: Cut; p: Player })
     );
   };
   return (
-    <section className="assistant" aria-label="Your editor">
+    <section className="stack assistant" aria-label="Your editor">
       {v.proposal && (
         <Proposed key={JSON.stringify(v.proposal)} v={v} cut={cut} p={p} proposal={v.proposal} />
       )}
@@ -81,7 +81,7 @@ export function Assistant({ v, cut, p }: { v: FlightView; cut: Cut; p: Player })
         {act.error && <Trouble>{errorText(act.error)}</Trouble>}
       </form>
       {v.critique && (
-        <div className="critique">
+        <div className="stack critique">
           <h2>The critic</h2>
           <p>{v.critique.verdict}</p>
           <ul>
