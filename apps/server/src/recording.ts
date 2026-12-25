@@ -25,6 +25,11 @@ const alive = (pid: number) => {
   }
 };
 
+export const remoteCockpitAnswers = (): Promise<boolean> =>
+  fetch('http://127.0.0.1:4380/api/v1/health', { signal: AbortSignal.timeout(2500) })
+    .then((r) => r.ok)
+    .catch(() => false);
+
 /** Starts, watches and ends the recorder process. All its state is in a file, so it is found again after a restart. */
 export class Recordings {
   private readonly statePath: string;
@@ -90,7 +95,8 @@ export class Recordings {
     }
   }
 
-  async preflight(mode: RecordMode, jobs: Jobs): Promise<Check[]> {
+  /** `connected`: the simulator is already known to answer, so it is not asked again. */
+  async preflight(mode: RecordMode, jobs: Jobs, connected = false): Promise<Check[]> {
     this.config.refresh();
     const wanted = new Set([
       'library',
@@ -122,7 +128,7 @@ export class Recordings {
         text: `${Math.round(free / GB)} GB free, about ${Math.floor(hours)} hours of flight`,
       });
     }
-    const sim = this.config.mock || (await simulatorAnswers());
+    const sim = this.config.mock || connected || (await simulatorAnswers());
     checks.push({
       id: 'simulator',
       name: 'Simulator',
@@ -131,11 +137,7 @@ export class Recordings {
       ...(sim ? {} : { fix: 'Start Microsoft Flight Simulator and load a flight.' }),
     });
     if (mode === 'app') {
-      const up = await fetch('http://127.0.0.1:4380/api/v1/health', {
-        signal: AbortSignal.timeout(2500),
-      })
-        .then((r) => r.ok)
-        .catch(() => false);
+      const up = await remoteCockpitAnswers();
       checks.push({
         id: 'app',
         name: 'Remote Cockpit is running',

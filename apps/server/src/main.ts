@@ -7,6 +7,7 @@ import { Director } from './director';
 import { Flights } from './flights';
 import { Events, makeServer } from './http';
 import { Jobs } from './jobs';
+import { Links } from './links';
 import { Recordings } from './recording';
 import { Remote } from './remote';
 import { Studio } from './studio';
@@ -82,12 +83,22 @@ const remote: Remote = new Remote(
   web,
   Number(process.env['FS_REMOTE_PORT'] ?? port + 1),
 );
+const links = new Links({
+  config,
+  recordings,
+  director,
+  remote,
+  watched: () => events.size > 0,
+  changed: () => {
+    events.send('state');
+  },
+});
 const origins = [
   port,
   ...(process.env['FS_WEB_PORT'] ? [Number(process.env['FS_WEB_PORT'])] : []),
 ].flatMap((n) => [`http://127.0.0.1:${n}`, `http://localhost:${n}`]);
 const app = await makeServer(
-  { config, flights, jobs, recordings, studio, director, remote, web, version, origins },
+  { config, flights, jobs, recordings, studio, director, remote, links, web, version, origins },
   events,
 );
 await app.listen({ host: '127.0.0.1', port });
@@ -101,6 +112,7 @@ open(address);
 // Closing the app ends its jobs, never a recording.
 const quit = () => {
   jobs.stopAll();
+  links.close();
   director.close();
   events.close();
   void Promise.all([remote.close(), app.close()]).then(() => process.exit(0));

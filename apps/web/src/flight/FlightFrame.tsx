@@ -1,7 +1,17 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useOutletContext, useParams } from 'react-router';
 import type { FlightView, Job, JobKind } from '@flight-studio/core';
-import { call, flightUrl, isOn, keys, queries, useDo, useFlight, useJob } from '../shared/api';
+import {
+  blocks,
+  call,
+  flightUrl,
+  isOn,
+  keys,
+  queries,
+  useDo,
+  useFlight,
+  useJob,
+} from '../shared/api';
 import { dollars } from '../shared/format';
 import { errorText, Key, Trouble, Working } from '../shared/ui';
 
@@ -19,7 +29,7 @@ export function FlightFrame() {
   const { id = '' } = useParams();
   const { data, error } = useFlight(id);
   const job = useJob(id);
-  if (error)
+  if (blocks(error, data))
     return (
       <main className="page">
         <Trouble>{errorText(error)}</Trouble>

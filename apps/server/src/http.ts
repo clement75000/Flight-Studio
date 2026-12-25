@@ -9,6 +9,7 @@ import { z } from 'zod';
 import {
   DIRECTOR_MODES,
   edlSchema,
+  PING,
   withIds,
   type AppState,
   type JobKind,
@@ -18,6 +19,7 @@ import type { Config } from './config';
 import type { Director } from './director';
 import type { Flights } from './flights';
 import type { Jobs } from './jobs';
+import type { Links } from './links';
 import type { Recordings } from './recording';
 import type { Remote } from './remote';
 import { Refused, said } from './refused';
@@ -31,6 +33,7 @@ export interface Parts {
   readonly studio: Studio;
   readonly director: Director;
   readonly remote: Remote;
+  readonly links: Links;
   readonly web: string;
   readonly version: string;
   readonly origins: readonly string[];
@@ -61,12 +64,24 @@ export const parse = <T extends z.ZodType>(schema: T, body: unknown): z.infer<T>
 };
 const at = z.object({ id: z.string() });
 
+const PING_MS = 10_000;
 export class Events {
   private readonly open = new Set<ServerResponse>();
+  private pulse: NodeJS.Timeout | undefined;
+  /** How many pages are open. */
+  get size(): number {
+    return this.open.size;
+  }
   add(r: ServerResponse) {
     this.open.add(r);
+    this.pulse ??= setInterval(() => {
+      this.send(PING);
+    }, PING_MS).unref();
     r.on('close', () => {
       this.open.delete(r);
+      if (this.open.size) return;
+      clearInterval(this.pulse);
+      this.pulse = undefined;
     });
   }
   /** Tells every open page what changed: `state`, or a flight's id. */
@@ -167,7 +182,7 @@ export async function webFiles(
 }
 
 export async function makeServer(p: Parts, events: Events): Promise<FastifyInstance> {
-  const { config, flights, jobs, recordings, studio, director, remote } = p;
+  const { config, flights, jobs, recordings, studio, director, remote, links } = p;
   const app = base();
   const signedIn = (cookie: string | undefined) =>
     (cookie ?? '')
@@ -208,7 +223,12 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
     mock: config.mock,
     director: director.view,
     plan: studio.nextPlan(),
+    connections: links.view,
   }));
+  app.post('/api/connections/check', () => {
+    links.again();
+    return { ok: true };
+  });
   liveRoutes(app, recordings, director, events);
   app.put('/api/settings', async (q) => {
     const next = (q.body as { library?: unknown } | null)?.library;
@@ -318,7 +338,11 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
 
   const mode = z.enum(['game', 'app']);
   app.post('/api/record/check', (q) =>
-    recordings.preflight(parse(z.object({ mode }), q.body).mode, jobs),
+    recordings.preflight(
+      parse(z.object({ mode }), q.body).mode,
+      jobs,
+      links.view.simulator === 'up',
+    ),
   );
   app.post('/api/record/start', (q) =>
     recordings.start(

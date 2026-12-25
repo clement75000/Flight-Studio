@@ -49,6 +49,7 @@ the camera, never a flight control.
 - [ ] A flight in Suggest, then one in Auto
 - [ ] The autopilot is read correctly on the FlyByWire A32NX
 - [ ] The remote on a real phone or tablet
+- [ ] The connections button, with the simulator started and closed while the app is open
 
 **Done when** a real flight was filmed in Suggest and in Auto, Auto never moved the camera outside its limits, and the
 autopilot was read correctly on the FlyByWire A32NX.

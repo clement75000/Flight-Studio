@@ -26,6 +26,7 @@ import {
 } from '@flight-studio/sim';
 import type { Config } from './config';
 import type { Flights } from './flights';
+import type { Seen } from './links';
 import type { Recordings } from './recording';
 import { Refused } from './refused';
 
@@ -42,6 +43,9 @@ interface Flying {
   status: CameraStatus | null;
   statusAt: number;
   view: DirectorView | null;
+  /** Whether the simulator answers; null until it has. */
+  up: boolean | null;
+  upAt: number;
 }
 
 /**
@@ -66,6 +70,11 @@ export class Director {
 
   get view(): DirectorView | null {
     return this.flying?.view ?? null;
+  }
+  /** What its own link to the simulator sees, while it runs. */
+  get seen(): Seen | null {
+    const f = this.flying;
+    return f && { up: f.up, since: f.upAt, heardAt: f.statusAt };
   }
   setMode(mode: DirectorMode): void {
     this.config.save({ director: mode });
@@ -149,6 +158,12 @@ export class Director {
       onAircraft: () => {},
       onLink: () => {},
     };
+    const onLink = (up: boolean) => {
+      const f = this.flying;
+      if (!f || f.up === up) return;
+      f.up = up;
+      f.upAt = Date.now();
+    };
     this.flying = {
       recording,
       plan,
@@ -162,7 +177,9 @@ export class Director {
       status: null,
       statusAt: 0,
       view: null,
-      camera: mock ? mockCamera(onStatus) : linkCamera(onStatus),
+      up: mock ? true : null,
+      upAt: Date.now(),
+      camera: mock ? mockCamera(onStatus) : linkCamera(onStatus, { onLink }),
       sim: mock
         ? mockSimulator(sampleFlight(0, 1), listener)
         : watchSimulator('Flight-Studio director data', listener),
