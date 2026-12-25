@@ -285,6 +285,10 @@ describe('proposals', () => {
     expect(at([add(300, 'c1'), add(400, 'c1')])).toEqual([first, 300, 400, second, third]);
     expect(at([add(300, 'intro'), add(400, null)])).toEqual([300, 400, first, second, third]);
   });
+  it('splits exactly a second in, whatever the arithmetic says', () => {
+    const c = patchClip(cut(), 'c1', { in: 2.64, out: 5.4, speed: 1 });
+    expect(split(c, 'c1', 2.64 + 0.9999999).clips).toHaveLength(cut().clips.length + 1);
+  });
   it('counts a second on the screen, not in the footage', () => {
     const fast = patchClip(cut(), 'c1', { phase: 'Taxi', speed: 6, in: 0, out: 4 });
     expect(

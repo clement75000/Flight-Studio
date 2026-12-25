@@ -98,7 +98,7 @@ export function trim(
 export function split(cut: Cut, id: string, at: number): Cut {
   const i = cut.clips.findIndex((c) => c.id === id);
   const c = cut.clips[i];
-  if (!c || at - c.in < shortest(c) || c.out - at < shortest(c)) return cut;
+  if (!c || Math.min(at - c.in, c.out - at) < shortest(c) - 0.01) return cut;
   const { title: _title, sub: _sub, notes, ...rest } = c;
   const first: Clip = { ...c, out: r1(at) };
   const second: Clip = { ...rest, id: nextId(cut), in: r1(at) };
