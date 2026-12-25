@@ -59,3 +59,15 @@ it('gives a failed program’s message without its stack', async () => {
     run(process.execPath, ['-e', 'setTimeout(()=>{}, 9000)'], { signal: stop.signal }),
   ).rejects.toThrow('Stopped');
 });
+
+it('leaves nothing unread while filming: a full pipe would make ffmpeg deaf to Stop', () => {
+  const args = captureArgs({
+    monitor: 0,
+    encoder: 'h264_nvenc',
+    method: 'ddagrab',
+    mock: false,
+    area: null,
+    out: 'x.mkv',
+  });
+  expect(args.join(' ')).not.toContain('pipe:');
+});

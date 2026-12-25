@@ -96,6 +96,7 @@ export class Recordings {
       'library',
       'ffmpeg',
       'skills',
+      'card',
       'sound',
       ...(mode === 'app' ? ['remote-cockpit'] : []),
     ]);
@@ -169,6 +170,7 @@ export class Recordings {
     const folder = o.test ? join(this.config.data, 'test') : this.flights.folder(flight);
     if (o.test) rmSync(folder, { recursive: true, force: true });
     mkdirSync(folder, { recursive: true });
+    rmSync(join(folder, 'STOP'), { force: true }); // here, not in the recorder: Stop may be pressed while it starts
     const n = o.test ? 1 : this.flights.marks(flight).length + 1;
     let take = `${String(n).padStart(2, '0')}-take`;
     for (let k = n + 1; existsSync(join(folder, 'video', take)); k++)

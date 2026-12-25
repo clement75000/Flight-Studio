@@ -91,17 +91,6 @@ function Form({ saved }: { saved: Settings }) {
                 <option value="gfxcapture">Game window only (new)</option>
               </select>
             </Field>
-            <Field label="Video encoder">
-              <select
-                value={s.encoder}
-                onChange={(e) => {
-                  put('encoder', e.target.value === 'libx264' ? 'libx264' : 'h264_nvenc');
-                }}
-              >
-                <option value="h264_nvenc">NVIDIA graphics card (recommended)</option>
-                <option value="libx264">Processor (slows the simulator)</option>
-              </select>
-            </Field>
             <Field
               label="Position of the Remote Cockpit window"
               hint="Left and top in pixels, such as 1920,0. Empty: placed for you."

@@ -64,6 +64,10 @@ export function PublishPage() {
             Claude makes five thumbnails, titles, a description with chapters, and tags. You post
             them yourself: the studio never uploads anything.
           </p>
+          <p className="quiet">
+            This is Claude’s longest job: about 10 minutes, and $3 to $4 at API prices for a short
+            film with Opus. A smaller model, under Settings, costs less.
+          </p>
           <Key
             {...(film?.current && v.stage !== 'published' ? { look: 'main' as const } : {})}
             disabled={busy || !film}

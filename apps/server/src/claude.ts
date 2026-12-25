@@ -64,6 +64,8 @@ export interface Ask {
   readonly text: string;
   /** `none`: words only. `look`: may read this flight's files. `publish`: may run the studio skill. */
   readonly may: 'none' | 'look' | 'publish';
+  /** Whose colours and profile the studio scripts use. */
+  readonly product?: string;
   readonly schema?: z.ZodType;
   readonly session?: Session;
   readonly step: Step;
@@ -114,7 +116,7 @@ export function argsFor(
     '--strict-mcp-config',
   ];
   if (a.may === 'none') args.push('--tools', '');
-  if (a.may === 'look') args.push('--tools', 'Read', '--allowedTools', 'Read');
+  if (a.may === 'look') args.push('--tools', 'Read', '--allowedTools', 'Read(./studio/sheets/**)');
   if (a.may === 'publish')
     args.push(
       '--permission-mode',
@@ -157,6 +159,7 @@ export async function ask(config: Config, dir: string, a: Ask): Promise<Answer> 
     ...process.env,
     FFMPEG: config.tools.ffmpeg,
     FFPROBE: config.tools.ffprobe,
+    ...(a.product ? { MEDIA_PRODUCT: a.product } : {}),
   };
   for (const k of ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SSE_PORT'])
     Reflect.deleteProperty(env, k);

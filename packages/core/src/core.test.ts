@@ -273,6 +273,27 @@ describe('proposals', () => {
     { op: 'move', clip: 'c1', after: 'c2', why: 'w' },
     { op: 'add', after: null, set: { seg: 'a', in: 70, out: 75, title: 'New' }, why: 'w' },
   ];
+  it('keeps clips added at one place in the order given, also after the opening', () => {
+    const add = (from: number, after: string | null): Op => ({
+      op: 'add',
+      after,
+      set: { seg: 'a', in: from, out: from + 5 },
+      why: '',
+    });
+    const at = (ops: Op[]) => applyOps(cut(), ops).clips.map((c) => c.in);
+    const [first, second, third] = cut().clips.map((c) => c.in);
+    expect(at([add(300, 'c1'), add(400, 'c1')])).toEqual([first, 300, 400, second, third]);
+    expect(at([add(300, 'intro'), add(400, null)])).toEqual([300, 400, first, second, third]);
+  });
+  it('counts a second on the screen, not in the footage', () => {
+    const fast = patchClip(cut(), 'c1', { phase: 'Taxi', speed: 6, in: 0, out: 4 });
+    expect(
+      checkCut(fast, { a: 100, b: 100 }, [])
+        .map((p) => p.text)
+        .join(),
+    ).toContain('shorter than a second');
+    expect(trim(fast, 'c1', 'out', 1).clips[0]?.out).toBe(6);
+  });
   it('changes the opening and the ending, which always keep a title', () => {
     const before = cut();
     const op: Op = { op: 'change', clip: 'intro', set: { in: 2, out: 9, title: '' }, why: 'w' };
@@ -328,6 +349,10 @@ describe('proposals', () => {
 });
 
 describe('the publish kit', () => {
+  it('keeps brackets that belong to a title', () => {
+    const t = readCopy('a.md', '## Titles\n\n1. Madeira (LPMA) in a gale (41 chars)\n');
+    expect(t.parts[0]?.text).toBe('Madeira (LPMA) in a gale');
+  });
   it('reads titles, description, tags and files', () => {
     const p = readCopy(
       'youtube-x.md',

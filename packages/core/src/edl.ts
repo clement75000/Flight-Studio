@@ -70,6 +70,8 @@ export const cutSeconds = (cut: Cut): number =>
   cut.clips.reduce((a, c) => a + clipSeconds(c), 0);
 
 export const MIN_CLIP = 1;
+/** A second on the screen: a clip played faster needs more footage for it. */
+const shortest = (c: { speed?: number | undefined }) => MIN_CLIP * (c.speed ?? 1);
 const r1 = (n: number) => Math.round(n * 100) / 100;
 
 const change = (cut: Cut, id: string, f: (c: Clip) => Clip): Cut => ({
@@ -87,8 +89,8 @@ export function trim(
 ): Cut {
   return change(cut, id, (c) =>
     edge === 'in'
-      ? { ...c, in: r1(Math.max(0, Math.min(to, c.out - MIN_CLIP))) }
-      : { ...c, out: r1(Math.min(takeLength, Math.max(to, c.in + MIN_CLIP))) },
+      ? { ...c, in: r1(Math.max(0, Math.min(to, c.out - shortest(c)))) }
+      : { ...c, out: r1(Math.min(takeLength, Math.max(to, c.in + shortest(c)))) },
   );
 }
 
@@ -96,7 +98,7 @@ export function trim(
 export function split(cut: Cut, id: string, at: number): Cut {
   const i = cut.clips.findIndex((c) => c.id === id);
   const c = cut.clips[i];
-  if (!c || at - c.in < MIN_CLIP || c.out - at < MIN_CLIP) return cut;
+  if (!c || at - c.in < shortest(c) || c.out - at < shortest(c)) return cut;
   const { title: _title, sub: _sub, notes, ...rest } = c;
   const first: Clip = { ...c, out: r1(at) };
   const second: Clip = { ...rest, id: nextId(cut), in: r1(at) };
@@ -117,6 +119,7 @@ export const patchClip = (cut: Cut, id: string, patch: Partial<Clip>): Cut =>
 /** Puts a clip after another one, or first when `after` is null. */
 export function insertAfter(cut: Cut, clip: Clip, after: string | null): Cut {
   const clips = cut.clips.filter((c) => c.id !== clip.id);
+  if (after === 'intro') after = null;
   const i = after === null ? 0 : clips.findIndex((c) => c.id === after) + 1;
   // An anchor that is gone: at the end, never silently first.
   const at = after !== null && i === 0 ? clips.length : i;
@@ -166,7 +169,7 @@ export function checkCut(
 ): Problem[] {
   const out: Problem[] = [];
   const range = (
-    c: { seg: string; in: number; out: number },
+    c: { seg: string; in: number; out: number; speed?: number | undefined },
     clip: string | null,
     name: string,
   ) => {
@@ -177,10 +180,10 @@ export function checkCut(
         clip,
         text: `${name}: it runs past the end of the take (${length.toFixed(0)} s)`,
       });
-    if (c.out - c.in < MIN_CLIP) out.push({ clip, text: `${name}: it is shorter than a second` });
+    if (clipSeconds(c) < MIN_CLIP) out.push({ clip, text: `${name}: it is shorter than a second` });
   };
-  range(cut.intro, null, 'Intro');
-  range(cut.outro, null, 'Outro');
+  range({ ...cut.intro, speed: 1 }, null, 'Intro');
+  range({ ...cut.outro, speed: 1 }, null, 'Outro');
   if (cut.clips.length === 0)
     out.push({ clip: null, text: 'The cut has no clips between the intro and the outro' });
   let phase: string | undefined;

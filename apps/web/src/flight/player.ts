@@ -143,9 +143,9 @@ export function useCutPlayer(id: string, cut: Cut): Player {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- everything else is read from the live ref
   }, [playing]);
 
-  // An edit while paused shows its result at once.
+  // An edit shows its result at once, also while playing: the clip on screen may be gone.
   useEffect(() => {
-    if (!playing && live.current.where.kind === 'film')
+    if (live.current.where.kind === 'film')
       show({ kind: 'film', at: Math.min(live.current.where.at, placed.at(-1)?.to ?? 0) });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the cut itself changes
   }, [placed]);

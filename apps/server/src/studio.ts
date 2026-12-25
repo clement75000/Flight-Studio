@@ -64,10 +64,10 @@ const plainClip = clipSchema
   .strip()
   .required({ why: true });
 const end = z.object({
-  seg: z.string(),
-  in: z.number(),
-  out: z.number(),
-  title: z.string(),
+  seg: z.string().min(1),
+  in: z.number().min(0),
+  out: z.number().min(0),
+  title: z.string().min(1),
   sub: z.string().optional(),
   titleAt: z.enum(['top', 'middle', 'bottom']).optional(),
 });
@@ -88,6 +88,7 @@ export class Studio {
   async prepare(id: string, step: Step): Promise<void> {
     const dir = this.flights.folder(id);
     const t = this.config.tools;
+    await this.flights.bringIn(id, step);
     for (const mark of this.flights.marks(id)) {
       const take = mark.step;
       const video = join(dir, 'video', take);
@@ -97,7 +98,11 @@ export class Studio {
         (!source && !existsSync(join(video, 'game.mkv')))
       )
         continue;
-      if (!existsSync(join(dir, 'segments', `${take}.game.mp4`))) {
+      // An editing copy cut short looks like a whole one: only a finished one leaves this mark.
+      const whole = join(dir, 'studio', 'takes', `${take}.copied`);
+      if (!existsSync(whole)) {
+        for (const kind of ['.game.mp4', '.mp4', '.pip.mp4', '.game.mp4.cuts.json'])
+          rmSync(join(dir, 'segments', take + kind), { force: true });
         if (source) {
           step.say('Making the editing copy', null);
           await run(process.execPath, [script(t, 'import.mjs'), dir, source, '--name', take], {
@@ -115,6 +120,8 @@ export class Studio {
               : 0,
             step,
           );
+        mkdirSync(join(dir, 'studio', 'takes'), { recursive: true });
+        writeFileSync(whole, '');
       }
       if (!source && !existsSync(join(dir, 'studio', 'health', `${take}.json`))) {
         step.say('Measuring the recording', null);
@@ -186,6 +193,7 @@ export class Studio {
     const t = this.config.tools;
     const per = Math.max(1, Math.floor(SHEETS / v.takes.length));
     const sheets = [];
+    rmSync(join(dir, 'studio', 'sheets'), { recursive: true, force: true });
     for (const take of v.takes.slice(0, SHEETS))
       sheets.push({
         seg: take.seg,
@@ -324,6 +332,7 @@ export class Studio {
         v.takes.some((t) => t.hasApp) ? 'remote-cockpit' : 'shot-director',
       ),
       may: 'publish',
+      product: v.takes.some((t) => t.hasApp) ? 'remote-cockpit' : 'shot-director',
       step,
     });
     if (!this.kit(id).pieces.length)

@@ -252,7 +252,7 @@ function Room({ v, cut }: { v: FlightView; cut: Cut }) {
             </button>
           </div>
           {p.where.kind === 'raw' ? (
-            <AddClip v={v} p={p} at={p.where} />
+            <AddClip key={p.where.seg} v={v} p={p} at={p.where} />
           ) : (
             <Inspector v={v} cut={cut} p={p} problems={problems} />
           )}

@@ -280,7 +280,6 @@ export async function contactSheets(
   const every = Math.max(4, Math.ceil(seconds / (max * 30)));
   const sheets = Math.max(1, Math.ceil(seconds / every / 30));
   const dir = join(flight, 'studio', 'sheets');
-  rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   step.say('Making contact sheets for Claude', null);
   await run(
