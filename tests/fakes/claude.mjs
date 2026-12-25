@@ -10,6 +10,15 @@ import {
 import { execFileSync } from 'node:child_process';
 
 const args = process.argv.slice(2);
+if (args[0] === '--version') {
+  console.log('2.1.358 (Claude Code)');
+  process.exit(0);
+}
+if (args[0] === 'auth' && args[1] === 'status') {
+  const loggedIn = process.env.FAKE_SIGNED_OUT !== '1';
+  console.log(JSON.stringify({ loggedIn, authMethod: loggedIn ? 'claude.ai' : 'none' }, null, 2));
+  process.exit(loggedIn ? 0 : 1);
+}
 const text = readFileSync(0, 'utf8');
 if (process.env.FAKE_LOG)
   appendFileSync(process.env.FAKE_LOG, `${JSON.stringify({ args, text, cwd: process.cwd() })}\n`);

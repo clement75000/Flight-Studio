@@ -110,6 +110,15 @@ test('from the first start to the publish kit', async ({ page }) => {
     ).toBeInViewport({ ratio: 1 });
     await phone.screenshot({ path: `test-results/shots/04c-remote-${width}.png` });
   }
+  // A phone that lost the PC says so, and keeps its keys on screen.
+  const lost = phone.getByText('Lost the PC');
+  await phone.route('**/api/events', (r) => r.abort());
+  await phone.reload();
+  await expect(lost).toBeVisible();
+  await expect(phone.getByRole('button', { name: 'Mark this moment' })).toBeVisible();
+  await phone.screenshot({ path: 'test-results/shots/04d-phone-lost.png' });
+  await phone.unroute('**/api/events');
+  await expect(lost).toBeHidden();
   await page.waitForTimeout(6000);
   await shot(page, '04-live');
   await inThemes(page, '04-live');

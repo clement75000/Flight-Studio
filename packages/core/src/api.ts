@@ -152,6 +152,20 @@ export interface AppState {
   readonly director: DirectorView | null;
   /** Claude's shot plan for the next recording. */
   readonly plan: NextPlan | null;
+  readonly connections: Connections;
+}
+/** What Flight-Studio works with, as last seen. `unknown` is said when nothing looked: never a guess. */
+export interface Connections {
+  readonly simulator: 'up' | 'down' | 'unknown';
+  /** Shot Director inside the simulator. `silent`: the simulator answers, the add-on doesn't. */
+  readonly camera: 'up' | 'silent' | 'unknown';
+  readonly claude: 'signed-in' | 'signed-out' | 'missing' | 'unknown';
+  readonly remoteCockpit: 'up' | 'down' | 'unset' | 'unknown';
+  readonly phone: {
+    readonly on: boolean;
+    readonly devices: number;
+    readonly problem: string;
+  };
 }
 export interface NextPlan extends ShotPlan {
   readonly cost: number;
@@ -170,6 +184,9 @@ export interface RemoteView {
   readonly devices: readonly { readonly id: string; readonly name: string; readonly at: number }[];
   readonly problem: string;
 }
+
+/** Sent on the event stream every few seconds, so a page knows that the link still lives. */
+export const PING = 'ping';
 
 /** The sheet of thumbnails made for every take: small pictures in rows of `columns`. */
 export const THUMB = { w: 160, h: 90, columns: 20, max: 400 } as const;

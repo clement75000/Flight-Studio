@@ -1,5 +1,6 @@
 import nodeSimConnect from 'node-simconnect';
 import type { Sample } from '@flight-studio/core';
+import { AFTER_QUIT_MS, isClosing, RETRY_MS, sawQuit } from './reach';
 
 export * from './shot-director';
 export * from './moves';
@@ -57,7 +58,6 @@ export function autopilotOn(o: { name: string; master: boolean; fbw: boolean | n
   // The variables outlive the aircraft: after a change to another one, they still tell of the last.
   return MAYBE_FBW.test(o.name) ? o.fbw === true : o.name !== '' && o.master;
 }
-const RETRY_MS = 5000;
 
 /** The order of VARS, as a sample. SimConnect's pitch and bank are positive down and left: turned round. */
 export function toSample(v: readonly number[], at: number): Sample {
@@ -89,18 +89,18 @@ export function watchSimulator(name: string, l: SimListener): { stop: () => void
   let stopped = false;
   let close = () => {};
   let timer: NodeJS.Timeout | undefined;
-  const again = () => {
-    if (!stopped) timer = setTimeout(() => void connect(), RETRY_MS);
+  const again = (ms = RETRY_MS) => {
+    if (!stopped) timer = setTimeout(() => void connect(), ms);
   };
   const connect = async () => {
     try {
       const { handle } = await open(name, Protocol.KittyHawk);
       let up = true;
-      const gone = () => {
+      const gone = (ms?: number) => {
         if (up) {
           up = false;
           l.onLink(false);
-          again();
+          again(ms);
         }
       };
       close = () => {
@@ -111,9 +111,18 @@ export function watchSimulator(name: string, l: SimListener): { stop: () => void
         close();
         return;
       }
-      handle.on('quit', gone);
-      handle.on('close', gone);
-      handle.on('error', gone);
+      // It is closing: let go at once, and don't come back while it does.
+      handle.on('quit', () => {
+        sawQuit();
+        gone(AFTER_QUIT_MS);
+        handle.close();
+      });
+      handle.on('close', () => {
+        gone();
+      });
+      handle.on('error', () => {
+        gone();
+      });
       for (const [variable, unit] of VARS)
         handle.addToDataDefinition(TELEMETRY, variable, unit, SimConnectDataType.FLOAT64);
       handle.addToDataDefinition(TITLE, 'TITLE', null, SimConnectDataType.STRING256);
@@ -179,6 +188,7 @@ export function watchSimulator(name: string, l: SimListener): { stop: () => void
 
 /** Is a simulator answering right now? */
 export async function simulatorAnswers(timeoutMs = 2500): Promise<boolean> {
+  if (isClosing()) return false;
   return new Promise((resolve) => {
     const w = watchSimulator('Flight-Studio check', {
       onSample: () => {},

@@ -9,6 +9,7 @@ import {
   type History,
 } from '@flight-studio/core';
 import { ApiError, call, flightUrl, keys, queries } from '../shared/api';
+import { useServerLink } from '../shared/server-link';
 
 interface Editor {
   readonly id: string;
@@ -149,4 +150,10 @@ export const useEditor = create<Editor>((set, get) => {
       get().sync(v);
     },
   };
+});
+
+// What could not be written while the server was away is written as soon as it is back.
+useServerLink.subscribe((now, before) => {
+  if (now.state === 'open' && before.state === 'lost' && useEditor.getState().save === 'failed')
+    void useEditor.getState().flush();
 });

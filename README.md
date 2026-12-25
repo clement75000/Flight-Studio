@@ -30,6 +30,9 @@ An NVIDIA graphics card is needed to record and render.
    Keys: Space or K/L play, J back, I/O set the edges, S split, Delete remove, Alt+arrows move, Ctrl+Z undo.
 4. **Publish**: render, then make the publish kit and copy its texts.
 
+The button at the top right says what Flight-Studio is connected to: press it to see each connection, and what to do when
+one is missing. The one beside it fills the screen (Alt+Enter).
+
 ### The camera while you fly
 
 With [Shot Director](https://github.com/clement75000/Shot-Director) in the simulator, Flight-Studio can film the outside

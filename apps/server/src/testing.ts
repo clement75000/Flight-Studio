@@ -8,6 +8,7 @@ import { Director } from './director';
 import { Flights } from './flights';
 import { Events, makeServer } from './http';
 import { Jobs } from './jobs';
+import { Links } from './links';
 import { Recordings } from './recording';
 import { Remote } from './remote';
 import { Studio } from './studio';
@@ -25,6 +26,9 @@ export class TestServer {
   recordings!: Recordings;
   director!: Director;
   remote!: Remote;
+  links!: Links;
+  /** Whether a page is open. */
+  watched = true;
 
   async start(): Promise<this> {
     const library = join(this.tmp, 'flights');
@@ -70,6 +74,14 @@ export class TestServer {
       join(this.tmp, 'web'),
       4481,
     );
+    this.links = new Links({
+      config: this.config,
+      recordings: this.recordings,
+      director: this.director,
+      remote: this.remote,
+      watched: () => this.watched,
+      changed: () => {},
+    });
     this.app = await makeServer(
       {
         config: this.config,
@@ -79,6 +91,7 @@ export class TestServer {
         studio,
         director: this.director,
         remote: this.remote,
+        links: this.links,
         web: join(this.tmp, 'web'),
         version: 'test',
         origins: [`http://${HOST}`],
@@ -89,6 +102,7 @@ export class TestServer {
   }
   async stop() {
     this.recordings.close();
+    this.links.close();
     this.director.close();
     await this.remote.close();
     await this.app.close();
