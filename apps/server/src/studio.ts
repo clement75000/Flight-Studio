@@ -23,6 +23,7 @@ import {
   transcript,
   withIds,
   type FlightView,
+  type TakeInfo,
   type Kit,
   type Move,
   type NextPlan,
@@ -57,6 +58,8 @@ import {
   talkPrompt,
 } from './prompts';
 import { Refused, said } from './refused';
+import { checkRoom } from './room';
+import { freeable, removeFiles } from './storage';
 
 const TRIES = 3;
 const SHEETS = 8;
@@ -102,9 +105,15 @@ export class Studio {
     private readonly flights: Flights,
   ) {}
 
-  async prepare(id: string, step: Step): Promise<void> {
+  /** `asked`: the user wants the editing files that were removed back. Otherwise those takes are left alone. */
+  async prepare(id: string, step: Step, asked = false): Promise<void> {
     const dir = this.flights.folder(id);
     const t = this.config.tools;
+    // What a preparation or a render that was cut short left behind.
+    await removeFiles(dir, (await freeable(this.flights, id)).leftovers);
+    await checkRoom(this.config, this.flights, id, 'prepare', asked);
+    const freed = this.flights.freed(id);
+    if (asked && freed) this.flights.setFreed(id, null);
     await this.flights.bringIn(id, step);
     this.flights.softenAuto(id);
     for (const mark of this.flights.marks(id)) {
@@ -113,6 +122,7 @@ export class Studio {
       const source = this.flights.source(dir, take);
       if (
         existsSync(join(dir, 'studio', 'takes', `${take}.json`)) ||
+        (!asked && freed && Object.hasOwn(freed.takes, take)) ||
         (!source && !existsSync(join(video, 'game.mkv')))
       )
         continue;
@@ -179,6 +189,19 @@ export class Studio {
         }
       writeWhole(join(dir, 'studio', 'takes', `${take}.json`), JSON.stringify(files)); // last: it says the take is ready
     }
+    // Claude's sheets were removed too: a conversation still looks at them.
+    if (asked && freed?.sheets) await this.makeSheets(dir, this.flights.takes(id), step);
+  }
+  private async makeSheets(dir: string, takes: readonly TakeInfo[], step: Step) {
+    const per = Math.max(1, Math.floor(SHEETS / takes.length));
+    const sheets = [];
+    rmSync(join(dir, 'studio', 'sheets'), { recursive: true, force: true });
+    for (const take of takes.slice(0, SHEETS))
+      sheets.push({
+        seg: take.seg,
+        ...(await contactSheets(this.config.tools, dir, take.seg, take.seconds, per, step)),
+      });
+    return sheets;
   }
 
   private cameraCuts(dir: string, v: FlightView): Record<string, number[]> {
@@ -195,6 +218,11 @@ export class Studio {
   }
   private ready(id: string): { dir: string; v: FlightView; facts: string } {
     const v = this.flights.view(id);
+    if (v.freed)
+      throw new Refused(
+        409,
+        'The editing files of this flight were removed. Make them again first.',
+      );
     if (v.takes.length === 0 || v.takes.some((t) => !t.ready))
       throw new Refused(409, 'The footage is not ready yet.');
     return { dir: v.folder, v, facts: flightFacts(v, this.cameraCuts(v.folder, v)) };
@@ -209,14 +237,7 @@ export class Studio {
   async firstCut(id: string, wish: string, step: Step, talk: Talk): Promise<void> {
     const { dir, v, facts } = this.ready(id);
     const t = this.config.tools;
-    const per = Math.max(1, Math.floor(SHEETS / v.takes.length));
-    const sheets = [];
-    rmSync(join(dir, 'studio', 'sheets'), { recursive: true, force: true });
-    for (const take of v.takes.slice(0, SHEETS))
-      sheets.push({
-        seg: take.seg,
-        ...(await contactSheets(t, dir, take.seg, take.seconds, per, step)),
-      });
+    const sheets = await this.makeSheets(dir, v.takes, step);
     const lengths = Object.fromEntries(v.takes.map((x) => [x.seg, x.seconds]));
     let text = firstCutPrompt(facts, sheets, wish.slice(0, 2000));
     let session: Session | undefined;
@@ -430,6 +451,7 @@ export class Studio {
     const { dir, v, cut } = this.withCut(id);
     const revision = v.revision;
     const out = join(dir, 'studio', 'render.mp4');
+    await checkRoom(this.config, this.flights, id, 'render');
     step.say('The edit engine checks the cut', null);
     await renderCut(
       this.config.tools,

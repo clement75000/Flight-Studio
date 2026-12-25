@@ -13,6 +13,7 @@
 @import './record/record.css' layer(page);
 @import './settings/settings.css' layer(page);
 @import './usage/usage.css' layer(page);
+@import './storage/storage.css' layer(page);
 @import './flight/flight.css' layer(page);
 @import './flight/cut.css' layer(page);
 @import './flight/timeline.css' layer(page);

@@ -16,16 +16,20 @@ import {
   type ChatEvent,
   type LiveState,
 } from '@flight-studio/core';
+import type { Bin } from './bin';
 import { chatRoutes, FIRST_WORDS, type AskedKind } from './chat-routes';
 import { NEXT, type Chats } from './chats';
 import type { Config } from './config';
 import type { Director } from './director';
 import type { Flights } from './flights';
-import type { Jobs } from './jobs';
+import { HELD, type Jobs } from './jobs';
 import type { Links } from './links';
 import type { Recordings } from './recording';
 import type { Remote } from './remote';
 import { Refused, said } from './refused';
+import { checkRoom } from './room';
+import { Storage } from './storage';
+import { storageRoutes } from './storage-routes';
 import type { Studio } from './studio';
 import { Usage } from './usage';
 import type { Talk } from './claude';
@@ -40,6 +44,7 @@ export interface Parts {
   readonly director: Director;
   readonly remote: Remote;
   readonly links: Links;
+  readonly bin?: Bin;
   readonly web: string;
   readonly version: string;
   readonly origins: readonly string[];
@@ -223,6 +228,13 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
       return r.code(403).send({ error: 'This request came from another page.' });
   });
 
+  // Nothing is written to a flight whose files are being removed.
+  app.addHook('preHandler', (q, _r, done) => {
+    const id = (q.params as { id?: string } | null)?.id;
+    const writes = q.method !== 'GET' && q.routeOptions.url?.startsWith('/api/flights/');
+    done(writes && id && jobs.held(id) ? new Refused(409, HELD) : undefined);
+  });
+
   app.get('/health', () => ({ ok: true, app: 'flight-studio' }));
   app.get('/api/state', (): AppState => ({
     version: p.version,
@@ -267,7 +279,9 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
   app.post('/api/inspect', (q) =>
     flights.inspect(parse(z.object({ path: z.string().min(1) }), q.body).path),
   );
-  app.post('/api/open', (q) => {
+  const storage = new Storage(config, flights, jobs, recordings, p.bin);
+  storageRoutes(app, storage, events);
+  app.post('/api/open', async (q) => {
     const b = parse(
       z.object({
         path: z.string().min(1),
@@ -276,6 +290,7 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
       }),
       q.body,
     );
+    await storage.mayOpen(b.path, b.takes);
     const id = flights.open(flights.inspect(b.path), b.takes, b.title);
     jobs.add(id, 'prepare', (s) => studio.prepare(id, s));
     return { id };
@@ -297,7 +312,7 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
   const text = z.object({ text: z.string().max(4000).default('') });
   type S = Parameters<Studio['prepare']>[1];
   const work = {
-    prepare: (id: string, s: S) => studio.prepare(id, s),
+    prepare: (id: string, s: S) => studio.prepare(id, s, true),
     render: (id: string, s: S) => studio.render(id, s),
   };
   const asked: Record<AskedKind, (id: string, w: string, s: S, t: Talk) => Promise<void>> = {
@@ -306,7 +321,7 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
     critic: (id, _w, s, t) => studio.critic(id, s, t),
     publish: (id, _w, s, t) => studio.publish(id, s, t),
   };
-  app.post('/api/flights/:id/do/:kind', (q) => {
+  app.post('/api/flights/:id/do/:kind', async (q) => {
     const { id, kind } = parse(
       at.extend({ kind: z.enum(['prepare', 'cut', 'note', 'critic', 'render', 'publish']) }),
       q.params,
@@ -314,8 +329,11 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
     const words = parse(text, q.body).text.trim();
     flights.folder(id);
     if (kind === 'note' && !words) throw new Refused(422, 'Write what to change.');
-    if (kind === 'prepare' || kind === 'render')
+    if (kind === 'prepare' || kind === 'render') {
+      jobs.check(id, kind);
+      await checkRoom(config, flights, id, kind, true);
       return jobs.add(id, kind, (s) => work[kind](id, s));
+    }
     // Each request to Claude is a conversation, kept from the moment it is asked for.
     jobs.check(id, kind);
     const first = FIRST_WORDS[kind](words);

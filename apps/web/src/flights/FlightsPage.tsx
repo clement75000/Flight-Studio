@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import type { FlightSummary } from '@flight-studio/core';
+import type { FlightSummary, Sizes } from '@flight-studio/core';
 import { useAppState, useFlights, media } from '../shared/api';
 import { day, minutes } from '../shared/format';
 import { Key } from '../shared/ui';
+import { useStorage } from '../storage/data';
+import { cardSize, space } from '../storage/words';
 import { OpenFootage } from './OpenFootage';
 import { FolderSetup } from './FolderSetup';
 
@@ -27,6 +29,7 @@ const NEXT: Record<FlightSummary['stage'], string> = {
 export function FlightsPage() {
   const state = useAppState().data;
   const flights = useFlights().data;
+  const storage = useStorage().data;
   const [opening, setOpening] = useState(false);
   if (!state?.settings.library) return <FolderSetup />;
   return (
@@ -79,11 +82,23 @@ export function FlightsPage() {
               <span className="quiet">
                 {day(f.at)}, {minutes(f.seconds)} filmed
               </span>
-              <span>{STAGE[f.stage]}</span>
+              <span>{f.freed ? 'Its editing files were removed' : STAGE[f.stage]}</span>
+              <FlightSize sizes={storage?.flights.find((x) => x.id === f.id)?.sizes} />
             </Link>
           </li>
         ))}
       </ul>
+      {storage && storage.flights.length > 0 && (
+        <p>
+          {storage.free !== null && `${space(storage.free)} free on ${storage.disk}. `}
+          <Link className="key quiet" to="/storage">
+            See what takes space
+          </Link>
+        </p>
+      )}
     </main>
   );
 }
+
+const FlightSize = ({ sizes }: { sizes: Sizes | null | undefined }) =>
+  sizes ? <span className="quiet time">{cardSize(sizes)}</span> : null;

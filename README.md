@@ -40,6 +40,13 @@ Claude plan was when Claude Code last told. Costs are estimates at API prices; w
 against your plan rather than being billed. Under **Settings** you can limit what one request may cost, and be told when a
 month passes an amount. The numbers live in the flights: deleting a flight takes its numbers with it.
 
+### Space on the disk
+
+**Storage**, from the Flights page, shows what each flight takes. **Free up** removes the files used for editing, which the
+app can make again from the recording; it never removes a recording, a cut or a film. **Delete this flight** moves it to the
+Recycle Bin, and says first when it holds the only copy of a recording. Footage opened from the same disk takes no extra
+space; from another disk it is copied, and you are told how much before.
+
 ### Talk with Claude
 
 **Chats** in the top bar lists every request made for a flight: what was asked, what Claude did, its answer and the cost.

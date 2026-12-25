@@ -44,7 +44,11 @@ export function CutPage() {
   if (!v.takes.length || v.takes.some((t) => !t.ready))
     return (
       <div className="empty">
-        <p>The cut starts when the footage is prepared.</p>
+        <p>
+          {v.freed
+            ? 'Your cut is safe. It opens again once the editing files are made.'
+            : 'The cut starts when the footage is prepared.'}
+        </p>
       </div>
     );
   if (!cut)

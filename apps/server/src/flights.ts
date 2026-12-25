@@ -49,7 +49,7 @@ import { readJson, writeWhole, type Config } from './config';
 import { Refused } from './refused';
 
 /** Footage still to copy from another disk; `to` is inside the flight's folder. */
-interface Copy {
+export interface Copy {
   take: string;
   from: string;
   to: string;
@@ -73,6 +73,14 @@ export interface Found {
 
 /** A shot the live director asked for, and for whom. */
 const orderSchema = z.object({ at: z.number(), id: z.string(), by: z.enum(['auto', 'pilot']) });
+
+/** Editing files removed to free space, with the length of each take: its video files no longer tell. */
+const freedSchema = z.object({
+  bytes: z.number(),
+  sheets: z.boolean().default(false),
+  takes: z.record(z.string(), z.number()),
+});
+export type Freed = z.infer<typeof freedSchema>;
 
 const VIDEO = new Set(['.mp4', '.mkv', '.mov', '.webm', '.avi']);
 const NAME = /^[A-Za-z0-9][\w.-]{0,100}$/;
@@ -194,6 +202,7 @@ export class Flights {
   takes(id: string): TakeInfo[] {
     const dir = this.folder(id);
     const waiting = this.copies(dir);
+    const freed = this.freed(id)?.takes ?? {};
     return this.marks(id)
       .filter(
         (m) =>
@@ -218,13 +227,32 @@ export class Flights {
           seconds:
             files?.seconds ??
             health?.seconds ??
+            freed[m.step] ??
             Math.max(0, ((m.endMs ?? m.startMs) - m.startMs) / 1000),
           hasApp:
             existsSync(join(dir, 'video', m.step, 'app.mkv')) ||
             existsSync(join(dir, 'segments', `${m.step}.pip.mp4`)),
           thumbs: files ? { every: files.every, count: files.count } : null,
+          freed: files === null && Object.hasOwn(freed, m.step),
         };
       });
+  }
+
+  // Editing files that were removed (ADR 0008) ----------------------------------------------------
+  freed(id: string): Freed | null {
+    const r = freedSchema.safeParse(readJson(join(this.folder(id), 'studio', 'freed.json')));
+    return r.success ? r.data : null;
+  }
+  setFreed(id: string, freed: Freed | null): void {
+    const file = join(this.folder(id), 'studio', 'freed.json');
+    if (freed) writeWhole(file, JSON.stringify(freed, null, 2));
+    else rmSync(file, { force: true });
+  }
+  /** Flights whose preparation was cut short. Not those whose editing files were removed on purpose. */
+  unprepared(): string[] {
+    return this.list()
+      .filter((f) => f.stage === 'recorded' && this.takes(f.id).some((t) => !t.ready && !t.freed))
+      .map((f) => f.id);
   }
 
   /** The video a take was brought in from, when it was not recorded here. */
@@ -261,6 +289,7 @@ export class Flights {
       seconds: takes.reduce((a, t) => a + t.seconds, 0),
       stage,
       poster: poster ? `studio/takes/${poster.seg}.poster.jpg` : null,
+      freed: takes.some((t) => t.freed) ? Math.max(1, this.freed(id)?.bytes ?? 0) : 0,
     };
   }
 
@@ -436,7 +465,8 @@ export class Flights {
     };
   }
 
-  private copies(dir: string): Copy[] {
+  /** What is still to copy from another disk. */
+  copies(dir: string): Copy[] {
     return (readJson(join(dir, 'studio', 'copies.json')) as Copy[] | null) ?? [];
   }
   /** Copies footage that is on another disk. Part of a job, so never during a recording. */

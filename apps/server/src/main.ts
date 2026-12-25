@@ -121,8 +121,7 @@ const app = await makeServer(
 await app.listen({ host: '127.0.0.1', port });
 await remote.apply();
 // Work cut short by closing the app goes on.
-for (const f of flights.list())
-  if (f.stage === 'recorded') jobs.add(f.id, 'prepare', (s) => studio.prepare(f.id, s));
+for (const id of flights.unprepared()) jobs.add(id, 'prepare', (s) => studio.prepare(id, s));
 console.log(`Flight-Studio ${version} is running. Open ${address}`);
 open(address);
 

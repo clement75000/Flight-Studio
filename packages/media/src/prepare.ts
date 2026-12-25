@@ -57,6 +57,13 @@ export async function duration(t: Pick<Tools, 'ffprobe'>, file: string): Promise
   return s;
 }
 
+/** The length a video gives at once. A recording that was cut off gives none. */
+export async function quickLength(t: Pick<Tools, 'ffprobe'>, file: string): Promise<number | null> {
+  const args = ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file];
+  const s = Number((await run(t.ffprobe, args, { signal: AbortSignal.timeout(5000) })).trim());
+  return Number.isFinite(s) && s > 0 ? s : null;
+}
+
 const encode = (t: Tools, q: number) =>
   t.encoder === 'h264_nvenc'
     ? ['-c:v', 'h264_nvenc', '-preset', 'p4', '-cq', String(q)]

@@ -95,6 +95,8 @@ export interface TakeInfo {
   readonly hasApp: boolean;
   readonly thumbs: { readonly every: number; readonly count: number } | null;
   readonly health: Health | null;
+  /** Its editing files were removed to free space: they are made again only when asked for. */
+  readonly freed: boolean;
 }
 export interface FlightSummary {
   readonly id: string;
@@ -104,6 +106,8 @@ export interface FlightSummary {
   readonly stage: 'empty' | 'recorded' | 'ready' | 'cut' | 'rendered' | 'published';
   readonly poster: string | null;
   readonly origin: string | null;
+  /** Bytes of editing files that were removed and not made again; 0 is none. */
+  readonly freed: number;
 }
 export interface FlightView extends FlightSummary {
   readonly folder: string;

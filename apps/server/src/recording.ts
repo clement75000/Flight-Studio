@@ -12,7 +12,7 @@ import { isRemoteCockpit, run, type RecorderConfig } from '@flight-studio/media'
 import { simulatorAnswers } from '@flight-studio/sim';
 import { readJson, writeWhole, type Config } from './config';
 import type { Flights } from './flights';
-import type { Jobs } from './jobs';
+import { HELD, type Jobs } from './jobs';
 import { Refused, said } from './refused';
 
 const GB = 1e9;
@@ -166,6 +166,7 @@ export class Recordings {
         409,
         'A job is still running. Let it finish or stop it, so the simulator keeps its power.',
       );
+    if (o.flight && jobs.held(o.flight)) throw new Refused(409, HELD);
     const { tools, settings, mock } = this.config;
     if (o.mode === 'app' && !isRemoteCockpit(settings.remoteCockpit))
       throw new Refused(409, 'Remote Cockpit was not found. Give its folder under Settings.');

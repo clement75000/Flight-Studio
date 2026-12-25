@@ -21,6 +21,7 @@ if (process.argv.includes('--plan')) {
 const work = join(session, 'edit');
 mkdirSync(work, { recursive: true });
 const out = opt('--out');
+const name = (i) => `clip-${String(i).padStart(2, '0')}.mp4`;
 const chapters = [];
 let at = 0;
 for (const [i, c] of clips.entries()) {
@@ -32,7 +33,7 @@ for (const [i, c] of clips.entries()) {
     '-i',
     join(session, 'segments', `${c.seg}.game.mp4`),
     ...ENCODE,
-    join(work, `${i}.mp4`),
+    join(work, name(i)),
   ]);
   console.log(`encoded clip ${i}`);
   if (i === 0 || c.phase)
@@ -41,7 +42,7 @@ for (const [i, c] of clips.entries()) {
     );
   at += c.out - c.in;
 }
-writeFileSync(join(work, 'list.txt'), clips.map((_, i) => `file '${i}.mp4'`).join('\n'));
-ffmpeg(['-f', 'concat', '-i', join(work, 'list.txt'), '-c', 'copy', out]);
+writeFileSync(join(work, 'join.txt'), clips.map((_, i) => `file '${name(i)}'`).join('\n'));
+ffmpeg(['-f', 'concat', '-i', join(work, 'join.txt'), '-c', 'copy', out]);
 writeFileSync(out.replace(/\.mp4$/, '.chapters.txt'), chapters.join('\n'));
 console.log(`final: ${at.toFixed(1)} s`);

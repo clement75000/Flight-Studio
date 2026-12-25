@@ -3,12 +3,18 @@ import type { Job, JobKind } from '@flight-studio/core';
 import type { Step } from '@flight-studio/media';
 import { Refused, said } from './refused';
 
+export const HELD = 'Files of this flight are being removed. Try again in a moment.';
+/** Windows finds one folder under several names: "Flight", "flight" and "flight.". */
+const plain = (flight: string) => flight.toLowerCase().replace(/[. ]+$/, '');
+const same = (a: string, b: string) => plain(a) === plain(b);
+
 type Work = (step: Step) => Promise<void>;
 
 /** One heavy job at a time, and none while a recording runs: this computer is flying. */
 export class Jobs {
   private readonly rows: { job: Job; work: Work; stop: AbortController }[] = [];
   private busy = false;
+  private readonly holds = new Set<string>();
   constructor(
     private readonly recording: () => boolean,
     /** `turn` is true when a job was added, started or ended, not for its progress. */
@@ -22,6 +28,30 @@ export class Jobs {
     return this.busy;
   }
 
+  /** Whether any work of a flight waits or runs. */
+  working(flight: string): boolean {
+    return this.rows.some(
+      (r) => same(r.job.flight, flight) && ['waiting', 'running'].includes(r.job.state),
+    );
+  }
+  /** How many jobs of a flight have ended: its files may have changed when this has. */
+  ended(flight: string): number {
+    return this.rows.filter(
+      (r) => r.job.flight === flight && !['waiting', 'running'].includes(r.job.state),
+    ).length;
+  }
+  /** Keeps every job away from a flight whose files are being removed. Returns what lets them in again. */
+  hold(flight: string): () => void {
+    if (this.held(flight)) throw new Refused(409, HELD);
+    if (this.working(flight))
+      throw new Refused(409, 'This flight has work that waits or runs. Let it finish, or stop it.');
+    this.holds.add(flight);
+    return () => this.holds.delete(flight);
+  }
+  held(flight: string): boolean {
+    return [...this.holds].some((h) => same(h, flight));
+  }
+
   /** Whether a conversation has a job that waits or runs. */
   talking(chat: string): boolean {
     return this.rows.some(
@@ -30,6 +60,7 @@ export class Jobs {
   }
   /** Refuses what is already being done. Replies in different conversations may wait side by side. */
   check(flight: string, kind: JobKind, chat?: string): void {
+    if (this.held(flight)) throw new Refused(409, HELD);
     if (chat && this.talking(chat))
       throw new Refused(409, 'Claude is still answering in this conversation.');
     if (
