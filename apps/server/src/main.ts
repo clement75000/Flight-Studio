@@ -3,10 +3,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Config } from './config';
+import { Director } from './director';
 import { Flights } from './flights';
 import { Events, makeServer } from './http';
 import { Jobs } from './jobs';
 import { Recordings } from './recording';
+import { Remote } from './remote';
 import { Studio } from './studio';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -49,42 +51,47 @@ if (running?.app === 'flight-studio') {
 }
 
 const events = new Events();
+const changed = () => {
+  events.send('state');
+  remote.events.send('state');
+};
 const flights = new Flights(config);
 const studio = new Studio(config, flights);
 const jobs: Jobs = new Jobs(
   () => recordings.on,
   (flight, turn) => {
-    events.send('state');
+    changed();
     if (turn) events.send(flight);
   },
 );
-const recordings: Recordings = new Recordings(
+const recordings: Recordings = new Recordings(config, flights, recorder, changed, (r) => {
+  if (!r.test && r.state !== 'starting')
+    try {
+      jobs.add(r.flight, 'prepare', (s) => studio.prepare(r.flight, s));
+    } catch {
+      /* already waiting */
+    }
+  void jobs.next();
+  events.send(r.flight);
+});
+const director = new Director(config, flights, recordings, changed);
+const remote: Remote = new Remote(
   config,
-  flights,
-  recorder,
-  () => {
-    events.send('state');
-  },
-  (r) => {
-    if (!r.test && r.state !== 'starting')
-      try {
-        jobs.add(r.flight, 'prepare', (s) => studio.prepare(r.flight, s));
-      } catch {
-        /* already waiting */
-      }
-    void jobs.next();
-    events.send(r.flight);
-  },
+  recordings,
+  director,
+  web,
+  Number(process.env['FS_REMOTE_PORT'] ?? port + 1),
 );
 const origins = [
   port,
   ...(process.env['FS_WEB_PORT'] ? [Number(process.env['FS_WEB_PORT'])] : []),
 ].flatMap((n) => [`http://127.0.0.1:${n}`, `http://localhost:${n}`]);
 const app = await makeServer(
-  { config, flights, jobs, recordings, studio, web, version, origins },
+  { config, flights, jobs, recordings, studio, director, remote, web, version, origins },
   events,
 );
 await app.listen({ host: '127.0.0.1', port });
+await remote.apply();
 // Work cut short by closing the app goes on.
 for (const f of flights.list())
   if (f.stage === 'recorded') jobs.add(f.id, 'prepare', (s) => studio.prepare(f.id, s));
@@ -94,8 +101,9 @@ open(address);
 // Closing the app ends its jobs, never a recording.
 const quit = () => {
   jobs.stopAll();
+  director.close();
   events.close();
-  void app.close().then(() => process.exit(0));
+  void Promise.all([remote.close(), app.close()]).then(() => process.exit(0));
   setTimeout(() => process.exit(0), 3000).unref();
 };
 process.on('SIGINT', quit);

@@ -14,11 +14,16 @@ import {
   clipSchema,
   critiqueSchema,
   edlSchema,
+  movesFor,
+  PHASES,
   proposalSchema,
   readCopy,
+  shotPlanSchema,
   withIds,
   type FlightView,
   type Kit,
+  type Move,
+  type NextPlan,
 } from '@flight-studio/core';
 import {
   contactSheets,
@@ -36,7 +41,7 @@ import {
 } from '@flight-studio/media';
 import { ask, type Session } from './claude';
 import { readJson, writeWhole, type Config } from './config';
-import type { Flights } from './flights';
+import { readLines, type Flights } from './flights';
 import {
   againPrompt,
   criticPrompt,
@@ -44,6 +49,7 @@ import {
   flightFacts,
   notePrompt,
   publishPrompt,
+  shotPlanPrompt,
 } from './prompts';
 import { Refused, said } from './refused';
 
@@ -89,6 +95,7 @@ export class Studio {
     const dir = this.flights.folder(id);
     const t = this.config.tools;
     await this.flights.bringIn(id, step);
+    this.flights.softenAuto(id);
     for (const mark of this.flights.marks(id)) {
       const take = mark.step;
       const video = join(dir, 'video', take);
@@ -253,6 +260,60 @@ export class Studio {
     throw new Error(
       `Claude made ${TRIES} cuts and the edit engine refused each one. The last reason:\n${problems.slice(0, 1500)}`,
     );
+  }
+
+  /** The shots Claude would film on the coming flight, for the live director to follow. */
+  async planShots(words: string, moves: readonly Move[], step: Step): Promise<void> {
+    const dir = join(this.config.data, 'next');
+    mkdirSync(join(dir, 'studio'), { recursive: true });
+    const phases = PHASES.filter((p) => movesFor(moves, p).length > 0);
+    const [first, ...rest] = [
+      ...new Set(phases.flatMap((p) => movesFor(moves, p).map((m) => m.id))),
+    ];
+    if (!first)
+      throw new Refused(409, 'No camera moves were found. Install Shot Director in the simulator.');
+    const answer = z.object({
+      say: z.string(),
+      beats: z
+        .array(z.object({ phase: z.enum(phases), move: z.enum([first, ...rest]), why: z.string() }))
+        .min(1)
+        .max(40),
+    });
+    const a = await ask(this.config, dir, {
+      flight: 'next',
+      what: 'Shot plan',
+      text: shotPlanPrompt(words, phases, moves),
+      may: 'none',
+      schema: answer,
+      step,
+    });
+    const got = answer.safeParse(a.data);
+    if (!got.success)
+      throw new Error('Claude answered with a plan the studio can’t use. Try again.');
+    // A move in a phase where it can't be played would only be waited for in vain.
+    const beats = got.data.beats.flatMap((b) => {
+      const m = movesFor(moves, b.phase).find((x) => x.id === b.move);
+      return m ? [{ ...b, title: m.title }] : [];
+    });
+    if (!beats.length) throw new Error('None of the planned shots fits its phase. Try again.');
+    writeWhole(
+      join(dir, 'studio', 'shotplan.json'),
+      JSON.stringify({ say: got.data.say, beats }, null, 2),
+    );
+  }
+  /** That plan, until a recording takes it. */
+  nextPlan(): NextPlan | null {
+    const dir = join(this.config.data, 'next', 'studio');
+    const plan = shotPlanSchema.safeParse(readJson(join(dir, 'shotplan.json')));
+    return plan.success
+      ? {
+          ...plan.data,
+          cost: readLines(join(dir, 'spent.jsonl'), z.object({ cost: z.number() })).reduce(
+            (n, r) => n + r.cost,
+            0,
+          ),
+        }
+      : null;
   }
 
   async note(id: string, note: string, step: Step): Promise<void> {

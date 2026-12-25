@@ -1,4 +1,12 @@
-import { cutSeconds, layout, type Cut, type FlightView } from '@flight-studio/core';
+import {
+  cutSeconds,
+  layout,
+  movesFor,
+  type Cut,
+  type FlightView,
+  type Move,
+  type Phase,
+} from '@flight-studio/core';
 
 const RULES = `Rules of the cut. The edit engine refuses a cut that breaks the first five.
 1. Times are seconds of the take's video (the stamp on each frame of the sheets).
@@ -158,4 +166,33 @@ Make the publish kit for the finished film \`final.mp4\` in this folder (the pro
 - Finish by running the skill's publish.mjs on this folder and fixing its faults.
 
 The story: ${JSON.stringify(v.story)}`;
+}
+
+export function shotPlanPrompt(
+  words: string,
+  phases: readonly Phase[],
+  moves: readonly Move[],
+): string {
+  return `You are the camera director of a flight film made in Microsoft Flight Simulator. The pilot is about to fly. Plan the exterior shots to film on the way, so that the film has a story: where we are, what is at stake, how it ends.
+
+THE PILOT SAYS: ${words ? JSON.stringify(words) : 'nothing: plan a varied, calm flight film.'}
+
+The camera moves there are, and the phases each can be played in:
+${moves
+  .map((m) => ({ m, at: phases.filter((p) => movesFor(moves, p).some((x) => x.id === m.id)) }))
+  .filter(({ at }) => at.length)
+  .map(
+    ({ m, at }) =>
+      `- ${m.id} (${m.seconds.toFixed(0)} s; ${at.join(', ')}): ${m.title}. ${m.description}`,
+  )
+  .join('\n')}
+
+Rules:
+1. Use only these moves, each in one of its phases. List the shots in the order of the flight.
+2. Two to four shots a phase, up to six in a long cruise. They play minutes apart; the rest of the time the pilot has the view.
+3. Vary size, side and movement from one shot to the next. Use a move twice only when the light or the place will have changed.
+4. Pick gear and wheel moves only where the gear is down, and propeller moves only for a propeller aircraft.
+5. "why" is one short sentence the pilot reads just before the shot: what it brings to the film. State only what the pilot told you; you can't know the weather or the light.
+
+"say" is the idea of the film in one or two plain sentences.`;
 }

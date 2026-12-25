@@ -45,7 +45,19 @@ const tool = (name, input) =>
   send({ type: 'assistant', message: { content: [{ type: 'tool_use', name, input }] } });
 
 send({ type: 'system', subtype: 'init' });
-if (schema.includes('"story"')) {
+if (schema.includes('"beats"')) {
+  // The first move offered for each phase, and one that can't be played where it is put.
+  const first = (phase) => new RegExp(`^- (\\S+) \\([^)]*\\b${phase}\\b`, 'm').exec(text)?.[1];
+  end({
+    say: 'A quiet departure, and a coast that comes closer in every shot.',
+    beats: [
+      { phase: 'Gate', move: first('Gate'), why: 'It shows where the flight begins.' },
+      { phase: 'Taxi', move: first('Taxi'), why: 'The aircraft leaves its stand.' },
+      { phase: 'Gate', move: first('Cruise'), why: 'This one is in the wrong place.' },
+      { phase: 'Cruise', move: first('Cruise'), why: 'The sea all around.' },
+    ],
+  });
+} else if (schema.includes('"story"')) {
   const seg = /^- (\S+): (\d+) s/m.exec(text);
   const last = existsSync('studio/fake.json')
     ? JSON.parse(readFileSync('studio/fake.json', 'utf8'))

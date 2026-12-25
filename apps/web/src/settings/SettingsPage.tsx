@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { MODELS, type Settings } from '@flight-studio/core';
 import { call, queries, useAppState } from '../shared/api';
+import { RemotePanel } from './RemotePanel';
 import { Checks, errorText, Field, Key, Panel, Trouble } from '../shared/ui';
 
 const MODEL: Record<(typeof MODELS)[number], string> = {
@@ -14,13 +15,17 @@ const MODEL: Record<(typeof MODELS)[number], string> = {
 
 export function SettingsPage() {
   const state = useAppState().data;
-  return state ? <Form saved={state.settings} key={JSON.stringify(state.settings)} /> : null;
+  if (!state) return null;
+  // Set elsewhere, at once: saving this form must not put them back.
+  const { remote: _remote, director: _director, ...saved } = state.settings;
+  return <Form saved={saved} key={JSON.stringify(saved)} />;
 }
+type Saved = Omit<Settings, 'remote' | 'director'>;
 
-function Form({ saved }: { saved: Settings }) {
+function Form({ saved }: { saved: Saved }) {
   const state = useAppState().data;
   const [s, setS] = useState(saved);
-  const put = <K extends keyof Settings>(k: K, v: Settings[K]) => {
+  const put = <K extends keyof Saved>(k: K, v: Saved[K]) => {
     setS({ ...s, [k]: v });
   };
   const save = useMutation({
@@ -140,10 +145,13 @@ function Form({ saved }: { saved: Settings }) {
             Save settings
           </Key>
         </div>
-        <Panel title="On this computer">
-          <Checks list={state?.tools ?? []} />
-          <p className="quiet">Version {state?.version}</p>
-        </Panel>
+        <div className="stack">
+          <RemotePanel />
+          <Panel title="On this computer">
+            <Checks list={state?.tools ?? []} />
+            <p className="quiet">Version {state?.version}</p>
+          </Panel>
+        </div>
       </form>
     </main>
   );

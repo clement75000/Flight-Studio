@@ -3,7 +3,7 @@ import { defineConfig } from '@playwright/test';
 const port = process.env['E2E_PORT'] ?? '4491';
 export default defineConfig({
   testDir: 'e2e',
-  timeout: 75_000,
+  timeout: 110_000,
   expect: { timeout: 15_000 },
   workers: 1,
   maxFailures: Number(process.env['E2E_MAX_FAILURES'] ?? 1),

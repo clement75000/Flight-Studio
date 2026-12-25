@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@flight-studio/core": "workspace:*",
-    "node-simconnect": "4.2.1"
+    "node-simconnect": "4.2.1",
+    "zod": "4.6.7"
   }
 }

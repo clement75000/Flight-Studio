@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { settingsSchema, type Check, type Settings } from '@flight-studio/core';
+import { moveFolders, readMoves, type Found } from '@flight-studio/sim';
 import {
   findAudioPython,
   findClaude,
@@ -120,8 +121,14 @@ export class Config {
       claude: findClaude(),
     });
   }
+  private installed: Map<string, Found> | null = null;
+  /** Shot Director's camera moves, as installed in the simulator. */
+  get moves(): Map<string, Found> {
+    return (this.installed ??= readMoves(moveFolders()));
+  }
   refresh(): void {
     this.found = null;
+    this.installed = null;
   }
   get claude(): string[] {
     const c = this.look().claude;
@@ -215,6 +222,17 @@ export class Config {
           : {
               fix: `python -m venv "${join(this.data, 'audio-venv')}" ; & "${join(this.data, 'audio-venv', 'Scripts', 'python')}" -m pip install pyaudiowpatch`,
             }),
+      },
+      {
+        id: 'camera',
+        name: 'Shot Director',
+        state: this.moves.size ? 'ok' : 'warn',
+        text: this.moves.size
+          ? `${this.moves.size} camera moves`
+          : 'Not found: the camera stays yours to move',
+        ...(this.moves.size
+          ? {}
+          : { fix: 'Install the Shot Director add-on in the simulator’s Community folder.' }),
       },
       {
         id: 'remote-cockpit',

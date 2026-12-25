@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router';
 import { errorText, Trouble } from './shared/ui';
-import { useAppState, useEvents } from './shared/api';
+import { useAppState, useEvents, useNow } from './shared/api';
 import { clock } from './shared/format';
 
 export function App() {
@@ -50,14 +49,6 @@ export function App() {
 }
 
 export function Elapsed({ since }: { since: number }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => {
-      setNow(Date.now());
-    }, 500);
-    return () => {
-      clearInterval(t);
-    };
-  }, []);
+  const now = useNow();
   return <span className="time">{clock((now - since) / 1000)}</span>;
 }

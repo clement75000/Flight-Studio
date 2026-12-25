@@ -1,5 +1,5 @@
 import { QueryClient, useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { AppState, FlightSummary, FlightView, Job, JobKind, Kit } from '@flight-studio/core';
 
 export const queries = new QueryClient({
@@ -82,6 +82,20 @@ export const useDo = (id: string) =>
     onSettled: () => queries.invalidateQueries({ queryKey: keys.state }),
   });
 
+/** The time, for counters. */
+export function useNow(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => {
+      setNow(Date.now());
+    }, 500);
+    return () => {
+      clearInterval(t);
+    };
+  }, []);
+  return now;
+}
+
 /** Follows the server's changes: `state`, or a flight's id when one of its jobs starts or ends. */
 export function useEvents(): void {
   useEffect(() => {
@@ -93,6 +107,7 @@ export function useEvents(): void {
       const topic = JSON.parse(e.data) as string;
       if (topic === 'state') {
         void queries.invalidateQueries({ queryKey: keys.state });
+        void queries.invalidateQueries({ queryKey: ['live'] });
         return;
       }
       void queries.invalidateQueries({ queryKey: keys.flight(topic) });

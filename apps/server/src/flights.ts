@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
+  appendFileSync,
   copyFileSync,
   createReadStream,
   createWriteStream,
@@ -16,7 +17,7 @@ import {
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { basename, extname, join, resolve, sep } from 'node:path';
-import type { z } from 'zod';
+import { z } from 'zod';
 import {
   critiqueSchema,
   edlSchema,
@@ -28,6 +29,7 @@ import {
   proposalSchema,
   sampleSchema,
   shiftOf,
+  shotPlanSchema,
   shotSchema,
   withIds,
   type BestTake,
@@ -35,6 +37,7 @@ import {
   type FlightSummary,
   type FlightView,
   type Health,
+  type ShotPlan,
   type Spent,
   type TakeEvidence,
   type TakeInfo,
@@ -66,6 +69,9 @@ export interface Found {
     readonly bytes: number;
   }[];
 }
+
+/** A shot the live director asked for, and for whom. */
+const orderSchema = z.object({ at: z.number(), id: z.string(), by: z.enum(['auto', 'pilot']) });
 
 const VIDEO = new Set(['.mp4', '.mkv', '.mov', '.webm', '.avi']);
 const NAME = /^[A-Za-z0-9][\w.-]{0,100}$/;
@@ -295,6 +301,51 @@ export class Flights {
           title: s.what,
         })),
     );
+  }
+
+  // The live director -----------------------------------------------------------------------------
+  /** Gives the shot plan made before the flight, and what it cost, to the flight it was made for. */
+  adoptPlan(id: string): void {
+    const next = join(this.config.data, 'next');
+    const plan = shotPlanSchema.safeParse(readJson(join(next, 'studio', 'shotplan.json')));
+    if (!plan.success) return;
+    const dir = join(this.folder(id), 'studio');
+    writeWhole(join(dir, 'shotplan.json'), JSON.stringify(plan.data, null, 2));
+    try {
+      appendFileSync(
+        join(dir, 'spent.jsonl'),
+        readFileSync(join(next, 'studio', 'spent.jsonl'), 'utf8'),
+      );
+    } catch {
+      /* it cost nothing */
+    }
+    rmSync(next, { recursive: true, force: true });
+  }
+  plan(id: string): ShotPlan | null {
+    const r = shotPlanSchema.safeParse(readJson(join(this.folder(id), 'studio', 'shotplan.json')));
+    return r.success ? r.data : null;
+  }
+  /**
+   * The skill locks every shot that played to its end into the cut, as the pilot's own choice. Those Auto
+   * played are only good footage: an hour of Auto must not become an hour of film.
+   */
+  softenAuto(id: string): void {
+    const dir = join(this.folder(id), 'logs');
+    for (const mark of this.marks(id)) {
+      const auto = readLines(join(dir, `${mark.step}.director.jsonl`), orderSchema).filter(
+        (o) => o.by === 'auto',
+      );
+      const file = join(dir, `${mark.step}.shots.jsonl`);
+      if (!auto.length || !existsSync(file)) continue;
+      const rows = readLines(file, shotSchema.loose());
+      const next = rows.map((r) =>
+        r.keep === 'must' &&
+        auto.some((o) => o.id === r['preset'] && Math.abs(mark.startMs + r.t0 * 1000 - o.at) < 8000)
+          ? { ...r, keep: 'pick' }
+          : r,
+      );
+      writeWhole(file, next.map((r) => `${JSON.stringify(r)}\n`).join(''));
+    }
   }
 
   // The cut -------------------------------------------------------------------------------------
