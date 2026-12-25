@@ -927,6 +927,8 @@ td.time {
 }
 .clip button {
   display: grid;
+  align-content: start;
+  height: 124px;
   width: 100%;
   padding: 0;
   border: 0;

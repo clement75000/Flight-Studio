@@ -13,6 +13,7 @@ import { clock } from '../shared/format';
 import { Profile } from '../shared/Profile';
 import { Key } from '../shared/ui';
 import { useEditor } from './editor';
+import { clipName } from './names';
 import type { Player } from './player';
 
 const TILE = { w: 85, h: 48 };
@@ -146,11 +147,7 @@ function ClipBlock({
     (b) => b.seg === c.clip.seg && b.t0 >= c.clip.in - 1 && b.t1 <= c.clip.out + 1,
   );
   const end = c.id === 'intro' || c.id === 'outro';
-  const name = end
-    ? c.id === 'intro'
-      ? 'Opening'
-      : 'Ending'
-    : words(c.clip['title']) || words(c.clip['phase']) || 'Clip';
+  const name = end ? (c.id === 'intro' ? 'Opening' : 'Ending') : clipName(v, c.clip);
   const every = take?.thumbs?.every ?? 1;
   const tiles = take?.thumbs
     ? Array.from({ length: Math.min(80, Math.ceil(w / TILE.w)) }, (_, i) =>
@@ -237,7 +234,6 @@ function ClipBlock({
     </li>
   );
 }
-const words = (x: unknown) => (typeof x === 'string' ? x : '');
 const Lock = () => (
   <svg className="lock" viewBox="0 0 12 14" width="10" height="12" aria-hidden="true">
     <path
