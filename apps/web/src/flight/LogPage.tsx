@@ -57,6 +57,8 @@ export function LogPage() {
           <div className="empty">
             {preparing ? (
               <p>The footage is being prepared. You can leave this page.</p>
+            ) : take.freed ? (
+              <p>The preview plays again once the editing files are made.</p>
             ) : (
               <>
                 <p>This take is not prepared yet.</p>

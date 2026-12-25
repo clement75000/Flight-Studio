@@ -22,6 +22,7 @@ export const keys = {
   state: ['state'] as const,
   flights: ['flights'] as const,
   usage: ['usage'] as const,
+  storage: ['storage'] as const,
   flight: (id: string) => ['flight', id] as const,
   kit: (id: string) => ['flight', id, 'kit'] as const,
 };
@@ -134,6 +135,7 @@ export function useEvents(onChat?: (e: ChatEvent) => void): void {
         void queries.invalidateQueries({ queryKey: keys.flight(topic) });
         void queries.invalidateQueries({ queryKey: keys.flights });
         void queries.invalidateQueries({ queryKey: keys.usage });
+        void queries.invalidateQueries({ queryKey: keys.storage });
       },
     });
   }, [onChat]);

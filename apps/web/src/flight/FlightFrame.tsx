@@ -15,6 +15,7 @@ import {
 } from '../shared/api';
 import { dollars } from '../shared/format';
 import { errorText, Key, Trouble, Working } from '../shared/ui';
+import { MakeAgain } from '../storage/MakeAgain';
 
 const FAILED: Partial<Record<JobKind, string>> = {
   prepare: 'The footage could not be prepared',
@@ -65,6 +66,7 @@ export function FlightFrame() {
         </Working>
       )}
       {job?.state === 'failed' && <Failure key={job.id} job={job} />}
+      {data.freed > 0 && <MakeAgain id={id} bytes={data.freed} />}
       <Outlet context={data} />
     </main>
   );

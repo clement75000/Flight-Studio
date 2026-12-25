@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { keys, post, queries } from '../shared/api';
 import { size } from '../shared/format';
+import { OpeningRoom } from '../storage/OpeningRoom';
 import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
 
 interface Found {
@@ -86,6 +87,7 @@ export function OpenFootage({ close }: { close: () => void }) {
                 </label>
               ))}
             </fieldset>
+            <OpeningRoom path={path} takes={chosen} />
             <Field label="Name of the flight">
               <input
                 value={title}

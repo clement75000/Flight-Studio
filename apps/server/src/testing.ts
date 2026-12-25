@@ -7,7 +7,7 @@ import { Chats } from './chats';
 import { Config } from './config';
 import { Director } from './director';
 import { Flights } from './flights';
-import { Events, makeServer } from './http';
+import { Events, makeServer, type Parts } from './http';
 import { Jobs } from './jobs';
 import { Links } from './links';
 import { Recordings } from './recording';
@@ -29,6 +29,9 @@ export class TestServer {
   director!: Director;
   remote!: Remote;
   links!: Links;
+  studio!: Studio;
+  /** A second server over the same folders, with other parts. */
+  server!: (other: Partial<Parts>) => Promise<FastifyInstance>;
   /** Whether a page is open. */
   watched = true;
   /** What open pages were told about conversations. */
@@ -50,7 +53,7 @@ export class TestServer {
     });
     this.config = new Config(root);
     const flights = (this.flights = new Flights(this.config));
-    const studio = new Studio(this.config, flights);
+    const studio = (this.studio = new Studio(this.config, flights));
     const chats = new Chats(this.config, flights, (e) => {
       this.told.push(e);
     });
@@ -89,23 +92,22 @@ export class TestServer {
       watched: () => this.watched,
       changed: () => {},
     });
-    this.app = await makeServer(
-      {
-        config: this.config,
-        flights,
-        jobs: this.jobs,
-        recordings: this.recordings,
-        studio,
-        chats,
-        director: this.director,
-        remote: this.remote,
-        links: this.links,
-        web: join(this.tmp, 'web'),
-        version: 'test',
-        origins: [`http://${HOST}`],
-      },
-      new Events(),
-    );
+    const parts: Parts = {
+      config: this.config,
+      flights,
+      jobs: this.jobs,
+      recordings: this.recordings,
+      studio,
+      chats,
+      director: this.director,
+      remote: this.remote,
+      links: this.links,
+      web: join(this.tmp, 'web'),
+      version: 'test',
+      origins: [`http://${HOST}`],
+    };
+    this.server = (other) => makeServer({ ...parts, ...other }, new Events());
+    this.app = await this.server({});
     return this;
   }
   async stop() {
@@ -125,6 +127,13 @@ export class TestServer {
     rmSync(this.tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 
+  get headers(): Record<string, string> {
+    return {
+      host: HOST,
+      origin: `http://${HOST}`,
+      cookie: `flight_studio=${this.config.key}`,
+    };
+  }
   async call<T>(
     method: 'GET' | 'POST' | 'PUT',
     url: string,
@@ -135,9 +144,7 @@ export class TestServer {
       method,
       url,
       headers: {
-        host: HOST,
-        origin: `http://${HOST}`,
-        cookie: `flight_studio=${this.config.key}`,
+        ...this.headers,
         ...headers,
       },
       ...(body ? { payload: body } : {}),

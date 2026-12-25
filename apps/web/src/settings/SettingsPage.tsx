@@ -57,6 +57,9 @@ function Form({ saved }: { saved: Saved }) {
                 spellCheck={false}
               />
             </Field>
+            <Link className="key" to="/storage">
+              See what your flights take
+            </Link>
             <Field label="Remote Cockpit folder" hint="Only needed to film the app too.">
               <input
                 value={s.remoteCockpit}
