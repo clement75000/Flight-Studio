@@ -1,0 +1,206 @@
+.usage {
+  display: grid;
+  gap: 24px;
+}
+.usage.waiting {
+  opacity: 0.6;
+}
+.usage-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+  gap: 24px;
+  align-items: start;
+}
+.usage .stack,
+.usage .panel {
+  min-width: 0;
+}
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 40px;
+}
+.figures dt,
+.own dt {
+  color: var(--quiet);
+}
+.figures dd {
+  font-size: 1.75rem;
+  line-height: 1.2;
+  font-weight: 650;
+}
+.figures.split {
+  gap: 8px 28px;
+}
+.figures.split dd {
+  font-size: 1.0625rem;
+}
+.limits,
+.own {
+  display: grid;
+  gap: 18px;
+  width: 100%;
+}
+.limits li {
+  display: grid;
+  gap: 4px;
+}
+.limits progress {
+  height: 8px;
+  margin: 4px 0;
+  background: var(--well);
+  box-shadow: 0 0 0 1px var(--panel-edge);
+}
+.limits progress::-webkit-progress-bar {
+  background: var(--well);
+}
+.own div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+
+.usage-days .bars,
+.usage-days details {
+  width: 100%;
+}
+.usage-days summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.plot {
+  position: relative;
+  height: 160px;
+  border-block: 1px solid var(--line);
+  container-type: inline-size;
+}
+.columns {
+  display: flex;
+  align-items: end;
+  gap: min(2px, 0.4cqw);
+  height: 100%;
+}
+.columns i {
+  flex: 1;
+  min-width: 0;
+  max-width: calc(100cqw / var(--n));
+  background: var(--edge);
+  border-radius: 4px 4px 0 0;
+}
+.columns .some {
+  min-height: 3px;
+}
+.columns .on {
+  background: var(--ink);
+}
+/* Under the chosen one: seen on a day without requests too, and where both greys are one. */
+.columns .on::after {
+  content: '';
+  position: absolute;
+  top: calc(100% + 1px);
+  width: calc(100cqw / var(--n) - min(2px, 0.4cqw));
+  height: 4px;
+  background: var(--ink);
+}
+/* The thumb is as wide as a column, so pressing a column chooses that one. */
+.plot input {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.plot input::-webkit-slider-thumb {
+  appearance: none;
+  width: calc(100cqw / var(--n));
+  height: 160px;
+}
+.plot:focus-within:has(:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.ends {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 8px;
+}
+
+.groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 24px;
+  align-items: start;
+}
+.numbers td {
+  vertical-align: top;
+}
+.numbers th:not(:first-child),
+.numbers td:not(:first-child) {
+  text-align: right;
+  padding-left: 12px;
+}
+.numbers td:first-child {
+  overflow-wrap: anywhere;
+}
+.numbers :is(th, td):last-child {
+  padding-right: 0;
+}
+.named {
+  display: grid;
+  align-content: center;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+a.named span:first-child {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.requests {
+  width: 100%;
+}
+.requests li {
+  display: grid;
+  grid-template-columns: 3fr 4fr 4fr 6em;
+  gap: 2px 20px;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.requests li > div:not(.named) {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+}
+.price {
+  text-align: right;
+  font-weight: 600;
+}
+
+@media (max-width: 1000px) {
+  .usage-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .requests li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .requests li > :is(div, .named) {
+    grid-column: 1;
+  }
+  .price {
+    grid-area: 1 / 2;
+    align-self: start;
+  }
+}

@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { MODELS, type Settings } from '@flight-studio/core';
 import { call, queries, useAppState } from '../shared/api';
 import { AppearancePanel } from '../shared/Appearance';
@@ -140,6 +141,23 @@ function Form({ saved }: { saved: Saved }) {
                 }}
               />
             </Field>
+            <Field
+              label="Tell me when a month costs more than, in dollars"
+              hint="Empty: never. It only tells you, and stops nothing."
+            >
+              <input
+                type="number"
+                min={1}
+                step={1}
+                value={s.monthly ?? ''}
+                onChange={(e) => {
+                  put('monthly', e.target.value === '' ? null : Number(e.target.value));
+                }}
+              />
+            </Field>
+            <Link className="key" to="/usage">
+              See what Claude used
+            </Link>
           </Panel>
           {save.error && <Trouble>{errorText(save.error)}</Trouble>}
           <Key type="submit" look="main" disabled={!changed || save.isPending}>

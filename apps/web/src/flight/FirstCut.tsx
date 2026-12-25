@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import type { FlightView } from '@flight-studio/core';
 import { isOn, useDo, useJob } from '../shared/api';
 import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
+import { Usual } from '../usage/Usual';
 
 export function FirstCut({ v, again = false }: { v: FlightView; again?: boolean }) {
   const [wish, setWish] = useState('');
@@ -48,6 +49,7 @@ export function FirstCut({ v, again = false }: { v: FlightView; again?: boolean 
         >
           {busy ? 'Claude is working' : again ? 'Make a new cut' : 'Make a first cut'}
         </Key>
+        <Usual of={[{ kind: 'First cut' }]} />
       </form>
     </Panel>
   );

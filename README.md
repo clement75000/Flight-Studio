@@ -33,6 +33,13 @@ An NVIDIA graphics card is needed to record and render.
 The button at the top right says what Flight-Studio is connected to: press it to see each connection, and what to do when
 one is missing. The one beside it fills the screen (Alt+Enter).
 
+### What Claude uses
+
+**Usage** adds up the tokens and the estimated cost of your requests by day, flight, kind and model, and shows how full your
+Claude plan was when Claude Code last told. Costs are estimates at API prices; with a Claude subscription, the use counts
+against your plan rather than being billed. Under **Settings** you can limit what one request may cost, and be told when a
+month passes an amount. The numbers live in the flights: deleting a flight takes its numbers with it.
+
 ### The camera while you fly
 
 With [Shot Director](https://github.com/clement75000/Shot-Director) in the simulator, Flight-Studio can film the outside

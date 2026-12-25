@@ -33,6 +33,7 @@ export function App() {
               'Record'
             )}
           </NavLink>
+          <NavLink to="/usage">Usage</NavLink>
           <NavLink to="/settings">Settings</NavLink>
         </nav>
         <BarTools />

@@ -54,6 +54,30 @@ const tool = (name, input) =>
   send({ type: 'assistant', message: { content: [{ type: 'tool_use', name, input }] } });
 
 send({ type: 'system', subtype: 'init' });
+// As Claude Code 2.1 tells it for an account with a plan: fractions, and seconds since 1970.
+const soon = Math.floor(Date.now() / 1000) + 7200;
+send({
+  type: 'rate_limit_event',
+  uuid: 'r-1',
+  rate_limit_info: {
+    status: 'allowed',
+    rateLimitType: 'five_hour',
+    resetsAt: soon,
+    utilization: 0.42,
+    overageStatus: 'rejected',
+    overageDisabledReason: 'org_level_disabled',
+    isUsingOverage: false,
+    unifiedWindows: {
+      five_hour: { status: 'allowed', utilization: 0.42, resetsAt: soon },
+      seven_day: {
+        status: 'allowed_warning',
+        utilization: 0.81,
+        resetsAt: soon + 3 * 86400,
+        surpassedThreshold: 0.75,
+      },
+    },
+  },
+});
 if (schema.includes('"beats"')) {
   // The first move offered for each phase, and one that can't be played where it is put.
   const first = (phase) => new RegExp(`^- (\\S+) \\([^)]*\\b${phase}\\b`, 'm').exec(text)?.[1];

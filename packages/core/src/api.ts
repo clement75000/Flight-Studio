@@ -5,6 +5,7 @@ import type { Cut, BestTake } from './edl';
 import type { Moment, ProfilePoint } from './moments';
 import { DIRECTOR_MODES, type DirectorView, type ShotPlan } from './director';
 import type { Phase } from './telemetry';
+import type { SpentRow } from './usage';
 
 /** What the server and the web app say to each other. */
 export const MODELS = ['', 'opus', 'sonnet', 'haiku', 'fable'] as const;
@@ -22,6 +23,8 @@ export const settingsSchema = z.object({
   model: z.enum(MODELS).default(''),
   /** Dollars one request may cost; null is no limit. */
   cap: z.number().min(0.05).max(1000).nullable().default(null),
+  /** Dollars in a calendar month from which the app warns. It never stops a request. */
+  monthly: z.number().min(1).max(100_000).nullable().default(null),
   /** Who moves the camera during a recording. */
   director: z.enum(DIRECTOR_MODES).default('suggest'),
   /** Lets paired phones and tablets on this network reach the recording page. */
@@ -129,13 +132,7 @@ export interface Spent {
   readonly requests: number;
   readonly tokens: number;
   readonly cost: number;
-  readonly rows: readonly {
-    readonly what: string;
-    readonly model: string;
-    readonly tokens: number;
-    readonly cost: number;
-    readonly at: number;
-  }[];
+  readonly rows: readonly SpentRow[];
 }
 export interface Kit {
   readonly pieces: readonly CopyPiece[];

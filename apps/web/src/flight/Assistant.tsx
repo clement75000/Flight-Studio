@@ -9,6 +9,7 @@ import {
 } from '@flight-studio/core';
 import { call, flightUrl, isOn, keys, queries, useDo, useJob } from '../shared/api';
 import { errorText, Key, Trouble } from '../shared/ui';
+import { Usual } from '../usage/Usual';
 import { useEditor } from './editor';
 import { FirstCut } from './FirstCut';
 import type { Player } from './player';
@@ -70,6 +71,12 @@ export function Assistant({ v, cut, p }: { v: FlightView; cut: Cut; p: Player })
             Ask a critic
           </Key>
         </div>
+        <Usual
+          of={[
+            { kind: 'Note to the editor', name: 'Note' },
+            { kind: 'Critic', name: 'Critic' },
+          ]}
+        />
         {act.error && <Trouble>{errorText(act.error)}</Trouble>}
       </form>
       {v.critique && (

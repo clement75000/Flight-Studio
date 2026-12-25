@@ -8,6 +8,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
   DIRECTOR_MODES,
+  PERIODS,
   edlSchema,
   PING,
   withIds,
@@ -24,6 +25,7 @@ import type { Recordings } from './recording';
 import type { Remote } from './remote';
 import { Refused, said } from './refused';
 import type { Studio } from './studio';
+import { Usage } from './usage';
 
 export interface Parts {
   readonly config: Config;
@@ -335,6 +337,12 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
     remote.forget(parse(at, q.params).id);
     return remote.view();
   });
+
+  const usage = new Usage(config, flights);
+  app.get('/api/usage', (q) =>
+    usage.report(parse(z.object({ period: z.enum(PERIODS).default('month') }), q.query).period),
+  );
+  app.get('/api/usage/usual', () => usage.usual());
 
   const mode = z.enum(['game', 'app']);
   app.post('/api/record/check', (q) =>
