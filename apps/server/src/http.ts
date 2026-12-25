@@ -130,6 +130,12 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
     events.add(r.raw);
   });
   app.put('/api/settings', (q) => {
+    const next = (q.body as { library?: unknown } | null)?.library;
+    if (recordings.on && next !== undefined && next !== config.settings.library)
+      throw new Refused(
+        409,
+        'A recording is running in this flights folder. Stop it before you choose another.',
+      );
     const s = config.save(q.body);
     config.refresh();
     events.send('state');

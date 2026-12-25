@@ -1,14 +1,20 @@
 import { createHash } from 'node:crypto';
 import {
   copyFileSync,
+  createReadStream,
+  createWriteStream,
   existsSync,
   linkSync,
   mkdirSync,
   readFileSync,
   readdirSync,
   realpathSync,
+  renameSync,
+  rmSync,
   statSync,
 } from 'node:fs';
+import { Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { basename, extname, join, resolve, sep } from 'node:path';
 import type { z } from 'zod';
 import {
@@ -34,9 +40,16 @@ import {
   type TakeInfo,
   type TakeMark,
 } from '@flight-studio/core';
+import type { Step } from '@flight-studio/media';
 import { readJson, writeWhole, type Config } from './config';
 import { Refused } from './refused';
 
+/** Footage still to copy from another disk; `to` is inside the flight's folder. */
+interface Copy {
+  take: string;
+  from: string;
+  to: string;
+}
 interface Meta {
   title: string;
   at: number;
@@ -171,12 +184,14 @@ export class Flights {
 
   takes(id: string): TakeInfo[] {
     const dir = this.folder(id);
+    const waiting = this.copies(dir);
     return this.marks(id)
       .filter(
         (m) =>
           existsSync(join(dir, 'video', m.step, 'game.mkv')) ||
           existsSync(join(dir, 'segments', `${m.step}.game.mp4`)) ||
-          this.source(dir, m.step),
+          this.source(dir, m.step) ||
+          waiting.some((w) => w.take === m.step),
       )
       .map((m) => {
         const files = readJson(join(dir, 'studio', 'takes', `${m.step}.json`)) as {
@@ -206,7 +221,7 @@ export class Flights {
   /** The video a take was brought in from, when it was not recorded here. */
   source(dir: string, take: string): string | null {
     const f = names(join(dir, 'studio', 'source')).find(
-      (n) => n.slice(0, -extname(n).length) === take,
+      (n) => !n.endsWith('.part') && n.slice(0, -extname(n).length) === take,
     );
     return f ? join(dir, 'studio', 'source', f) : null;
   }
@@ -329,7 +344,7 @@ export class Flights {
       /* nothing asked yet */
     }
     return {
-      requests: rows.length,
+      requests: new Set(rows.map((r) => r.at)).size,
       tokens: rows.reduce((a, r) => a + r.tokens, 0),
       cost: rows.reduce((a, r) => a + r.cost, 0),
       rows,
@@ -368,12 +383,43 @@ export class Flights {
     };
   }
 
+  private copies(dir: string): Copy[] {
+    return (readJson(join(dir, 'studio', 'copies.json')) as Copy[] | null) ?? [];
+  }
+  /** Copies footage that is on another disk. Part of a job, so never during a recording. */
+  async bringIn(id: string, step: Step): Promise<void> {
+    const dir = this.folder(id);
+    for (const { from, to } of this.copies(dir)) {
+      const target = join(dir, to);
+      if (existsSync(target)) continue;
+      const total = Math.max(1, bytes(from));
+      const part = `${target}.part`;
+      const count = new Transform({
+        transform(chunk: Buffer, _encoding, done) {
+          seen += chunk.length;
+          step.say('Copying the footage from its disk', seen / total);
+          done(null, chunk);
+        },
+      });
+      let seen = 0;
+      await pipeline(createReadStream(from), count, createWriteStream(part), {
+        signal: step.signal,
+      });
+      renameSync(part, target);
+    }
+    rmSync(join(dir, 'studio', 'copies.json'), { force: true });
+  }
+
   // Bringing footage in ---------------------------------------------------------------------------
   /** Looks at a file or folder and says what could be opened from it. Reads only. */
   inspect(path: string): Found {
     const full = resolve(path.trim().replace(/^"|"$/g, ''));
     if (!path.trim() || !existsSync(full)) throw new Refused(404, 'There is nothing at that path.');
-    const title = basename(full).replace(/\.\w{2,4}$/, '');
+    // "2026-12-22-hudson-at-blue-hour" reads "Hudson at blue hour".
+    const bare = basename(full).replace(/\.\w{2,4}$/, '');
+    const words = bare.replace(/^\d{4}-\d\d-\d\d-(?=.)/, '');
+    const title =
+      words === bare ? bare : words.charAt(0).toUpperCase() + words.slice(1).replaceAll('-', ' ');
     if (statSync(full).isFile()) {
       if (!VIDEO.has(extname(full).toLowerCase()))
         throw new Refused(422, 'That file is not a video.');
@@ -410,6 +456,13 @@ export class Flights {
         bytes: bytes(join(dir, n)),
       }));
     if (takes.length === 0) throw new Refused(422, 'There is no footage in that folder.');
+    // "my flight" and "my-flight" are two takes. Windows also takes "A" for "a".
+    const used = new Set<string>();
+    for (const t of takes) {
+      const base = t.name;
+      for (let n = 2; used.has(t.name.toLowerCase()); n++) t.name = `${base}-${n}`;
+      used.add(t.name.toLowerCase());
+    }
     return { kind: pilot ? 'sim-pilot' : 'video', title, folder: full, takes };
   }
 
@@ -427,13 +480,16 @@ export class Flights {
       first ? statSync(first.file).mtimeMs : Date.now(),
     );
     const dir = this.folder(id);
-    const bring = (from: string, to: string) => {
+    const later: Copy[] = [];
+    const bring = (take: string, from: string, to: string) => {
       if (!existsSync(from)) return;
-      mkdirSync(resolve(to, '..'), { recursive: true });
+      mkdirSync(resolve(dir, to, '..'), { recursive: true });
       try {
-        linkSync(from, to);
-      } catch {
-        copyFileSync(from, to);
+        linkSync(from, join(dir, to));
+      } catch (e) {
+        // Taken already: never write there, it may be the user's own file.
+        if ((e as NodeJS.ErrnoException).code === 'EEXIST') throw e;
+        later.push({ take, from, to });
       }
     };
     const copy = (from: string, to: string) => {
@@ -447,7 +503,7 @@ export class Flights {
       if (found.kind === 'session') {
         // game-fixed.mkv: the skill's own repaired copy, which it prefers.
         for (const f of ['game.mkv', 'game-fixed.mkv', 'app.mkv', 'game.wav'])
-          bring(join(found.folder, 'video', t.name, f), join(dir, 'video', t.name, f));
+          bring(t.name, join(found.folder, 'video', t.name, f), join('video', t.name, f));
         for (const f of ['log', 'inputs.jsonl', 'shots.jsonl', 'telemetry.jsonl', 'marks.jsonl'])
           copy(join(found.folder, 'logs', `${t.name}.${f}`), join(dir, 'logs', `${t.name}.${f}`));
         const mark = readLines(join(found.folder, 'marks.jsonl'), markSchema).findLast(
@@ -455,7 +511,11 @@ export class Flights {
         );
         if (mark) marks.push(JSON.stringify(mark));
       } else {
-        bring(t.file, join(dir, 'studio', 'source', `${t.name}${extname(t.file).toLowerCase()}`));
+        bring(
+          t.name,
+          t.file,
+          join('studio', 'source', `${t.name}${extname(t.file).toLowerCase()}`),
+        );
         marks.push(JSON.stringify({ step: t.name, startMs: 0, gameStartMs: 0 }));
         // Sim-Pilot's shots are choices of its pilot, not of the user: good to use, never locked.
         const shots = readLines(
@@ -482,6 +542,7 @@ export class Flights {
         }
       }
     }
+    if (later.length) writeWhole(join(dir, 'studio', 'copies.json'), JSON.stringify(later));
     writeWhole(join(dir, 'marks.jsonl'), `${marks.join('\n')}\n`);
     return id;
   }

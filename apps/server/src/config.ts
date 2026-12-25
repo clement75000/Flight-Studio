@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { settingsSchema, type Check, type Settings } from '@flight-studio/core';
@@ -85,6 +86,33 @@ export class Config {
     return this.current;
   }
 
+  /** The studio's scripts encode on the graphics card, so a flight could be recorded but never edited without one. */
+  private get card(): boolean {
+    const { ffmpeg } = this.look();
+    if (this.mock || !ffmpeg) return true;
+    return (this.encodes ??=
+      spawnSync(
+        ffmpeg,
+        [
+          '-v',
+          'error',
+          '-f',
+          'lavfi',
+          '-i',
+          'color=size=640x360:rate=30',
+          '-frames:v',
+          '3',
+          '-c:v',
+          'h264_nvenc',
+          '-f',
+          'null',
+          '-',
+        ],
+        { windowsHide: true, timeout: 15_000 },
+      ).status === 0);
+  }
+  private encodes: boolean | null = null;
+
   private look() {
     return (this.found ??= {
       ffmpeg: findFfmpeg(),
@@ -149,6 +177,17 @@ export class Config {
         state: ffmpeg ? 'ok' : 'bad',
         text: ffmpeg ?? 'Not found',
         ...(ffmpeg ? {} : { fix: 'winget install --id Gyan.FFmpeg -e' }),
+      },
+      {
+        id: 'card',
+        name: 'Graphics card',
+        state: this.card ? 'ok' : 'bad',
+        text: this.card ? 'Encodes video' : 'Can’t encode video',
+        ...(this.card
+          ? {}
+          : {
+              fix: 'The studio needs an NVIDIA card with a recent driver, to record and to edit.',
+            }),
       },
       {
         id: 'skills',

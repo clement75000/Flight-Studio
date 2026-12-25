@@ -16,6 +16,10 @@ if (process.env.FAKE_LOG)
 const resumed = args.includes('--resume');
 const session = resumed ? args[args.indexOf('--resume') + 1] : 's-1';
 const schema = args.includes('--json-schema') ? args[args.indexOf('--json-schema') + 1] : '';
+if (schema.includes('"$schema"')) {
+  console.error('Error: --json-schema is not a valid JSON Schema: no schema with key or ref');
+  process.exit(1);
+}
 const send = (e) => console.log(JSON.stringify({ ...e, session_id: session }));
 const n = resumed ? 2 : 1; // a continued session reports the total of its requests so far
 const modelUsage = {

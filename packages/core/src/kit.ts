@@ -111,7 +111,7 @@ export function readCopy(file: string, text: string): CopyPiece {
       push(
         numbered
           .replaceAll(/\*\*|`/g, '')
-          .replace(/\s*[(←].*$/, '')
+          .replace(/\s*(?:←.*|\((?:pick|best|recommended|\d+\s*(?:chars?|characters?)?)\))$/i, '')
           .trim(),
       );
   }

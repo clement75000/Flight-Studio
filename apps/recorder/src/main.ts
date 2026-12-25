@@ -19,7 +19,13 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { phaseNow, type Recording, type Sample } from '@flight-studio/core';
 import { sampleFlight } from '@flight-studio/core/testing';
-import { captureArgs, gameArea, measure, type RecorderConfig } from '@flight-studio/media';
+import {
+  captureArgs,
+  gameArea,
+  killTree,
+  measure,
+  type RecorderConfig,
+} from '@flight-studio/media';
 import { mockSimulator, watchSimulator, type SimListener } from '@flight-studio/sim';
 
 const c = JSON.parse(readFileSync(process.argv[2] ?? '', 'utf8')) as RecorderConfig;
@@ -29,7 +35,6 @@ const logs = join(c.folder, 'logs');
 const stopFile = join(c.folder, 'STOP');
 for (const d of [video, logs, join(c.folder, 'studio', 'health')])
   mkdirSync(d, { recursive: true });
-rmSync(stopFile, { force: true });
 try {
   setPriority(0, constants.priority.PRIORITY_BELOW_NORMAL);
 } catch {
@@ -112,6 +117,15 @@ const ended = (p: ChildProcess) =>
     if (p.exitCode !== null) resolve(p.exitCode);
     else p.once('exit', resolve);
   });
+/** Waits for a program to end, and ends it when it does not: what it wrote is kept, second by second. */
+async function endWithin(p: ChildProcess, seconds: number): Promise<void> {
+  const timer = setTimeout(() => {
+    log('it did not end when asked');
+    killTree(p.pid);
+  }, seconds * 1000);
+  await ended(p);
+  clearTimeout(timer);
+}
 let failure = '';
 let words = '';
 const hear = (p: ChildProcess) =>
@@ -142,7 +156,7 @@ async function game(): Promise<Running> {
       area,
       out: join(video, 'game.mkv'),
     }),
-    { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true },
+    { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true },
   );
   hear(picture);
   // Capture alone runs above normal: it costs little, and must not miss its ticks when the game takes every core.
@@ -171,7 +185,7 @@ async function game(): Promise<Running> {
         '2',
         wav,
       ],
-      { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true },
+      { stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true },
     );
     audioStartMs = gameStartMs;
   } else if (c.python) {
@@ -198,7 +212,7 @@ async function game(): Promise<Running> {
         if (p && p.exitCode === null) {
           p.stdin?.on('error', () => {});
           p.stdin?.write('q');
-          await ended(p);
+          await endWithin(p, 20);
         }
       appendFileSync(
         join(c.folder, 'marks.jsonl'),
@@ -269,7 +283,12 @@ function withApp(): Running {
   return {
     main: p,
     finish: async () => {
-      await ended(p);
+      // The skill ends on the same file, but clears it while it starts: say it until it is heard.
+      const say = setInterval(() => {
+        writeFileSync(stopFile, '');
+      }, 500);
+      await endWithin(p, 300);
+      clearInterval(say);
     },
   };
 }

@@ -6,7 +6,7 @@ const RULES = `Rules of the cut. The edit engine refuses a cut that breaks the f
 3. Real time everywhere. Only clips whose phase contains "Taxi" may have speed above 1 (4 to 6 on straights). Cut dead time out instead: split around the wait.
 4. Every shot listed under LOCKED was set up by the pilot for the film: one clip must cover each from start to end, at speed 1. Never drop, cut into or speed one up.
 5. No clip under 1 s, and none past the end of its take.
-6. Someone who has never flown must always know where the flight is. Give the first clip of each part a phase; add a title or a short sub only when it tells the viewer something the picture does not. Use only facts given here or visible in the frames.
+6. Someone who has never flown must always know where the flight is. Give the first clip of each part a phase; add a title or a short sub only when it tells the viewer something the picture does not. Use only facts given here or visible in the frames. Before you answer, check every title, sub and phase against the frames of its own clip: a claim the picture contradicts (land out of sight, sunset, runway ahead) spoils the film.
 7. The aircraft is the star. Prefer exteriors and marked moments; keep takeoff and landing whole. Vary the framing; no clip that repeats the one before it.
 8. No hand-flown camera drift, menus, pauses or frozen picture. The PROBLEMS list says where the picture froze.
 9. pip shows the pilot's app: "auto" unless there is a reason; "off" on exteriors.
@@ -36,6 +36,20 @@ export function flightFacts(
   const part = (name: string, list: FlightView['moments']) => {
     if (list.length) rows.push(name, ...list.slice(0, 250).map(line));
   };
+  // A height about every half minute, so titles can state it.
+  let last = -Infinity;
+  let take = '';
+  const heights: string[] = [];
+  for (const p of v.profile) {
+    if (p.seg === take && p.t - last < Math.max(30, v.seconds / 100)) continue;
+    heights.push(
+      `${p.seg === take ? '' : `${p.seg}: `}${p.t.toFixed(0)}=${Math.round(p.alt / 10) * 10}`,
+    );
+    take = p.seg;
+    last = p.t;
+  }
+  if (heights.length)
+    rows.push('ALTITUDE (measured: seconds=feet above sea level)', heights.join(' '));
   if (v.best.length)
     rows.push(
       'LOCKED',
@@ -112,7 +126,7 @@ export function notePrompt(facts: string, cut: Cut, note: string): string {
 
 THE NOTE: ${JSON.stringify(note)}
 
-Name clips by their id (c1, c2…). "after": null puts a clip right after the intro. The intro and outro can't be changed this way: say so if the note needs it. If the note can't be done with this footage, propose nothing and say why.
+Name clips by their id (c1, c2…). "after": null puts a clip right after the intro. The intro and outro can be changed too, by the ids "intro" and "outro" (in, out, title, sub, within their own take), but not moved or removed. If the note can't be done with this footage, propose nothing and say why.
 
 ${RULES}
 
@@ -124,7 +138,7 @@ ${cutText(cut)}
 }
 
 export function criticPrompt(facts: string, cut: Cut): string {
-  return `You are a demanding film critic who is shown the plan of a flight film before it is rendered. You did not make it. Say what a viewer would feel: where it drags, what is never explained, whether the opening earns attention, whether the ending lands, repeated shots, missing payoffs. Judge only what the plan and the facts show. At most 8 findings, the most serious first; if it is good, say so and give few. "fix" is one instruction the pilot could send to the editor as it is.
+  return `You are a demanding film critic who is shown the plan of a flight film before it is rendered. You did not make it. Say what a viewer would feel: where it drags, what is never explained, whether the opening earns attention, whether the ending lands, repeated shots, missing payoffs. Judge only what the plan and the facts show. At most 8 findings, the most serious first; if it is good, say so and give few. "fix" is one instruction the pilot could send to the editor as it is; the editor can trim, retitle, add, move and remove clips and change the intro and outro, but the edit always ends on the outro.
 
 ${facts}
 

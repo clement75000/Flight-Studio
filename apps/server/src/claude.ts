@@ -64,6 +64,8 @@ export interface Ask {
   readonly text: string;
   /** `none`: words only. `look`: may read this flight's files. `publish`: may run the studio skill. */
   readonly may: 'none' | 'look' | 'publish';
+  /** Whose colours and profile the studio scripts use. */
+  readonly product?: string;
   readonly schema?: z.ZodType;
   readonly session?: Session;
   readonly step: Step;
@@ -114,7 +116,7 @@ export function argsFor(
     '--strict-mcp-config',
   ];
   if (a.may === 'none') args.push('--tools', '');
-  if (a.may === 'look') args.push('--tools', 'Read', '--allowedTools', 'Read');
+  if (a.may === 'look') args.push('--tools', 'Read', '--allowedTools', 'Read(./studio/sheets/**)');
   if (a.may === 'publish')
     args.push(
       '--permission-mode',
@@ -124,8 +126,11 @@ export function argsFor(
       '--allowedTools',
       PUBLISH_TOOLS.join(','),
     );
-  if (a.schema)
-    args.push('--json-schema', JSON.stringify(z.toJSONSchema(a.schema, { io: 'input' })));
+  if (a.schema) {
+    // Claude Code refuses a schema that names its dialect.
+    const { $schema: _dialect, ...schema } = z.toJSONSchema(a.schema, { io: 'input' });
+    args.push('--json-schema', JSON.stringify(schema));
+  }
   if (a.session?.id) args.push('--resume', a.session.id);
   if (o.model) args.push('--model', o.model);
   if (o.cap) args.push('--max-budget-usd', String(o.cap));
@@ -154,6 +159,7 @@ export async function ask(config: Config, dir: string, a: Ask): Promise<Answer> 
     ...process.env,
     FFMPEG: config.tools.ffmpeg,
     FFPROBE: config.tools.ffprobe,
+    ...(a.product ? { MEDIA_PRODUCT: a.product } : {}),
   };
   for (const k of ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SSE_PORT'])
     Reflect.deleteProperty(env, k);
@@ -222,10 +228,11 @@ export async function ask(config: Config, dir: string, a: Ask): Promise<Answer> 
   );
   const totals: Usage = { ...(a.session?.totals ?? {}), ...(result?.modelUsage ?? {}) };
   mkdirSync(join(dir, 'studio'), { recursive: true });
+  const at = Date.now(); // one time per request: it may use more than one model
   for (const r of spentSince(result?.modelUsage ?? {}, a.session?.totals ?? {}))
     appendFileSync(
       join(dir, 'studio', 'spent.jsonl'),
-      `${JSON.stringify({ what: a.what, ...r, at: Date.now() })}\n`,
+      `${JSON.stringify({ what: a.what, ...r, at })}\n`,
     );
   if (!result)
     throw new Error(
