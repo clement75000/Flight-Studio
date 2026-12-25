@@ -29,4 +29,4 @@ One test file: `pnpm vitest run apps/server/src/path.test.ts`. pnpm is pinned in
 - The main server stays on 127.0.0.1. A new route is not for the phone unless it is in `liveRoutes` (ADR 0006).
 - Colours live only in `apps/web/src/theme.css`: yellow is Claude's proposals, red is recording. Contrast is tested.
 - Words on screen: plain, sentence case, no jargon. Errors say what happened and what to do.
-- Conventional Commits with a scope. Branch from `dev`, PR to `dev`; releases merge `dev` into `main`.
+- Conventional Commits with a scope. `main` is the only lasting branch: branch from it, PR to it, and merge only when CI is green. A release is a version bump and a `v*` tag on `main`.
