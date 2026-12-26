@@ -10,6 +10,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import type { Check } from '@flight-studio/core';
 import { findFfmpeg } from '@flight-studio/media';
 import { argsFor, spentSince } from './claude';
 import { TestServer } from './testing';
@@ -44,6 +45,11 @@ it('takes a flights folder as File Explorer copies it, and says when it is gone'
   expect(check()?.state).toBe('ok');
   rmSync(dir, { recursive: true });
   expect(check()).toMatchObject({ state: 'bad', text: dir });
+  // Record says it too, instead of an error of the system.
+  const before = await s.call<Check[]>('POST', '/api/record/check', { mode: 'game' });
+  expect(before.status).toBe(200);
+  expect(before.body.find((c) => c.id === 'library')?.fix).toMatch(/can’t be found/);
+  expect(before.body.some((c) => c.id === 'disk')).toBe(false);
   expect((await put(was)).status).toBe(200);
 });
 

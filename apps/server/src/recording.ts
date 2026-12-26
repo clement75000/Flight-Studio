@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import {
@@ -12,6 +12,7 @@ import {
 import { isRemoteCockpit, run, type RecorderConfig } from '@flight-studio/media';
 import { simulatorAnswers } from '@flight-studio/sim';
 import { readJson, writeWhole, type Config } from './config';
+import { disk } from './disk';
 import { readLines, type Flights } from './flights';
 import { HELD, type Jobs } from './jobs';
 import { Refused, said } from './refused';
@@ -137,10 +138,9 @@ export class Recordings {
           : c,
       );
     const { settings } = this.config;
-    if (settings.library) {
-      const s = statfsSync(settings.library);
-      checks.push(diskCheck(s.bavail * s.bsize));
-    }
+    // A folder that is gone has no room to tell of: its own check says so.
+    const free = settings.library ? await disk.free(settings.library) : null;
+    if (free !== null) checks.push(diskCheck(free));
     const sim = this.config.mock || connected || (await simulatorAnswers());
     checks.push({
       id: 'simulator',
