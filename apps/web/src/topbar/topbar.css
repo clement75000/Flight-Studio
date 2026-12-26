@@ -113,7 +113,7 @@
     justify-content: space-between;
   }
   /* While the server answers, its sign is enough here. */
-  .bar-key:not(.chats-key) .word:not(.server-ok) {
+  .bar-key:not(.claude-key) .word:not(.server-ok) {
     display: inline;
   }
   /* Not shown, still said. */

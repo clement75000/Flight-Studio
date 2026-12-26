@@ -8,7 +8,7 @@ export function Limits({ limits, month }: Pick<UsageReport, 'limits' | 'month'>)
   const now = useNow();
   const cap = useAppState().data?.settings.cap ?? null;
   return (
-    <div className="stack">
+    <div className="two aside">
       <Panel title="Your plan’s limits">
         {limits.length === 0 ? (
           <p>

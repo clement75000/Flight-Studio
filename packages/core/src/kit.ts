@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 /** Reads the studio skill's copy files (publish/*.md) into parts to paste. Odd files never throw. */
 export interface CopyPart {
   readonly label: string;
@@ -13,6 +15,23 @@ export interface CopyPiece {
   readonly parts: readonly CopyPart[];
   readonly holes: readonly string[];
 }
+
+/** What the user settled on for posting. The kit's own files are never changed. */
+export const kitChoicesSchema = z.object({
+  /** The chosen title of each piece, by the piece's file: its words, as Claude wrote them. */
+  titles: z.record(z.string().max(200), z.string().max(500)).default({}),
+  /** The file of the chosen thumbnail of each piece. */
+  pictures: z.record(z.string().max(200), z.string().max(500)).default({}),
+  /** What goes in place of `[LIVERY AUTHOR]` and the like, by that name. */
+  fills: z.record(z.string().max(200), z.string().max(500)).default({}),
+});
+export type KitChoices = z.infer<typeof kitChoicesSchema>;
+/** A text with what the user filled in. What is still open stays as it was. */
+export const fillIn = (text: string, fills: KitChoices['fills']): string =>
+  Object.entries(fills).reduce(
+    (now, [hole, by]) => (by.trim() ? now.replaceAll(hole, () => by.trim()) : now),
+    text,
+  );
 
 const LIMITS: readonly [RegExp, number][] = [
   [/hashtag/i, 2200],
@@ -38,6 +57,10 @@ export function tagCount(text: string): number {
   );
 }
 
+/** How long a part is, the way the site it is for counts it. */
+export const partCount = (label: string, text: string): number =>
+  /tags/i.test(label) && !/hashtag/i.test(label) ? tagCount(text) : text.length;
+
 export function readCopy(file: string, text: string): CopyPiece {
   const lines = text.replaceAll('\r', '').split('\n');
   const title =
@@ -56,11 +79,10 @@ export function readCopy(file: string, text: string): CopyPiece {
     if (!clean.trim()) return;
     const n = (seen.get(name) ?? 0) + 1;
     seen.set(name, n);
-    const isTags = /tags/i.test(name) && !/hashtag/i.test(name);
     parts.push({
       label: n > 1 ? `${name} ${n}` : name,
       text: clean,
-      count: isTags ? tagCount(clean) : clean.length,
+      count: partCount(name, clean),
       limit: LIMITS.find(([r]) => r.test(name))?.[1] ?? null,
     });
   };

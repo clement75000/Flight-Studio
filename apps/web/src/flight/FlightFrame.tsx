@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useOutletContext, useParams } from 'react-router';
-import type { FlightView, Job, JobKind } from '@flight-studio/core';
-import { useChatWindows } from '../chat/state';
+import type { FlightView, Job } from '@flight-studio/core';
+import { useClaude, usePanel, waitKey } from '../chat/state';
+import { FAILED } from '../flights/words';
 import {
   blocks,
   call,
@@ -17,21 +18,13 @@ import { dollars } from '../shared/format';
 import { errorText, Key, Trouble, Working } from '../shared/ui';
 import { MakeAgain } from '../storage/MakeAgain';
 
-const FAILED: Partial<Record<JobKind, string>> = {
-  import: 'What came with the cut could not be prepared',
-  prepare: 'The footage could not be prepared',
-  cut: 'The first cut was not made',
-  note: 'The note was not answered',
-  critic: 'The critic did not answer',
-  render: 'The film was not rendered',
-  publish: 'The publish kit was not made',
-};
 export const useView = (): FlightView => useOutletContext<FlightView>();
 
 export function FlightFrame() {
   const { id = '' } = useParams();
   const { data, error } = useFlight(id);
   const job = useJob(id);
+  const claude = usePanel(id);
   if (blocks(error, data))
     return (
       <main className="page">
@@ -58,10 +51,13 @@ export function FlightFrame() {
           {job.chat && (
             <Key
               onClick={() => {
-                if (job.chat) useChatWindows.getState().show(id, job.chat);
+                const { talk, turnTo } = useClaude.getState();
+                if (job.chat) talk(id, job.chat);
+                turnTo('talk', waitKey(id, data));
+                claude.show(true);
               }}
             >
-              Show the chat
+              Follow it
             </Key>
           )}
         </Working>

@@ -1,10 +1,14 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { create } from 'zustand';
 import { Link, useSearchParams } from 'react-router';
-import type { Check, Health, Recording, RecordMode } from '@flight-studio/core';
+import type { Check, Health, LandingChoice, Recording, RecordMode } from '@flight-studio/core';
 import { call, keys, post, queries, useAppState, useFlight } from '../shared/api';
-import { Checks, errorText, Field, Key, Panel, Trouble } from '../shared/ui';
+import { LANDING } from '../settings/landing';
+import { Choice } from '../shared/Choice';
+import { Checks, errorText, Field, Fine, Key, Panel, Trouble, Working } from '../shared/ui';
+import { Usual } from '../usage/Usual';
+import { AfterLanding } from './AfterLanding';
 import { Live } from './Live';
 import { Director } from './Plan';
 
@@ -23,7 +27,7 @@ export function RecordPage() {
   const flight = params.get('flight');
   const r = state?.recording ?? null;
   if (r && ['starting', 'recording', 'finishing'].includes(r.state))
-    return <Live r={r} d={state?.director ?? null} />;
+    return <Live r={r} d={state?.director ?? null} marks={state?.marks ?? 0} />;
   if (!state?.settings.library)
     return (
       <main className="page narrow">
@@ -40,16 +44,21 @@ export function RecordPage() {
 const useDraft = create<{
   mode: RecordMode;
   title: string;
-  set: (d: { mode?: RecordMode; title?: string }) => void;
-}>((set) => ({ mode: 'game', title: '', set }));
+  brief: string;
+  set: (d: { mode?: RecordMode; title?: string; brief?: string }) => void;
+}>((set) => ({ mode: 'game', title: '', brief: '', set }));
 
 function Before({ last, flight }: { last: Recording | null; flight: string | null }) {
-  const { mode, title, set } = useDraft();
+  const { mode, title, brief, set } = useDraft();
+  const known = useFlight(flight ?? '', flight !== null).data;
+  // Work that begins or ends changes the answer at once.
+  const busy = useAppState().data?.jobs.filter((j) => j.state === 'running').length ?? 0;
   const checks = useQuery({
-    queryKey: ['checks', mode],
+    queryKey: ['checks', mode, busy],
     queryFn: () => post<Check[]>('/api/record/check', { mode }),
     refetchInterval: 5000,
     staleTime: 0,
+    placeholderData: keepPreviousData,
   });
   const test = useQuery({
     queryKey: ['test', last?.beat],
@@ -58,35 +67,30 @@ function Before({ last, flight }: { last: Recording | null; flight: string | nul
   });
   const start = useMutation({
     mutationFn: (o: { test: boolean }) =>
-      post<Recording>('/api/record/start', { mode, title, flight, ...o }),
+      post<Recording>('/api/record/start', { mode, title, brief, flight, ...o }),
+    onSuccess: (r) => {
+      if (!r.test) set({ title: '', brief: '' });
+    },
     onSettled: () => queries.invalidateQueries({ queryKey: keys.state }),
   });
-  const blocked = checks.data?.some((c) => c.state === 'bad') ?? true;
+  const list = checks.data;
+  const bad = list?.filter((c) => c.state === 'bad') ?? [];
+  const blocked = !list || bad.length > 0;
+  const says = checks.error
+    ? 'The checks could not be made'
+    : !list
+      ? 'Checking'
+      : bad.length === 0
+        ? 'Ready to record'
+        : bad.length === 1
+          ? '1 thing to do first'
+          : `${bad.length} things to do first`;
   return (
-    <main className="page">
+    <main className="page record">
       <h1>{flight ? <AnotherTake id={flight} /> : 'Record a flight'}</h1>
-      {last && !last.test && <Ended r={last} />}
-      <div className="two">
+      {last && !last.test && <AfterLanding r={last} />}
+      <div className="two aside">
         <div className="stack">
-          <fieldset className="modes">
-            <legend>What to film</legend>
-            {MODES.map((m) => (
-              <label key={m.id} className={mode === m.id ? 'on' : ''}>
-                <input
-                  type="radio"
-                  name="mode"
-                  checked={mode === m.id}
-                  onChange={() => {
-                    set({ mode: m.id });
-                  }}
-                />
-                <span>
-                  <strong>{m.name}</strong>
-                  <span className="quiet">{m.text}</span>
-                </span>
-              </label>
-            ))}
-          </fieldset>
           {!flight && (
             <Field label="Name of the flight" hint="You can change it later.">
               <input
@@ -99,50 +103,149 @@ function Before({ last, flight }: { last: Recording | null; flight: string | nul
               />
             </Field>
           )}
+          {!flight && (
+            <Field
+              label="What is this film about? (optional)"
+              hint="Claude keeps to it when it plans the shots and makes the cut."
+            >
+              <textarea
+                rows={2}
+                maxLength={2000}
+                value={brief}
+                onChange={(e) => {
+                  set({ brief: e.target.value });
+                }}
+                placeholder="Lisbon to Madeira at sunset. The famous approach is the payoff."
+              />
+            </Field>
+          )}
+          <Choice
+            legend="What to film"
+            name="mode"
+            options={MODES}
+            value={mode}
+            choose={(m) => {
+              set({ mode: m });
+            }}
+          />
           {mode === 'app' && <Pairing />}
-          <Director />
-          {start.error && <Trouble>{errorText(start.error)}</Trouble>}
-          <div className="row">
-            <Key
-              big
-              look="record"
-              disabled={blocked || start.isPending}
-              onClick={() => {
-                start.mutate({ test: false });
-              }}
-            >
-              Start recording
-            </Key>
-            <Key
-              big
-              disabled={blocked || start.isPending}
-              onClick={() => {
-                start.mutate({ test: true });
-              }}
-            >
-              Test for 10 seconds
-            </Key>
-          </div>
+          <Director brief={flight ? (known?.brief ?? '') : brief} />
+        </div>
+        <aside className="stack" id="ready">
+          <Ready list={list} error={checks.error} says={says} />
           {last?.test &&
             (last.state === 'failed' ? (
               <Trouble>{last.message}</Trouble>
             ) : (
               test.data?.health && <Verdict h={test.data.health} />
             ))}
-        </div>
-        <Panel title="Before you start">
-          {checks.error ? (
-            <Trouble>{errorText(checks.error)}</Trouble>
-          ) : checks.data ? (
-            <Checks list={checks.data} />
+          {!known?.cut && <WhenYouLand />}
+        </aside>
+      </div>
+      {/* Wherever the page is, its keys are under the hand. */}
+      <div className="foot-bar">
+        {start.error && <Trouble>{errorText(start.error)}</Trouble>}
+        <strong className="grow" role="status">
+          {bad.length === 0 ? (
+            says
           ) : (
-            <p className="quiet">Checking…</p>
+            <Key
+              look="quiet"
+              onClick={() => {
+                document.getElementById('ready')?.scrollIntoView({ block: 'center' });
+              }}
+            >
+              {says}
+            </Key>
           )}
-        </Panel>
+        </strong>
+        <Key
+          big
+          disabled={blocked || start.isPending}
+          onClick={() => {
+            start.mutate({ test: true });
+          }}
+        >
+          Test for 10 seconds
+        </Key>
+        <Key
+          big
+          look="record"
+          disabled={blocked || start.isPending}
+          onClick={() => {
+            start.mutate({ test: false });
+          }}
+        >
+          Start recording
+        </Key>
       </div>
     </main>
   );
 }
+
+/** Only what needs doing, and work that has to end first, with its Stop key. What is fine is one press away. */
+function Ready({
+  list,
+  error,
+  says,
+}: {
+  list: readonly Check[] | undefined;
+  error: Error | null;
+  says: string;
+}) {
+  const jobs = useAppState().data?.jobs.filter((j) => j.state === 'running') ?? [];
+  const todo = list?.filter((c) => c.state === 'bad' && c.id !== 'work') ?? [];
+  const fine = list?.filter((c) => c.state !== 'bad') ?? [];
+  return (
+    <Panel title={says}>
+      {error && <Trouble>{errorText(error)}</Trouble>}
+      {todo.length > 0 && <Checks list={todo} />}
+      {jobs.map((j) => (
+        <div key={j.id} className="stack">
+          <p>The simulator needs the PC for itself. This has to end first:</p>
+          <Working job={j} />
+        </div>
+      ))}
+      <Fine list={fine} />
+    </Panel>
+  );
+}
+
+function WhenYouLand() {
+  const landing = useAppState().data?.settings.landing;
+  // Shown from the press on, until the server's own answer is here.
+  const [picked, setPicked] = useState<LandingChoice | null>(null);
+  const save = useMutation({
+    mutationFn: (to: LandingChoice) => call('PUT', '/api/settings', { landing: to }),
+    onSettled: async () => {
+      await queries.invalidateQueries({ queryKey: keys.state });
+      setPicked(null);
+    },
+  });
+  return (
+    <>
+      <Choice
+        className="one"
+        legend="When you land"
+        name="landing"
+        options={LANDING}
+        value={picked ?? landing}
+        choose={(to) => {
+          setPicked(to);
+          save.mutate(to);
+        }}
+      />
+      {save.error && <Trouble>{errorText(save.error)}</Trouble>}
+      <Usual
+        of={[
+          { kind: 'First cut', name: 'First cut' },
+          { kind: 'Critic', name: 'Critic' },
+        ]}
+      />
+    </>
+  );
+}
+
 const AnotherTake = ({ id }: { id: string }) => (
   <>Another take of {useFlight(id).data?.title ?? 'this flight'}</>
 );
@@ -161,22 +264,6 @@ export const Verdict = ({ h }: { h: Health }) => (
     </p>
   </div>
 );
-
-const Ended = ({ r }: { r: Recording }) => {
-  const link = (
-    <Link className="key" to={`/flight/${encodeURIComponent(r.flight)}`}>
-      Open the flight
-    </Link>
-  );
-  return r.state === 'failed' || r.message ? (
-    <Trouble action={link}>{r.message || 'The recording failed.'}</Trouble>
-  ) : (
-    <div className="verdict">
-      <p>Your last recording is saved.</p>
-      {link}
-    </div>
-  );
-};
 
 function Pairing() {
   const [code, setCode] = useState('');

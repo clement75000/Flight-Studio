@@ -25,6 +25,7 @@ describe('what may be removed', () => {
       'studio/takes/01-take.json': 'previews',
       'studio/takes/01-take.copied': 'previews',
       'studio/sheets/01-take-1.jpg': 'sheets',
+      'studio/sheets/_film-2.jpg': 'sheets',
       'edit/clip-00.mp4': 'work',
       'edit/join-01.mp4': 'work',
       'edit/join.wav': 'work',

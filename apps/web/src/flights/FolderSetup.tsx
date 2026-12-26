@@ -51,8 +51,9 @@ export function FolderSetup() {
         <Checks list={tools.filter((t) => t.id !== 'library')} />
       </Panel>
       <p className="quiet">
-        Everything stays on this computer. Claude sees small pictures and the log of a flight only
-        when you ask it for something. Nothing is ever uploaded for you.
+        Your recordings stay on this computer, and nothing is ever posted for you. Claude is sent
+        small pictures and the log of a flight after you land, to make a first cut, and when you ask
+        it for something. Under Settings you can turn off what happens after landing.
       </p>
     </main>
   );

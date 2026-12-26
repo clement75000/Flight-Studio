@@ -1,0 +1,157 @@
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import type { Recording } from '@flight-studio/core';
+import { TestServer, until } from './testing';
+
+const s = new TestServer();
+s.byItself = 'critic';
+const log = join(s.tmp, 'asked.jsonl');
+beforeAll(async () => {
+  process.env['FAKE_LOG'] = log;
+  await s.start();
+});
+beforeEach(() => {
+  writeFileSync(log, '');
+  Reflect.deleteProperty(process.env, 'FAKE_SIGNED_OUT');
+});
+afterAll(async () => {
+  Reflect.deleteProperty(process.env, 'FAKE_LOG');
+  Reflect.deleteProperty(process.env, 'FAKE_SIGNED_OUT');
+  await s.clear();
+});
+
+const asked = () =>
+  readFileSync(log, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as { args: string[]; text: string });
+const kinds = (id: string) => s.jobs.list.filter((j) => j.flight === id).map((j) => j.kind);
+/** Nothing waits or runs any more. */
+const quiet = (id: string) => until(() => !s.jobs.working(id) && s.jobs.list.length > 0);
+let flight = '';
+
+it('makes the cut and the critique by itself, with what the pilot said', async () => {
+  const rec = (
+    await s.call<Recording>('POST', '/api/record/start', {
+      mode: 'game',
+      title: 'Lisbon to Madeira',
+      brief: 'My first landing in Madeira',
+    })
+  ).body;
+  flight = rec.flight;
+  await until(() => s.recordings.now?.state === 'recording' && s.recordings.now.bytes > 0);
+  await new Promise((r) => setTimeout(r, 7000));
+  await s.call('POST', '/api/record/stop', {});
+  const v = await until(async () => {
+    const x = await s.view(flight);
+    return x.critique && !s.jobs.working(flight) && x;
+  }, 45_000);
+  expect(kinds(flight)).toEqual(['prepare', 'cut', 'critic']);
+  expect(v).toMatchObject({ fresh: true, landing: [], held: '', changes: 1 });
+  expect(v.brief).toBe('My first landing in Madeira');
+  const [first, , critic] = asked();
+  expect(first?.text).toContain('The pilot asks: My first landing in Madeira');
+  // The critic looks at the film itself, and may do nothing but look.
+  expect(critic?.text).toContain('studio/sheets/_film-1.jpg');
+  expect(critic?.args[critic.args.indexOf('--tools') + 1]).toBe('Read');
+  expect(existsSync(join(v.folder, 'studio', 'sheets', '_film-1.jpg'))).toBe(true);
+  // What it would mend waits: the film is as it was.
+  expect(v.proposal?.ops).toMatchObject([{ op: 'change', clip: 'c2' }]);
+  expect(v.cut?.clips[1]?.title).toBe('Rotation');
+}, 90_000);
+
+it('is seen once, and never made again over a cut that is there', async () => {
+  await s.call('POST', `/api/flights/${flight}/seen`, {});
+  expect((await s.view(flight)).fresh).toBe(false);
+  const before = await s.view(flight);
+  s.landing.ended({ ...s.recordings.now!, test: false, state: 'done' });
+  await quiet(flight);
+  expect(asked()).toEqual([]);
+  expect((await s.view(flight)).revision).toBe(before.revision);
+});
+
+it('keeps what was accepted and rejected, and learns from it when asked', async () => {
+  await s.run(flight, 'note', 'Shorter taxi');
+  const { proposal } = await s.view(flight);
+  expect(proposal?.ops).toHaveLength(2);
+  await s.call('POST', `/api/flights/${flight}/proposal/decide`, { accepted: [0] });
+  let v = await s.view(flight);
+  expect(v).toMatchObject({ proposal: null, choices: 2, styleOffer: null });
+  expect((await s.run(flight, 'style')).error).toBe('');
+  const text = asked().at(-1)?.text ?? '';
+  expect(text).toContain('ASKED FOR: "Shorter taxi"');
+  expect(text).toMatch(/ACCEPTED: .*\n- REJECTED: /);
+  v = await s.view(flight);
+  expect(v.choices).toBe(0);
+  expect(v.styleOffer?.style).toContain('Keep the taxi short.');
+  expect(s.config.settings.style).toBe('');
+  await s.call('POST', `/api/flights/${flight}/style`, { style: 'Keep the taxi short.' });
+  expect((await s.view(flight)).styleOffer).toBeNull();
+  await s.run(flight, 'critic');
+  expect(asked().at(-1)?.text).toContain('HOUSE STYLE, for every film of theirs');
+  // Nothing left to learn: Claude is not asked.
+  expect((await s.run(flight, 'style')).state).toBe('failed');
+}, 40_000);
+
+/** The same flight, prepared and without a cut, as after a landing. */
+const landed = (steps: ('cut' | 'critic')[]) => {
+  const dir = s.flights.folder(flight);
+  for (const f of ['edl.json', 'studio/critique.json', 'studio/proposal.json'])
+    rmSync(join(dir, f), { force: true });
+  s.flights.setMeta(flight, { landing: steps, held: '' });
+};
+
+it('goes on after a restart, one step at a time', async () => {
+  landed(['cut', 'critic']);
+  s.landing.resume();
+  await until(async () => (await s.view(flight)).critique !== null, 30_000);
+  await quiet(flight);
+  expect(s.flights.meta(flight).landing).toEqual([]);
+}, 40_000);
+
+it('does not ask again for a cut that was cut short', async () => {
+  // As a crash leaves it: the cut was taken off the list before Claude was asked.
+  landed(['critic']);
+  s.landing.resume();
+  await until(() => s.flights.meta(flight).landing.length === 0);
+  expect(asked()).toEqual([]);
+});
+
+it('stops for good when the user stops it', async () => {
+  landed(['cut', 'critic']);
+  s.landing.resume();
+  const job = await until(() =>
+    s.jobs.list.find((j) => j.kind === 'cut' && ['waiting', 'running'].includes(j.state)),
+  );
+  await s.call('POST', `/api/jobs/${job.id}/stop`, {});
+  await quiet(flight);
+  expect(s.flights.meta(flight).landing).toEqual([]);
+  expect((await s.view(flight)).critique).toBeNull();
+});
+
+it('says why it holds back, and still does what is asked', async () => {
+  landed(['cut', 'critic']);
+  process.env['FAKE_SIGNED_OUT'] = '1';
+  s.landing.resume();
+  await until(async () => (await s.view(flight)).held.includes('not signed in'));
+  Reflect.deleteProperty(process.env, 'FAKE_SIGNED_OUT');
+  landed(['cut', 'critic']);
+  s.config.save({ monthly: 1 });
+  s.landing.resume();
+  await until(async () => (await s.view(flight)).held.includes('amount for this month'));
+  expect(asked()).toEqual([]);
+  expect((await s.run(flight, 'cut', 'Calm')).error).toBe('');
+  expect(await s.view(flight)).toMatchObject({ held: '', fresh: false, brief: 'Calm' });
+  expect(s.jobs.list.filter((j) => j.state === 'waiting')).toEqual([]);
+}, 30_000);
+
+it('a test, and a recording that broke off, ask nothing of Claude', async () => {
+  landed([]);
+  const r = { ...s.recordings.now!, flight };
+  s.landing.ended({ ...r, test: true, state: 'done' });
+  expect(s.flights.meta(flight).landing).toEqual([]);
+  s.landing.ended({ ...r, test: false, state: 'failed' });
+  await quiet(flight);
+  expect(asked()).toEqual([]);
+});

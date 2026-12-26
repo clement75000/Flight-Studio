@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { z } from 'zod';
 import {
   recordingSchema,
   type Check,
@@ -11,7 +12,7 @@ import {
 import { isRemoteCockpit, run, type RecorderConfig } from '@flight-studio/media';
 import { simulatorAnswers } from '@flight-studio/sim';
 import { readJson, writeWhole, type Config } from './config';
-import type { Flights } from './flights';
+import { readLines, type Flights } from './flights';
 import { HELD, type Jobs } from './jobs';
 import { Refused, said } from './refused';
 
@@ -157,7 +158,7 @@ export class Recordings {
   }
 
   start(
-    o: { flight: string | null; title: string; mode: RecordMode; test: boolean },
+    o: { flight: string | null; title: string; brief?: string; mode: RecordMode; test: boolean },
     jobs: Jobs,
   ): Recording {
     if (this.on) throw new Refused(409, 'A recording is already running.');
@@ -173,7 +174,10 @@ export class Recordings {
     const flight = o.test ? 'test' : (o.flight ?? this.flights.create(o.title || 'Flight'));
     const folder = o.test ? join(this.config.data, 'test') : this.flights.folder(flight);
     if (o.test) rmSync(folder, { recursive: true, force: true });
-    else this.flights.adoptPlan(flight);
+    else {
+      this.flights.adoptPlan(flight);
+      if (o.brief) this.flights.setMeta(flight, { brief: o.brief });
+    }
     mkdirSync(folder, { recursive: true });
     rmSync(join(folder, 'STOP'), { force: true }); // here, not in the recorder: Stop may be pressed while it starts
     const n = o.test ? 1 : this.flights.marks(flight).length + 1;
@@ -259,6 +263,12 @@ export class Recordings {
     const dir = join(this.folderOf(r), 'logs');
     mkdirSync(dir, { recursive: true });
     appendFileSync(join(dir, `${r.take}.marks.jsonl`), `${JSON.stringify({ at: Date.now() })}\n`);
+  }
+  /** How many moments were marked in the take that runs. */
+  get marks(): number {
+    const r = this.now;
+    if (!r || !this.isOn(r)) return 0;
+    return readLines(join(this.folderOf(r), 'logs', `${r.take}.marks.jsonl`), z.object({})).length;
   }
   testHealth(): Health | null {
     return (

@@ -1,0 +1,113 @@
+import { landingSteps, type LandingStep, type Recording } from '@flight-studio/core';
+import type { Step } from '@flight-studio/media';
+import { FIRST_WORDS } from './chat-routes';
+import type { Chats } from './chats';
+import { signedIn } from './claude';
+import type { Config } from './config';
+import type { Flights } from './flights';
+import type { Jobs } from './jobs';
+import type { Studio } from './studio';
+import type { Usage } from './usage';
+
+export interface LandingParts {
+  readonly config: Config;
+  readonly flights: Flights;
+  readonly jobs: Jobs;
+  readonly studio: Studio;
+  readonly chats: Chats;
+  readonly usage: Usage;
+}
+
+/**
+ * What happens by itself when a flight has landed (ADR 0010): the footage is prepared, then Claude makes the first
+ * cut and looks at it as a critic, as far as the user chose. What is left to do is in the flight's own file, so it
+ * goes on after a restart. A step is taken off that list before Claude is asked: nothing is ever paid for twice.
+ */
+export class Landing {
+  constructor(private readonly p: LandingParts) {}
+
+  /** A recording has ended. A test, and one that broke off, ask nothing of Claude. */
+  ended(r: Recording): void {
+    if (r.test || r.state === 'starting') return;
+    const { config, flights, jobs } = this.p;
+    if (r.state === 'done' && !flights.revision(r.flight))
+      flights.setMeta(r.flight, { landing: landingSteps(config.settings.landing), held: '' });
+    try {
+      jobs.add(r.flight, 'prepare', (s) => this.prepare(r.flight, s));
+    } catch {
+      /* already waiting: that job goes on with the rest too */
+    }
+  }
+  /** Every preparation goes through here, whoever asked for it. */
+  async prepare(id: string, step: Step, asked = false): Promise<void> {
+    await this.p.studio.prepare(id, step, asked);
+    await this.goOn(id);
+  }
+  /** After a restart: preparations that were cut short, and flights that were prepared and wait for Claude. */
+  resume(): void {
+    const { flights, jobs } = this.p;
+    const unprepared = flights.unprepared();
+    for (const id of unprepared) jobs.add(id, 'prepare', (s) => this.prepare(id, s));
+    for (const f of flights.list())
+      if (f.landing.length && !unprepared.includes(f.id)) void this.goOn(f.id);
+  }
+  /** The user stopped it, or does it by hand: the rest is theirs. */
+  forget(id: string): void {
+    if (this.p.flights.meta(id).landing.length) this.p.flights.setMeta(id, { landing: [] });
+  }
+
+  private async goOn(id: string): Promise<void> {
+    const { flights, jobs, chats } = this.p;
+    const [next] = flights.meta(id).landing;
+    if (!next) return;
+    const cut = flights.revision(id) !== '';
+    // A cut that is there is somebody's work. And a critic needs one.
+    if (cut !== (next === 'critic') || flights.takes(id).some((t) => !t.ready)) {
+      this.forget(id);
+      return;
+    }
+    const held = await this.held();
+    if (held) {
+      flights.setMeta(id, { landing: [], held });
+      return;
+    }
+    const words = next === 'cut' ? flights.meta(id).brief : '';
+    try {
+      jobs.check(id, next);
+      const first = FIRST_WORDS[next](words);
+      const chat = chats.open(id, next, first.title, first.text);
+      jobs.add(id, next, (s) => this.work(id, next, chat, words, s), chat);
+    } catch {
+      this.forget(id); // the user was faster
+    }
+  }
+  private async work(id: string, what: LandingStep, chat: string, words: string, step: Step) {
+    const { flights, chats, studio } = this.p;
+    const rest = flights.meta(id).landing.slice(1);
+    flights.setMeta(id, { landing: rest });
+    try {
+      await chats.turn(id, chat, step, (t) =>
+        what === 'cut' ? studio.firstCut(id, words, step, t) : studio.critic(id, step, t),
+      );
+    } catch (e) {
+      this.forget(id);
+      throw e;
+    }
+    if (what === 'cut') flights.setMeta(id, { fresh: true });
+    await this.goOn(id);
+  }
+
+  /** Why Claude is not asked by itself now, in words. What the user asks for is never held back. */
+  private async held(): Promise<string> {
+    const { config, usage } = this.p;
+    const command = config.claudeFound;
+    if (!command)
+      return 'Claude Code was not found, so no cut was made. Install it, then make the first cut here.';
+    if ((await signedIn(command, config.data)) === 'signed-out')
+      return 'Claude Code is not signed in, so no cut was made. Sign in, then make the first cut here.';
+    const { cost, warnAt } = usage.usual().month;
+    return warnAt !== null && cost >= warnAt
+      ? 'You are past your amount for this month, so Claude did not start by itself. You can still ask for the cut.'
+      : '';
+  }
+}

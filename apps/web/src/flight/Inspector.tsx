@@ -1,34 +1,29 @@
 import { useState } from 'react';
 import {
-  clipSeconds,
   isDrawn,
   letGo,
   moveBy,
   patchClip,
   PHASES,
   removeClip,
-  trim,
   type Bookend,
   type Clip,
   type Cut,
   type FlightView,
   type Problem,
 } from '@flight-studio/core';
-import { clock, readClock } from '../shared/format';
 import { Field, Key, Panel } from '../shared/ui';
 import { useEditor } from './editor';
 import { clipName } from './names';
-import type { Player } from './player';
 
+/** Everything about the selected clip but its edges, which are in the row under the picture. */
 export function Inspector({
   v,
   cut,
-  p,
   problems,
 }: {
   v: FlightView;
   cut: Cut;
-  p: Player;
   problems: readonly Problem[];
 }) {
   const { selected, edit, select } = useEditor();
@@ -75,18 +70,6 @@ export function Inspector({
             }}
           />
         )}
-        <Edges
-          key={name}
-          c={end}
-          length={v.takes.find((t) => t.seg === end.seg)?.seconds ?? Infinity}
-          set={(edge, at, max) => {
-            set(
-              edge === 'in'
-                ? { in: Math.max(0, Math.min(at, end.out - 1)) }
-                : { out: Math.min(max, Math.max(at, end.in + 1)) },
-            );
-          }}
-        />
       </Panel>
     );
   }
@@ -111,15 +94,6 @@ export function Inspector({
         value={clip.sub ?? ''}
         save={(t) => {
           set({ sub: t || undefined });
-        }}
-      />
-      <Edges
-        key={clip.id}
-        c={clip}
-        length={v.takes.find((t) => t.seg === clip.seg)?.seconds ?? Infinity}
-        set={(edge, to, max) => {
-          edit((c) => trim(c, clip.id, edge, to, max));
-          p.show({ kind: 'film', at: p.placed.find((x) => x.id === clip.id)?.from ?? 0 });
         }}
       />
       <div className="pair">
@@ -227,74 +201,5 @@ function Text({ label, value, save }: { label: string; value: string; save: (v: 
         }}
       />
     </Field>
-  );
-}
-
-function Edges({
-  c,
-  length,
-  set,
-}: {
-  c: { in: number; out: number; speed?: number | undefined };
-  length: number;
-  set: (edge: 'in' | 'out', at: number, max: number) => void;
-}) {
-  return (
-    <div className="edges">
-      {(['in', 'out'] as const).map((edge) => (
-        <Edge
-          key={edge}
-          name={edge === 'in' ? 'Starts at' : 'Ends at'}
-          value={c[edge]}
-          set={(at) => {
-            set(edge, at, length);
-          }}
-        />
-      ))}
-      <p className="quiet">
-        Lasts <span className="time">{clock(clipSeconds(c), true)}</span>
-      </p>
-    </div>
-  );
-}
-function Edge({ name, value, set }: { name: string; value: number; set: (at: number) => void }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const done = () => {
-    const t = draft === null ? null : readClock(draft);
-    if (t !== null) set(t);
-    setDraft(null);
-  };
-  return (
-    <div className="edge" role="group" aria-label={name}>
-      <Key
-        aria-label={`${name}: one second earlier`}
-        onClick={() => {
-          set(value - 1);
-        }}
-      >
-        −1 s
-      </Key>
-      <Field label={name}>
-        <input
-          className="time"
-          value={draft ?? clock(value, true)}
-          onChange={(e) => {
-            setDraft(e.target.value);
-          }}
-          onBlur={done}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') done();
-          }}
-        />
-      </Field>
-      <Key
-        aria-label={`${name}: one second later`}
-        onClick={() => {
-          set(value + 1);
-        }}
-      >
-        +1 s
-      </Key>
-    </div>
   );
 }

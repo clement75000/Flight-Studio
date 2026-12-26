@@ -1,10 +1,19 @@
 import { z } from 'zod';
 
 /** A conversation with Claude, kept in the flight's folder as one JSON line per thing that happened. */
-export const CHAT_KINDS = ['plan', 'cut', 'note', 'critic', 'publish', 'question'] as const;
+export const CHAT_KINDS = [
+  'plan',
+  'cut',
+  'note',
+  'critic',
+  'publish',
+  'question',
+  'style',
+] as const;
 export type ChatKind = (typeof CHAT_KINDS)[number];
 /** Conversations whose replies may propose changes to the film. */
-export const mayPropose = (k: ChatKind): boolean => k === 'cut' || k === 'note';
+export const mayPropose = (k: ChatKind): boolean =>
+  k === 'cut' || k === 'note' || k === 'critic' || k === 'question';
 
 export const CHAT_TEXT = 4000;
 const at = z.number();

@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { data, door } from './data.ts';
 
-const data = resolve('.data/e2e');
 const library = join(data, 'flights');
 const shot = (page: Page, name: string) =>
   page.screenshot({ path: `test-results/shots/${name}.png`, fullPage: true });
@@ -24,7 +24,7 @@ test('shows what flights take, frees it, and deletes one', async ({ page, baseUR
     'yuv420p',
   ];
   execFileSync(ffmpeg, ['-v', 'error', '-y', ...film, source]);
-  await page.goto(`/?key=${readFileSync(join(data, 'key'), 'utf8').trim()}`);
+  await page.goto(door());
   const settings = await page.request.put('/api/settings', {
     data: { library },
     headers: { origin: baseURL ?? '' },
@@ -64,10 +64,11 @@ test('shows what flights take, frees it, and deletes one', async ({ page, baseUR
   await expect(page.getByRole('heading', { name: 'First cut' })).toBeVisible({ timeout: 60_000 });
 
   await page.goto('/');
-  await expect(page.locator('.flights li').filter({ hasText: title })).toContainText('3 MB');
   await shot(page, '14-flights');
   await page.getByRole('link', { name: 'See what takes space' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: title })).toContainText('3 MB');
   const fjords = page.getByRole('listitem').filter({ hasText: 'Fjords' });
+  await page.getByRole('button', { name: 'What takes the space in Fjords' }).click();
   await expect(fjords.getByText('shared with the original, no extra space')).toBeVisible();
   await page.getByRole('button', { name: 'Free up space in Fjords' }).click();
   const ask = page.getByRole('region', { name: 'Free up space in Fjords' });

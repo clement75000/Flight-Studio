@@ -3,7 +3,7 @@ import { errorText, Trouble } from './shared/ui';
 import { ApiError, blocks, useAppState, useEvents, useNow } from './shared/api';
 import { clock } from './shared/format';
 import { BarTools } from './topbar/BarTools';
-import { ChatDock } from './chat/ChatDock';
+import { ClaudePanel } from './chat/ClaudePanel';
 import { hear } from './chat/data';
 import { Pair } from './remote/Pair';
 
@@ -51,7 +51,7 @@ export function App() {
           data && <Outlet />
         )}
       </div>
-      <ChatDock />
+      <ClaudePanel />
     </div>
   );
 }

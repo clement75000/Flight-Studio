@@ -19,10 +19,13 @@ import { pipeline } from 'node:stream/promises';
 import { basename, extname, join, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import {
+  choiceSchema,
   critiqueSchema,
   cutFound,
+  decided,
   edlSchema,
   inputSchema,
+  LANDING_STEPS,
   markSchema,
   momentsOf,
   phasesInTake,
@@ -33,13 +36,17 @@ import {
   shotPlanSchema,
   shotSchema,
   spentRowSchema,
+  styleOfferSchema,
   withIds,
   type BestTake,
+  type Choice,
   type Cut,
   type CutFound,
   type FlightSummary,
   type FlightView,
   type Health,
+  type LandingStep,
+  type Proposal,
   type ShotPlan,
   type Spent,
   type TakeEvidence,
@@ -62,6 +69,13 @@ interface Meta {
   at: number;
   origin: string | null;
   story: string;
+  /** What the pilot said the film is about. */
+  brief: string;
+  /** What Claude still does by itself after landing, and why it does not (ADR 0010). */
+  landing: readonly LandingStep[];
+  held: string;
+  /** Claude made the cut by itself and nobody has looked at it yet. */
+  fresh: boolean;
 }
 export interface Found {
   readonly kind: 'session' | 'sim-pilot' | 'video';
@@ -165,7 +179,7 @@ export class Flights {
     mkdirSync(join(this.config.library, id, 'studio'), { recursive: true });
     writeWhole(
       join(this.config.library, id, 'studio', 'flight.json'),
-      JSON.stringify({ title: clean, at, origin, story: '' } satisfies Meta, null, 2),
+      JSON.stringify({ title: clean, at, origin, story: '' } satisfies Partial<Meta>, null, 2),
     );
     return id;
   }
@@ -177,6 +191,10 @@ export class Flights {
       at: m?.at ?? 0,
       origin: m?.origin ?? null,
       story: m?.story ?? '',
+      brief: typeof m?.brief === 'string' ? m.brief : '',
+      landing: Array.isArray(m?.landing) ? LANDING_STEPS.filter((s) => m.landing?.includes(s)) : [],
+      held: typeof m?.held === 'string' ? m.held : '',
+      fresh: m?.fresh === true,
     };
   }
   setMeta(id: string, change: Partial<Meta>): void {
@@ -319,6 +337,10 @@ export class Flights {
       stage,
       poster: poster ? `studio/takes/${poster.seg}.poster.jpg` : null,
       freed: takes.some((t) => t.freed) ? Math.max(1, this.freed(id)?.bytes ?? 0) : 0,
+      landing: meta.landing,
+      held: stage === 'ready' ? meta.held : '',
+      fresh: meta.fresh && stage === 'cut',
+      changes: this.proposal(id)?.ops.length ?? 0,
     };
   }
 
@@ -452,6 +474,22 @@ export class Flights {
     return this.revision(id);
   }
 
+  proposal(id: string): Proposal | null {
+    const r = proposalSchema.safeParse(readJson(join(this.folder(id), 'studio', 'proposal.json')));
+    return r.success ? r.data : null;
+  }
+  // What the house style is learned from --------------------------------------------------------
+  choices(id: string): Choice[] {
+    return readLines(join(this.folder(id), 'studio', 'choices.jsonl'), choiceSchema);
+  }
+  addChoices(id: string, rows: readonly Omit<Choice, 'at'>[]): void {
+    const at = Date.now();
+    appendFileSync(
+      join(this.folder(id), 'studio', 'choices.jsonl'),
+      rows.map((r) => `${JSON.stringify({ at, ...r })}\n`).join(''),
+    );
+  }
+
   spent(id: string): Spent {
     const rows = readLines(join(this.folder(id), 'studio', 'spent.jsonl'), spentRowSchema);
     return {
@@ -466,12 +504,15 @@ export class Flights {
     const dir = this.folder(id);
     const evidence = this.evidence(id);
     const revision = this.revision(id);
-    const proposal = proposalSchema.safeParse(readJson(join(dir, 'studio', 'proposal.json')));
     const critique = critiqueSchema.safeParse(readJson(join(dir, 'studio', 'critique.json')));
+    const style = styleOfferSchema.safeParse(readJson(join(dir, 'studio', 'style.json')));
     const rendered = readJson(join(dir, 'studio', 'rendered.json')) as { revision?: string } | null;
     return {
       ...this.summary(id),
       folder: dir,
+      brief: this.meta(id).brief,
+      choices: decided(this.choices(id)),
+      styleOffer: style.success ? style.data : null,
       takes: this.takes(id),
       moments: evidence.flatMap(momentsOf),
       profile: evidence.flatMap((e) => profileOf(e)),
@@ -480,7 +521,7 @@ export class Flights {
       story: this.meta(id).story,
       cut: this.cut(id),
       revision,
-      proposal: proposal.success ? proposal.data : null,
+      proposal: this.proposal(id),
       critique: critique.success ? critique.data : null,
       films: ['final.mp4']
         .filter((f) => existsSync(join(dir, f)))
