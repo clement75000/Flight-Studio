@@ -19,7 +19,8 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
   );
   const blanks = useRef<HTMLDivElement>(null);
   const save = useMutation({
-    mutationFn: (to: KitChoices) => call('PUT', `${flightUrl(v.id)}/kit`, to),
+    // The page may be closed right after a choice: the browser still sends it.
+    mutationFn: (to: KitChoices) => call('PUT', `${flightUrl(v.id)}/kit`, to, true),
     onSuccess: () => queries.invalidateQueries({ queryKey: keys.kit(v.id) }),
   });
   const settle = (to: Partial<KitChoices>) => {
