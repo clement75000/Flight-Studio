@@ -40,6 +40,7 @@ test('a theme applies at once, everywhere, and stays', async ({ page, context })
       [`${flight}/sound?part=effects`, 'effects'],
       [`${flight}/sound?part=narration`, 'narration'],
       [`${flight}/shorts`, 'shorts'],
+      [`${flight}/shorts?part=highlight`, 'highlight'],
       [`${flight}/publish`, 'publish'],
     ] as const) {
       await page.goto(path);

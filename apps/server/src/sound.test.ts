@@ -219,10 +219,15 @@ it('keeps to the music that a render started with', async () => {
 it('goes back to a film without music, with the picture that is there', async () => {
   const encoded = statSync(join(dir, 'edit', 'clip-00.mp4')).mtimeMs;
   const chapters = readFileSync(join(dir, 'final.chapters.txt'), 'utf8');
+  const stale = async () => (await s.call<Kit>('GET', `/api/flights/${id}/kit`)).body.stale;
+  expect((await s.run(id, 'publish')).error).toBe('');
+  expect(await stale()).toBe(false);
   await choose({ music: null });
   expect(await film()).toMatchObject({ current: false });
   expect((await s.run(id, 'render')).error).toBe('');
   expect(await film()).toMatchObject({ current: true, musicEnds: null });
+  // That picture is older than the kit, but the film is another one now.
+  expect(await stale()).toBe(true);
   expect(existsSync(join(dir, 'studio', 'picture.mp4'))).toBe(false);
   expect(statSync(join(dir, 'edit', 'clip-00.mp4')).mtimeMs).toBe(encoded);
   expect(readFileSync(join(dir, 'final.chapters.txt'), 'utf8')).toBe(chapters);

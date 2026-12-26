@@ -15,3 +15,4 @@ export * from './narration';
 export * from './captions';
 export * from './effects';
 export * from './shorts';
+export * from './highlight';

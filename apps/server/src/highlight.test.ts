@@ -1,0 +1,72 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import type { Highlight, HighlightView, Job } from '@flight-studio/core';
+import { duration } from '@flight-studio/media';
+import { TestServer, until } from './testing';
+
+const s = new TestServer();
+let id = '';
+let dir = '';
+const url = (what: string) => `/api/flights/${id}/${what}`;
+const view = async () => (await s.call<HighlightView>('GET', url('highlight'))).body;
+const make = async () => {
+  const { id: job } = (await s.call<Job>('POST', url('highlight/make'))).body;
+  return until(() =>
+    s.jobs.list.find((j) => j.id === job && !['waiting', 'running'].includes(j.state)),
+  );
+};
+const save = (h: Highlight) => s.call<{ error: string }>('PUT', url('highlight'), h);
+
+beforeAll(async () => {
+  await s.start();
+  const video = join(s.tmp, 'Evening.mp4');
+  execFileSync(s.config.tools.ffmpeg, [
+    ...['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=30:duration=20'],
+    ...['-f', 'lavfi', '-i', 'sine=duration=20', '-c:v', 'libx264', '-preset', 'ultrafast', video],
+  ]);
+  id = (await s.call<{ id: string }>('POST', '/api/open', { path: video, takes: ['Evening'] })).body
+    .id;
+  dir = s.flights.folder(id);
+  await s.ready(id);
+  expect((await make()).error).toContain('no highlight');
+  expect((await s.run(id, 'cut')).error).toBe('');
+  expect((await s.run(id, 'render')).error).toBe('');
+}, 60_000);
+afterAll(() => s.clear());
+
+it('is a cut of its own: the film and its cut stay as they are', async () => {
+  const before = await s.view(id);
+  // One of the user's own, made with the skill.
+  writeFileSync(join(dir, 'highlight.mp4'), 'mine');
+  expect((await s.run(id, 'highlight', 'The coast')).error).toBe('');
+  const v = await view();
+  expect(v.highlight!.cut.clips).toHaveLength(3);
+  expect(v).toMatchObject({ problems: [], file: null });
+  expect((await make()).error).toBe('');
+  const made = await view();
+  expect(made).toMatchObject({ current: true, file: 'shorts/highlight.mp4' });
+  expect(await duration(s.config.tools, join(dir, made.file!))).toBeGreaterThan(8);
+  const after = await s.view(id);
+  expect([after.revision, after.cut, after.story]).toEqual([
+    before.revision,
+    before.cut,
+    before.story,
+  ]);
+  expect(after.films).toEqual(before.films);
+  expect(existsSync(join(dir, 'highlight.mp4'))).toBe(true);
+  const left = readdirSync(join(dir, 'studio')).filter((n) => /render\.|candidate|mix/.test(n));
+  expect(left.filter((n) => !['render.log', 'rendered.json'].includes(n))).toEqual([]);
+}, 60_000);
+
+it('knows when the video is old, and refuses what can’t be made', async () => {
+  const h = (await view()).highlight!;
+  const cut = { ...h.cut, clips: h.cut.clips.slice(1) };
+  expect((await save({ ...h, cut })).status).toBe(200);
+  expect(await view()).toMatchObject({ current: false, file: 'shorts/highlight.mp4' });
+  await save({ ...h, cut: { ...cut, outro: { ...cut.outro, out: 90 } } });
+  expect((await make()).error).toContain('past the end');
+  // An old page can't put its changes on a new highlight.
+  expect((await save({ ...h, story: 'Another' })).status).toBe(409);
+}, 60_000);

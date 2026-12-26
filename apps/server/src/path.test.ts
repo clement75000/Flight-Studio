@@ -116,6 +116,9 @@ it('records, cuts, edits, renders and makes the kit', async () => {
   // Other posts come after the long film, which the pictures belong to. A new render leaves the kit behind.
   const posts = join(s.flights.folder(v.id), 'publish');
   writeFileSync(join(posts, 'social.md'), '# Social\n\n## Discord\n> New film\n');
+  // Music mixed in after the render makes the kit's film another size, not an older one.
+  appendFileSync(join(posts, kit.pieces[0]!.video!), 'music');
+  expect((await s.call<Kit>('GET', `/api/flights/${v.id}/kit`)).body.stale).toBe(false);
   appendFileSync(join(s.flights.folder(v.id), 'final.mp4'), 'x');
   const later = (await s.call<Kit>('GET', `/api/flights/${v.id}/kit`)).body;
   expect(later.stale).toBe(true);
