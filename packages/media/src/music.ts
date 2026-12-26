@@ -136,6 +136,18 @@ export function creditOf(out: string): string {
   }
 }
 
+/** An effect where it plays on the film, as the skill's `--sfx` takes it. */
+export interface SoundCue {
+  readonly id: string;
+  readonly file: string;
+  readonly role: 'accent' | 'ambience';
+  readonly at: number;
+  /** Seconds into the file. */
+  readonly from: number;
+  /** None: to the end of the file. */
+  readonly for?: number;
+  readonly gain: number;
+}
 /** A film may end this long without music before it is worth a word, in seconds. */
 const QUIET_END = 3;
 /**
@@ -162,6 +174,7 @@ export interface Mix {
   readonly level: 'under' | 'lead';
   /** Where somebody speaks, in seconds of the film. */
   readonly voices: readonly (readonly [number, number])[];
+  readonly effects: readonly SoundCue[];
 }
 /** Puts music with the film's own sound. The picture is copied as it is. */
 export async function mixSound(
@@ -174,6 +187,13 @@ export async function mixSound(
 ): Promise<void> {
   step.say('Mixing the sound', null);
   const silence = `${out}.silence.wav`;
+  const effects = `${out}.effects.json`;
+  // How far the flight sits under the music, in LU: below it, or 8 above. Alone, neither.
+  const under = !m.music ? 0 : m.level === 'lead' ? 7 : -8;
+  // The skill sets an effect beside a flight that is under the music: louder flight, louder effect.
+  const lift = Math.max(0, -under);
+  if (m.effects.length)
+    writeFileSync(effects, JSON.stringify(m.effects.map((e) => ({ ...e, gain: e.gain + lift }))));
   if (!m.music)
     await run(t.ffmpeg, [
       ...['-v', 'error', '-y', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'],
@@ -190,10 +210,9 @@ export async function mixSound(
         m.music ?? silence,
         '--out',
         out,
-        // How far the flight sits under the music: below it, or 8 LU above.
-        ...(m.level === 'lead'
-          ? ['--game-under', '7']
-          : ['--game-under', '-8', '--voice-up', '0', '--music-duck', '6']),
+        ...['--game-under', String(under)],
+        ...(under > 0 ? [] : ['--voice-up', '0', '--music-duck', '6']),
+        ...(m.effects.length ? ['--sfx', effects] : []),
         ...(m.voices.length
           ? ['--voice', m.voices.map(([a, b]) => `${a.toFixed(2)}-${b.toFixed(2)}`).join(',')]
           : []),
@@ -202,5 +221,6 @@ export async function mixSound(
     );
   } finally {
     rmSync(silence, { force: true });
+    rmSync(effects, { force: true });
   }
 }

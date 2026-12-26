@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
   cameraOf,
+  effectsSchema,
   filmSeconds,
   LEVELS,
   MAX_MUSIC_BYTES,
@@ -11,6 +12,7 @@ import {
 } from '@flight-studio/core';
 import { parse, type Events, type Parts } from './http';
 import { Refused } from './refused';
+import { OWN_FOLDERS } from './sound';
 
 /** The music of a film: what to choose from, the choice, and the user's own files. */
 export function soundRoutes(app: FastifyInstance, p: Parts, events: Events): void {
@@ -41,14 +43,24 @@ export function soundRoutes(app: FastifyInstance, p: Parts, events: Events): voi
   });
   app.post('/api/flights/:id/music', { bodyLimit: MAX_MUSIC_BYTES }, async (q) => {
     const { id } = parse(at, q.params);
-    const { name } = parse(z.object({ name: z.string().min(1).max(300) }), q.query);
+    const { name, kind } = parse(
+      z.object({ name: z.string().min(1).max(300), kind: z.enum(OWN_FOLDERS) }),
+      q.query,
+    );
     if (q.headers['content-type'] !== 'application/octet-stream')
-      throw new Refused(415, 'Send the music as a file.');
-    const track = await sound.add(id, name, q.body as Readable);
+      throw new Refused(415, 'Send the sound as a file.');
+    const track = await sound.add(id, name, q.body as Readable, kind);
     events.send(id);
     return { id: track };
   });
-  const { narration } = studio;
+  const { effects, narration } = studio;
+  app.get('/api/flights/:id/effects', (q) => effects.view(parse(at, q.params).id));
+  app.put('/api/flights/:id/effects', (q) => {
+    const { id } = parse(at, q.params);
+    effects.save(id, parse(effectsSchema, q.body));
+    events.send(id);
+    return { ok: true };
+  });
   app.get('/api/flights/:id/narration', (q) => narration.view(parse(at, q.params).id));
   app.put('/api/flights/:id/narration', (q) => {
     const { id } = parse(at, q.params);

@@ -202,6 +202,27 @@ ${facts}
 ${cutText(cut, camera)}`;
 }
 
+/** Which sounds a cut could use. */
+export function effectsPrompt(
+  words: string,
+  has: readonly { name: string; clip: string }[],
+  { facts, cut, camera, style, brief }: Around,
+): string {
+  return `You are the sound designer of a flight film made in Microsoft Flight Simulator. The film has the simulator's own sound: engine, wind on the airframe, cockpit, landing gear. Say which sounds it lacks. The pilot looks for each with your words, on a site they use, and adds the file. You can't hear any of it.
+
+${words ? `THE PILOT ASKS: ${JSON.stringify(words)}\n\n` : ''}${has.length ? `SOUNDS IT HAS ALREADY, not to ask for again: ${JSON.stringify(has.map(({ name, clip }) => ({ name, clip })))}\n\n` : ''}${wants(style, brief)}Rules:
+1. Two to five effects, each for a reason the viewer would feel: a place that sounds empty from outside (sea, birds, town, rain), a cut or a title that needs weight. Fewer is better, and none is an answer too.
+2. Nothing the simulator already plays, no music, no voices, no alarms: a warning that did not sound would tell a lie about the flight.
+3. "role": "once" for a short accent, "background" for a sound that lies under its whole clip.
+4. "clip": the clip it belongs to (its id below, or "intro" or "outro"); "after": seconds into it, less than it lasts.
+5. "search": one to three searches in English for a library of sound effects, the best first, one to three words each: "ocean waves", "low whoosh".
+6. "name": two or three words. "why": one short plain sentence for the pilot. "say": one or two about the whole idea.
+
+${facts}
+
+${cutText(cut, camera)}`;
+}
+
 /** What a voice says over a cut. */
 export function narrationPrompt(
   words: string,
@@ -280,7 +301,7 @@ Make the publish kit for the finished film \`final.mp4\` in this folder (the pro
 - youtube-${slug}.md has the headings "Titles" (a numbered list of ten, the best first), "Description" (between --- lines, with the chapters) and "Tags" (in a code block).
 - Above those headings, name the thumbnail you would use, as \`Thumbnail: miniatures/<file>\`, then in a few short lines what to know before posting: YouTube's settings, licences, what you could not check.
 - ${product === 'remote-cockpit' ? 'The app on screen is Remote Cockpit.' : 'This film shows a flight, not a product: no product name, logo or download link in the thumbnails or the copy.'}
-${credit ? `- The film has music by somebody else. Its licence asks for this credit: put it in the description, word for word, on a line of its own: ${JSON.stringify(credit)}\n` : ''}- Nobody can answer you: decide, and leave what only the pilot knows (livery author, scenery) as a placeholder in capitals between brackets.
+${credit ? `- The film has music or sounds by somebody else. Their licences ask for this credit: put it in the description, word for word, each part on a line of its own: ${JSON.stringify(credit)}\n` : ''}- Nobody can answer you: decide, and leave what only the pilot knows (livery author, scenery) as a placeholder in capitals between brackets.
 - State only what the edit, the log and the frames show. Never upload anything, and change nothing outside publish/ and package/.
 - Finish by running the skill's publish.mjs on this folder and fixing its faults.
 

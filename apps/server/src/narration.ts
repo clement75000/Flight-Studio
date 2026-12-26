@@ -40,7 +40,7 @@ const keyOf = (voice: string, text: string) =>
     .digest('hex')
     .slice(0, 16);
 
-/** The voice over a film and the words on it (ADR 0013). */
+/** The voice over a film and the words on it (ADR 0014). */
 export class Narration {
   constructor(
     private readonly config: Config,

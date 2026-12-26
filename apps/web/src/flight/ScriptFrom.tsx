@@ -4,6 +4,7 @@ import {
   LINE_TEXT,
   VOICES,
   type Job,
+  type Narration,
   type NarrationView,
   type QuoteView,
   type Voice,
@@ -13,7 +14,7 @@ import { Choice } from '../shared/Choice';
 import { clock } from '../shared/format';
 import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
 import { Usual } from '../usage/Usual';
-import type { Editing } from './narration';
+import type { Draft } from './draft';
 
 export function Write({ id, n, busy }: { id: string; n: NarrationView; busy: boolean }) {
   const [text, setText] = useState('');
@@ -58,13 +59,23 @@ export function Write({ id, n, busy }: { id: string; n: NarrationView; busy: boo
 
 const VOICE_LIST = (Object.keys(VOICES) as Voice[]).map((id) => ({ id, ...VOICES[id] }));
 /** Who speaks, and the one button that sends the words away. */
-export function Speak({ id, edit, busy }: { id: string; edit: Editing; busy: boolean }) {
-  const { n, change } = edit;
+export function Speak({
+  id,
+  n,
+  edit,
+  busy,
+}: {
+  id: string;
+  n: NarrationView;
+  edit: Draft<Narration>;
+  busy: boolean;
+}) {
+  const { value, change } = edit;
   const speak = useMutation({
     mutationFn: () => post<Job>(`${flightUrl(id)}/voice`),
     onSettled: () => queries.invalidateQueries({ queryKey: keys.state }),
   });
-  const written = n.script.lines.filter((l) => l.text);
+  const written = value.lines.filter((l) => l.text);
   const waiting = written.filter((l) => !n.lines.find((x) => x.id === l.id)?.file).length;
   return (
     <Panel title="The voice">
@@ -73,7 +84,7 @@ export function Speak({ id, edit, busy }: { id: string; edit: Editing; busy: boo
         name="voice"
         className="one"
         options={VOICE_LIST}
-        value={n.script.voice}
+        value={value.voice}
         choose={(voice) => {
           change({ voice });
         }}
@@ -95,7 +106,7 @@ export function Speak({ id, edit, busy }: { id: string; edit: Editing; busy: boo
       <label className="tick">
         <input
           type="checkbox"
-          checked={n.script.on}
+          checked={value.on}
           disabled={!written.length}
           onChange={(e) => {
             change({ on: e.target.checked });
@@ -108,7 +119,7 @@ export function Speak({ id, edit, busy }: { id: string; edit: Editing; busy: boo
       <label className="tick">
         <input
           type="checkbox"
-          checked={n.script.captions}
+          checked={value.captions}
           disabled={!written.length}
           onChange={(e) => {
             change({ captions: e.target.checked });
@@ -126,8 +137,7 @@ export function Speak({ id, edit, busy }: { id: string; edit: Editing; busy: boo
 }
 
 /** What is said in the flight itself. A transcript is often wrong, so its words are checked before they show. */
-export function Quotes({ edit }: { edit: Editing }) {
-  const { n } = edit;
+export function Quotes({ n, edit }: { n: NarrationView; edit: Draft<Narration> }) {
   if (!n.quotes.length) return null;
   return (
     <Panel title="Spoken in the flight">
@@ -143,13 +153,13 @@ export function Quotes({ edit }: { edit: Editing }) {
     </Panel>
   );
 }
-function Quote({ edit, q }: { edit: Editing; q: QuoteView }) {
-  const { n, change } = edit;
+function Quote({ edit, q }: { edit: Draft<Narration>; q: QuoteView }) {
+  const { value, change } = edit;
   const is = (x: { seg: string; t0: number }) => x.seg === q.seg && x.t0 === q.t0;
-  const shown = n.script.quotes.find(is);
+  const shown = value.quotes.find(is);
   const [text, setText] = useState(shown?.text ?? q.heard);
   const keep = (words: string | null) => {
-    const others = n.script.quotes.filter((x) => !is(x));
+    const others = value.quotes.filter((x) => !is(x));
     change({
       quotes: words
         ? [...others, { seg: q.seg, t0: q.t0, text: words.slice(0, LINE_TEXT) }]

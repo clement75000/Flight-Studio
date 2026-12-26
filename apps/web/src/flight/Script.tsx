@@ -1,16 +1,32 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import { LINE_TEXT, type FlightView, type Line, type LineView } from '@flight-studio/core';
+import {
+  LINE_TEXT,
+  type FlightView,
+  type Line,
+  type LineView,
+  type Narration,
+  type NarrationView,
+} from '@flight-studio/core';
 import { flightUrl, keys, media, post, queries } from '../shared/api';
 import { clock } from '../shared/format';
 import { errorText, Key, Trouble } from '../shared/ui';
 import { nameIn } from './names';
-import type { Editing } from './narration';
+import type { Draft } from './draft';
+import { Place } from './Place';
 
 /** The lines a voice speaks, each with the clip it moves with. They are the user's to change. */
-export function Script({ v, edit }: { v: FlightView; edit: Editing }) {
-  const { n, change, error } = edit;
-  const { lines } = n.script;
+export function Script({
+  v,
+  n,
+  edit,
+}: {
+  v: FlightView;
+  n: NarrationView;
+  edit: Draft<Narration>;
+}) {
+  const { change, error } = edit;
+  const { lines } = edit.value;
   const set = (id: string, to: Partial<Line>) => {
     change({ lines: lines.map((l) => (l.id === id ? { ...l, ...to } : l)) });
   };
@@ -65,24 +81,12 @@ function Row({
   remove: () => void;
 }) {
   const [text, setText] = useState(line.text);
-  const [after, setAfter] = useState(String(line.after));
   // Another script has lines of the same name. The row itself stays, or a press on it would be lost.
-  const [was, setWas] = useState(line);
-  if (was.text !== line.text || was.after !== line.after) {
-    setWas(line);
+  const [was, setWas] = useState(line.text);
+  if (was !== line.text) {
+    setWas(line.text);
     setText(line.text);
-    setAfter(String(line.after));
   }
-  const { cut } = v;
-  if (!cut) return null;
-  const clips = ['intro', ...cut.clips.map((c) => c.id), 'outro'];
-  const gone = !clips.includes(line.clip);
-  const keepAfter = () => {
-    const s = Number(after.replace(',', '.'));
-    if (Number.isFinite(s) && s >= 0 && s <= 600) {
-      if (s !== line.after) set({ after: s });
-    } else setAfter(String(line.after));
-  };
   return (
     <li className="panel">
       <label className="field">
@@ -109,35 +113,9 @@ function Row({
         />
       </label>
       <div className="script-place">
-        <label className="field grow">
-          <span>With the clip</span>
-          <select
-            value={gone ? '' : line.clip}
-            onChange={(e) => {
-              set({ clip: e.target.value });
-            }}
-          >
-            {gone && <option value="">Choose a clip</option>}
-            {clips.map((c) => (
-              <option key={c} value={c}>
-                {nameIn(v, cut, c)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span>Seconds into it</span>
-          <input
-            inputMode="decimal"
-            value={after}
-            onChange={(e) => {
-              setAfter(e.target.value);
-            }}
-            onBlur={keepAfter}
-          />
-        </label>
+        <Place v={v} clip={line.clip} after={line.after} set={set} />
       </div>
-      {gone && (
+      {on?.at === null && (
         <Trouble>Its clip is no longer in the cut, so this line is not in the film.</Trouble>
       )}
       {on?.over && <Trouble>It goes on after the film ends. Shorten it, or start earlier.</Trouble>}

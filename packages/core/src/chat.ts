@@ -11,6 +11,7 @@ export const CHAT_KINDS = [
   'style',
   'music',
   'narrate',
+  'effects',
 ] as const;
 export type ChatKind = (typeof CHAT_KINDS)[number];
 /** Conversations whose replies may propose changes to the film. */

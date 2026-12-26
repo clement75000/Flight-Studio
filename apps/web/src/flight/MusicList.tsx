@@ -3,8 +3,9 @@ import { useRef, useState } from 'react';
 import type { FlightView, Sound, SoundView, Terms, Track } from '@flight-studio/core';
 import { call, flightUrl, keys, media, queries } from '../shared/api';
 import { Choice } from '../shared/Choice';
-import { errorText, Field, Key, Trouble } from '../shared/ui';
-import { fromWhere, LEVEL, LICENCE } from './music';
+import { errorText, Trouble } from '../shared/ui';
+import { fromWhere, LEVEL } from './music';
+import { WhoseIsIt } from './WhoseIsIt';
 
 interface Change {
   music?: string | null;
@@ -88,7 +89,9 @@ export function MusicList({ v, sound }: { v: FlightView; sound: SoundView }) {
             {t.kind === 'own' && now === t.id && (
               <WhoseIsIt
                 key={t.id}
-                track={t}
+                id={t.id}
+                what="music"
+                now={t}
                 open={asking === t.id}
                 busy={save.isPending}
                 save={(terms) => {
@@ -116,65 +119,5 @@ export function MusicList({ v, sound }: { v: FlightView; sound: SoundView }) {
         />
       )}
     </>
-  );
-}
-
-/** Whose a file is decides what the video may be used for, and what its description must say. */
-function WhoseIsIt({
-  track,
-  open,
-  busy,
-  save,
-}: {
-  track: Track;
-  open: boolean;
-  busy: boolean;
-  save: (t: Terms) => void;
-}) {
-  const [licence, setLicence] = useState<Terms['licence'] | undefined>(
-    LICENCE.find((l) => l.id === track.licence)?.id,
-  );
-  const [credit, setCredit] = useState(track.credit);
-  const form = (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (licence) save({ licence, credit });
-      }}
-    >
-      <Choice
-        legend="Where is this music from?"
-        name={`licence-${track.id}`}
-        options={LICENCE}
-        value={licence}
-        choose={setLicence}
-      />
-      {licence === 'cc-by' && (
-        <Field label="The credit it asks for" hint="It goes into the description of your video.">
-          <input
-            value={credit}
-            maxLength={500}
-            onChange={(e) => {
-              setCredit(e.target.value);
-            }}
-          />
-        </Field>
-      )}
-      <Key
-        type="submit"
-        look="main"
-        disabled={busy || !licence || (licence === 'cc-by' && !credit.trim())}
-      >
-        Use this music
-      </Key>
-    </form>
-  );
-  return open ? (
-    form
-  ) : (
-    <details>
-      <summary>Change where it is from</summary>
-      {form}
-    </details>
   );
 }

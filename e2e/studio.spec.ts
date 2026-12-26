@@ -346,6 +346,24 @@ test('from the first start to the publish kit', async ({ page }) => {
   await shot(page, '08c-music');
   await inThemes(page, '08c-music');
 
+  // Effects: Claude says what is missing, the user brings the file and says whose it is.
+  await page.getByRole('button', { name: 'Effects', exact: true }).click();
+  await page.getByRole('button', { name: 'Ask Claude', exact: true }).click();
+  const waves = page
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('heading', { name: 'Waves' }) });
+  await expect(waves.getByText('ocean waves')).toBeVisible();
+  await shot(page, '08b-effects');
+  await page
+    .getByLabel('Sound files')
+    .setInputFiles({ name: 'surf.wav', mimeType: 'audio/wav', buffer: wav() });
+  await waves.getByLabel('Its sound').selectOption('surf.wav');
+  await expect(waves.getByText('Not in the film yet')).toBeVisible();
+  await waves.getByText('I made it').click();
+  await waves.getByRole('button', { name: 'Use this sound' }).click();
+  await expect(waves.getByText('In the film', { exact: true })).toBeVisible();
+  await waves.getByLabel('How loud').selectOption('Louder');
+  await inThemes(page, '08c-effects-chosen');
   // Narration: Claude writes, the user changes, and only their button gives it a voice.
   await page.getByRole('button', { name: 'Narration', exact: true }).click();
   await page.getByRole('button', { name: 'Write a script' }).click();
@@ -458,6 +476,7 @@ for (const [name, width, height] of [
       flight,
       `${flight}/cut`,
       `${flight}/sound`,
+      `${flight}/sound?part=effects`,
       `${flight}/sound?part=narration`,
       `${flight}/publish`,
     ]) {

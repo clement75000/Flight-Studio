@@ -21,6 +21,7 @@ import {
   FILM_SHEET,
   findingSchema,
   forEngine,
+  effectIdeasSchema,
   musicBriefSchema,
   scriptSchema,
   MUSIC_STYLES,
@@ -72,6 +73,7 @@ import {
   criticPrompt,
   firstCutPrompt,
   flightFacts,
+  effectsPrompt,
   musicPrompt,
   narrationPrompt,
   notePrompt,
@@ -83,6 +85,7 @@ import {
   type Around,
 } from './prompts';
 import { Refused, said } from './refused';
+import { Effects } from './effects';
 import { Narration } from './narration';
 import { checkRoom } from './room';
 import { Sound } from './sound';
@@ -139,14 +142,17 @@ const together = (...stamps: string[]) => stamps.filter(Boolean).join('+');
 /** The work behind each button, one method per job. */
 export class Studio {
   readonly sound: Sound;
+  readonly effects: Effects;
   readonly narration: Narration;
   constructor(
     private readonly config: Config,
     private readonly flights: Flights,
   ) {
     this.sound = new Sound(config, flights);
+    this.effects = new Effects(config, flights, this.sound);
     this.narration = new Narration(config, flights);
-    flights.laidOn = (id) => together(this.sound.stamp(id), this.narration.stamp(id));
+    flights.laidOn = (id) =>
+      together(this.sound.stamp(id), this.effects.stamp(id), this.narration.stamp(id));
   }
 
   /** `asked`: the user wants the editing files that were removed back. Otherwise those takes are left alone. */
@@ -633,6 +639,30 @@ export class Studio {
     this.sound.keepBrief(id, got.data);
   }
 
+  /** Claude says which sounds would help the film, and what to look for. */
+  async ideas(id: string, words: string, step: Step, talk: Talk): Promise<void> {
+    const { dir, around } = this.withCut(id);
+    const has = this.effects.chosen(id).list.filter((e) => e.file !== null);
+    const a = await ask(this.config, dir, {
+      flight: id,
+      what: 'Sound effects',
+      text: effectsPrompt(words, has, around),
+      may: 'none',
+      schema: effectIdeasSchema,
+      step,
+      talk,
+    });
+    const got = effectIdeasSchema.safeParse(a.data);
+    if (!got.success) throw new Error('Claude answered in a form the studio can’t use. Try again.');
+    const { say, effects } = got.data;
+    this.effects.bring(id, effects);
+    talk.say(
+      [say, effects.map((e) => `- **${e.name}:** ${e.search.join('; ')}`).join('\n')]
+        .filter(Boolean)
+        .join('\n\n'),
+    );
+  }
+
   /** Claude writes what a voice says over the film. Nobody speaks it yet. */
   async narrate(id: string, words: string, step: Step, talk: Talk): Promise<void> {
     const { dir, around } = this.withCut(id);
@@ -655,15 +685,17 @@ export class Studio {
   /**
    * The picture first, then the sound that is laid on it. The picture is kept beside a film with music
    * or a voice, so another track costs a mix, and none costs nothing. A render takes minutes and the user may
-   * choose again meanwhile: music and narration are the ones it started with.
+   * choose again meanwhile: music, effects and narration are the ones it started with.
    */
   async render(id: string, step: Step): Promise<void> {
     const { dir, v, cut } = this.withCut(id);
     const { revision } = v;
     const laid = this.sound.plan(id);
+    const effects = this.effects.plan(v);
     const script = this.narration.script(id);
-    const sound = together(laid?.stamp ?? '', this.narration.stamp(id, script));
+    const sound = together(laid?.stamp ?? '', effects.stamp, this.narration.stamp(id, script));
     this.narration.check(v, script);
+    await this.effects.check(effects.cues);
     const studio = (name: string) => join(dir, 'studio', name);
     const final = join(dir, 'final.mp4');
     const picture = studio('picture.mp4');
@@ -710,9 +742,11 @@ export class Studio {
     }
     let heard: { credit: string; musicEnds: number | null } = { credit: '', musicEnds: null };
     if (sound) {
-      if (laid) {
+      const { cues, credits } = effects;
+      if (laid || cues.length) {
         made = studio('mix.mp4');
-        heard = await this.sound.finish(v, laid, picture, made, step);
+        heard = await this.sound.finish(v, laid, picture, made, cues, step);
+        heard.credit = [heard.credit, ...credits].filter(Boolean).join('\n');
       }
       made = await this.narration.finish(v, script, made, step);
       // Nothing of it is in this cut: the film is the picture, which stays.
@@ -816,7 +850,7 @@ export class Studio {
       !credit ||
       !files[0] ||
       files[0] === 'README.md' ||
-      flat(read(files[0])).includes(flat(credit));
+      credit.split('\n').every((line) => flat(read(files[0] ?? '')).includes(flat(line)));
     return {
       pieces,
       stale: Boolean(
@@ -826,7 +860,7 @@ export class Studio {
       index: files.includes('README.md') ? read('README.md') : '',
       problems: credited
         ? ''
-        : `Its music must be credited. Add this to the description: ${credit}`,
+        : `Its music and sounds must be credited. Add this to the description: ${credit}`,
     };
   }
 }

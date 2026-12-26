@@ -26,6 +26,7 @@ import {
   type FlightView,
   type MusicBrief,
   type MusicStyle,
+  type Placed,
   type Sound as Chosen,
   type SoundView,
   type Terms,
@@ -43,6 +44,7 @@ import {
   run,
   searchMusic,
   type Python,
+  type SoundCue,
   type Step,
 } from '@flight-studio/media';
 import { readJson, writeWhole, type Config } from './config';
@@ -85,6 +87,10 @@ const foundFile = z.object({
 /** The page of a track is a link on the page: only ever to the web. */
 const webPage = (s: string) => (/^https?:\/\//i.test(s) ? s : '');
 
+/** The user's own music, and their own effects. */
+export const OWN_FOLDERS = ['own', 'effects'] as const;
+export type OwnFolder = (typeof OWN_FOLDERS)[number];
+
 /** The music of one render, as it was chosen when the render started. */
 export interface Laid {
   readonly track: Track;
@@ -121,6 +127,10 @@ export class Sound {
     );
   }
 
+  /** Names of the sounds in a folder. */
+  audioIn(dir: string): string[] {
+    return files(dir).filter((n) => MUSIC_FILE.test(n));
+  }
   /** Everything in the flight's `music/`, whoever put it there: the app, the skill or the user. */
   tracks(id: string): Track[] {
     const home = join(this.flights.folder(id), 'music');
@@ -167,23 +177,21 @@ export class Sound {
           },
         ];
       });
-    const own = files(join(home, 'own'))
-      .filter((n) => MUSIC_FILE.test(n))
-      .map((n): Track => {
-        const id = `own/${n}`;
-        const said = Object.hasOwn(terms, id) ? terms[id] : undefined;
-        return {
-          id,
-          kind: 'own',
-          title: n.slice(0, -extname(n).length),
-          by: '',
-          file: `music/${id}`,
-          at: at(id),
-          page: '',
-          licence: said?.licence ?? null,
-          credit: said?.credit ?? '',
-        };
-      });
+    const own = this.audioIn(join(home, 'own')).map((n): Track => {
+      const id = `own/${n}`;
+      const said = Object.hasOwn(terms, id) ? terms[id] : undefined;
+      return {
+        id,
+        kind: 'own',
+        title: n.slice(0, -extname(n).length),
+        by: '',
+        file: `music/${id}`,
+        at: at(id),
+        page: '',
+        licence: said?.licence ?? null,
+        credit: said?.credit ?? '',
+      };
+    });
     return [...own, ...found, ...composed].sort((a, b) => b.at - a.at);
   }
   view(id: string): SoundView {
@@ -197,7 +205,7 @@ export class Sound {
       missing: this.missing(),
     };
   }
-  private missing(): string {
+  missing(): string {
     if (!hasMusicSkill(this.config.tools.skills))
       return 'Your media skills are too old to make music. In Claude Code: /plugin update media@claude-skills';
     return this.config.musicPython ? '' : this.config.musicFix;
@@ -237,21 +245,22 @@ export class Sound {
   }
 
   /** Where the user drops files by hand. */
-  ownFolder(id: string): string {
-    const dir = join(this.flights.folder(id), 'music', 'own');
-    mkdirSync(dir, { recursive: true });
+  ownFolder(id: string, kind: OwnFolder): string {
+    // One of two names of ours, whatever was asked for.
+    const own = join('music', kind === 'effects' ? 'effects' : 'own');
+    mkdirSync(join(this.flights.folder(id), own), { recursive: true });
     // A folder that is a link may lead anywhere.
-    return this.flights.file(id, join('music', 'own'));
+    return this.flights.file(id, own);
   }
   /** Takes in a file of the user's, whole or not at all, and never over another. */
-  async add(id: string, name: string, from: Readable): Promise<string> {
+  async add(id: string, name: string, from: Readable, kind: OwnFolder): Promise<string> {
     const clean = basename(name.replaceAll('\\', '/'))
       .replace(/[<>:"|?*\p{Cc}\s]+/gu, ' ')
       .replace(/^[\s.]+/, '')
       .trim();
     const ext = extname(clean).toLowerCase();
     if (!MUSIC_FILE.test(clean) || !clean.slice(0, -ext.length).trim())
-      throw new Refused(422, 'That is not a music file. Use MP3, M4A, WAV, FLAC, OGG or OPUS.');
+      throw new Refused(422, 'That is not a sound file. Use MP3, M4A, WAV, FLAC, OGG or OPUS.');
     const dir = this.flights.folder(id);
     // Of an upload that the server did not live to end.
     for (const f of files(join(dir, 'studio')))
@@ -278,14 +287,14 @@ export class Sound {
     try {
       await pipeline(from, count, createWriteStream(part));
       await this.hears(part);
-      const home = this.ownFolder(id);
+      const home = this.ownFolder(id, kind);
       const base = clean.slice(0, -ext.length).trim().slice(0, 100);
       let to = `${base}${ext}`;
       for (let n = 2; existsSync(join(home, to)); n++) to = `${base} ${n}${ext}`;
       const target = resolve(home, to);
       if (!target.startsWith(home + sep)) throw new Refused(422, 'That file name can’t be used.');
       renameSync(part, target);
-      return `own/${to}`;
+      return `${kind}/${to}`;
     } finally {
       this.arriving.delete(partName);
       rmSync(part, { force: true });
@@ -353,21 +362,46 @@ export class Sound {
     return this.plan(id)?.stamp ?? '';
   }
   /**
-   * Lays music on the finished picture. A render takes minutes and the user may choose again meanwhile, so
-   * this goes by the plan it started with. Returns the credit it asks for, and where it ends too early.
+   * Lays music and effects on the finished picture. A render takes minutes and the user may choose again
+   * meanwhile, so this goes by the plan it started with. Returns the credit the music asks for, and where it
+   * ends too early.
    */
   async finish(
     v: FlightView,
-    { track, level, terms, brief }: Laid,
+    laid: Laid | null,
     picture: string,
     out: string,
+    effects: readonly SoundCue[],
     step: Step,
   ): Promise<{ credit: string; musicEnds: number | null }> {
     if (!v.cut) throw new Refused(409, 'This flight has no cut any more.');
+    const film = layout(v.cut, cameraOf(v.takes));
+    const fitted = laid && (await this.fitted(v, film, laid, picture, step));
+    const voices = joined(
+      v.moments.filter((m) => m.kind === 'speech').flatMap((m) => onFilm(film, m.seg, m.t0, m.t1)),
+    );
+    const music = fitted && join(v.folder, 'studio', 'music', 'music.wav');
+    await mixSound(
+      this.config.tools,
+      this.python(),
+      picture,
+      out,
+      { music, level: laid?.level ?? this.chosen(v.id).level, voices, effects },
+      step,
+    );
+    return { credit: fitted?.credit ?? '', musicEnds: fitted?.ends ?? null };
+  }
+  /** Brings the music to the length of the film, in studio/music. */
+  private async fitted(
+    v: FlightView,
+    film: readonly Placed[],
+    { track, terms, brief }: Laid,
+    picture: string,
+    step: Step,
+  ): Promise<{ credit: string; ends: number | null }> {
     const t = this.config.tools;
     const python = this.python();
     const seconds = await duration(t, picture);
-    const film = layout(v.cut, cameraOf(v.takes));
     const made = join(v.folder, 'studio', 'music');
     // One film, one track: made again only when something about it changed.
     const key = `${this.name(track, brief, '')} ${seconds.toFixed(3)} ${v.revision}`;
@@ -390,17 +424,6 @@ export class Sound {
       }
       writeWhole(note, JSON.stringify({ key }));
     }
-    const voices = joined(
-      v.moments.filter((m) => m.kind === 'speech').flatMap((m) => onFilm(film, m.seg, m.t0, m.t1)),
-    );
-    await mixSound(
-      t,
-      python,
-      picture,
-      out,
-      { music: join(made, 'music.wav'), level, voices },
-      step,
-    );
-    return { credit: creditOf(made), musicEnds: await musicEnds(t, made) };
+    return { credit: creditOf(made), ends: await musicEnds(t, made) };
   }
 }
