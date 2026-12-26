@@ -10,6 +10,7 @@
   It measures only inside `<main>`: check the top bar by eye.
 - One place for Claude: its panel (beside the page from 1180 px, under it below that, a sheet on a phone). The keys of a long page are in a `.foot-bar`, which stays in sight; give it no grid as its parent, or it does not stick.
 - Checks and other lists show what needs doing; what is fine is folded away (`Fine`).
+- Log (`flight/flight.css`): the picture and its quality on the left, the one next step and the moments on the right; the moments take the height that is left. In one column the picture sticks above them.
 - Publish (`flight/publish.css`): what to post stays in sight on the left, what to choose is on the right. One key stands out: the next thing to take, or what has to be made again first.
 - Targets are 44 px, Mark and Stop 64 px. The cutting room fits 1440×900 without scrolling. On a phone it is for watching and notes.
 - Verify: `pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm e2e`.

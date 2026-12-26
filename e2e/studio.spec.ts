@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { data, door } from './data.ts';
 
 const shot = (page: Page, name: string) =>
@@ -135,6 +135,25 @@ test('from the first start to the publish kit', async ({ page }) => {
   await expect(page.getByRole('button', { name: /You marked this|Marked/ }).first()).toBeVisible();
   await page.waitForTimeout(800);
   await shot(page, '05-log');
+  // A moment plays when it is chosen, and stays the one on show.
+  const gear = page.getByRole('button', { name: /Gear up/ });
+  await gear.click();
+  await expect(gear).toHaveAttribute('aria-current', 'true');
+  expect(
+    await page.getByLabel('The footage').evaluate((e) => (e as HTMLVideoElement).currentTime),
+  ).toBeGreaterThan(2);
+  // A name that is not saved says so, and is not lost.
+  const name = page.getByLabel('Name of the flight');
+  const refuse = (r: Route) => (r.request().method() === 'PATCH' ? r.abort() : r.fallback());
+  await page.route('**/api/flights/*', refuse);
+  await name.fill('Lisbon to Madeira, take one');
+  await name.press('Enter');
+  await expect(page.getByText('The new name is not saved')).toBeVisible();
+  await expect(name).toHaveValue('Lisbon to Madeira, take one');
+  await page.getByRole('button', { name: 'Keep the old name' }).click();
+  await expect(name).toHaveValue('Lisbon to Madeira');
+  await page.unroute('**/api/flights/*', refuse);
+  errors.length = 0; // The browser reports the request that was cut off.
   await page.getByRole('link', { name: 'Open the cut' }).click();
   const clips = page.getByLabel('Timeline').getByRole('listitem');
   await expect(clips).toHaveCount(5);

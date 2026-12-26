@@ -1,8 +1,9 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import type { ComponentPropsWithRef, ReactNode } from 'react';
 import type { Check, Job } from '@flight-studio/core';
 import { post } from './api';
 
-type KeyProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+type KeyProps = ComponentPropsWithRef<'button'> & {
   look?: 'main' | 'quiet' | 'pencil' | 'record';
   big?: boolean;
 };
@@ -87,22 +88,27 @@ export const Fine = ({ list }: { list: readonly Check[] }) =>
   );
 
 /** A job at work, with its Stop key. */
-export const Working = ({ job, children }: { job: Job; children?: ReactNode }) => (
-  <div className="working" role="status">
-    <div className="grow">
-      <span>{job.state === 'waiting' ? job.text || 'Waiting for its turn' : job.text}</span>
-      <progress
-        aria-label={job.text || 'Working'}
-        {...(job.progress === null ? {} : { value: job.progress })}
-      />
+export function Working({ job, children }: { job: Job; children?: ReactNode }) {
+  const stop = useMutation({ mutationFn: () => post(`/api/jobs/${job.id}/stop`) });
+  return (
+    <div className="working" role="status">
+      <div className="grow">
+        <span>{job.state === 'waiting' ? job.text || 'Waiting for its turn' : job.text}</span>
+        <progress
+          aria-label={job.text || 'Working'}
+          {...(job.progress === null ? {} : { value: job.progress })}
+        />
+      </div>
+      {children}
+      <Key
+        disabled={stop.isPending || stop.isSuccess}
+        onClick={() => {
+          stop.mutate();
+        }}
+      >
+        {stop.isSuccess ? 'Stopping' : 'Stop'}
+      </Key>
+      {stop.error && <Trouble>It was not stopped. {errorText(stop.error)}</Trouble>}
     </div>
-    {children}
-    <Key
-      onClick={() => {
-        void post(`/api/jobs/${job.id}/stop`).catch(() => {});
-      }}
-    >
-      Stop
-    </Key>
-  </div>
-);
+  );
+}

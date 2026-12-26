@@ -1,233 +1,226 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import type { FlightView, Moment } from '@flight-studio/core';
-import { isOn, media, useDo, useJob } from '../shared/api';
-import { clock, minutes } from '../shared/format';
-import { Profile } from '../shared/Profile';
-import { Key, Panel } from '../shared/ui';
+import { isOn, useAppState, useDo, useJob } from '../shared/api';
+import { errorText, Key, Panel, Trouble } from '../shared/ui';
 import { FirstCut } from './FirstCut';
 import { useView } from './FlightFrame';
+import { afterwards, shownAt } from './log';
+import { Moments, type Kind } from './Moments';
 import { OriginOffer } from './OriginCut';
+import { Quality, Take, TakeName } from './Take';
 
-const KIND: Record<Moment['kind'], string> = {
-  flight: 'Flight',
-  camera: 'Your shots',
-  mark: 'Marked',
-  app: 'App',
-  speech: 'Spoken',
-  problem: 'Problems',
+/** Whether this flight is being recorded now. */
+function useLive(v: FlightView): boolean {
+  const r = useAppState().data?.recording;
+  return r?.flight === v.id && ['starting', 'recording', 'finishing'].includes(r.state);
+}
+const usePreparing = (v: FlightView): boolean => {
+  const [asked, brought] = [useJob(v.id, 'prepare'), useJob(v.id, 'import')];
+  return isOn(asked) || isOn(brought);
 };
 
 export function LogPage() {
   const v = useView();
+  const live = useLive(v);
+  const preparing = usePreparing(v);
+  const video = useRef<HTMLVideoElement>(null);
   const [seg, setSeg] = useState('');
+  const [place, setPlace] = useState({ seg: '', at: 0, picked: '' });
+  const [broken, setBroken] = useState('');
+  const [chosen, setKind] = useState<Kind>('all');
   const take = v.takes.find((t) => t.seg === seg) ?? v.takes[0];
-  const act = useDo(v.id);
-  const bringing = isOn(useJob(v.id, 'import'));
-  const preparing = isOn(useJob(v.id, 'prepare')) || bringing;
+  const recordKey = `/record?flight=${encodeURIComponent(v.id)}`;
+  if (live && !v.takes.some((t) => t.ready)) return <Live />;
   if (!take)
     return (
       <div className="empty">
         <h2>Nothing is recorded here yet</h2>
-        <Link className="key main" to={`/record?flight=${encodeURIComponent(v.id)}`}>
+        <p>Once you have flown, you watch the footage here and find its moments.</p>
+        <Link className="key main" to={recordKey}>
           Record a take
         </Link>
       </div>
     );
-  const story = (
-    <div className="stack log-story">
-      <OriginOffer v={v} />
-      {v.takes.every((t) => t.ready) &&
-        (v.cut ? (
-          <Panel title="The story">
-            <p>{v.story || 'This flight has a cut.'}</p>
-            <Link className="key main" to="cut">
-              Open the cut
-            </Link>
-          </Panel>
-        ) : (
-          <FirstCut v={v} />
-        ))}
-      <div className="row log-quality">
-        <div className="grow">
-          <p className="quiet">{minutes(v.seconds)} filmed</p>
-          {v.takes.map((t) => (
-            <p key={t.seg} className="quiet">
-              {v.takes.length > 1 && <strong>{t.seg}: </strong>}
-              {t.health?.text ?? 'Not recorded here, so its quality is not measured.'}
-            </p>
-          ))}
-        </div>
-        <Link className="key" to={`/record?flight=${encodeURIComponent(v.id)}`}>
-          Record another take
-        </Link>
-      </div>
-    </div>
-  );
+  const all = v.moments.filter((m) => m.seg === take.seg);
+  // Another take may have no moments of the kind that was chosen.
+  const kind = all.some((m) => m.kind === chosen) ? chosen : 'all';
+  const shown = all.filter((m) => kind === 'all' || m.kind === kind);
+  const here = place.seg === take.seg ? place : { at: 0, picked: '' };
+  const go = (t: number) => {
+    if (video.current) video.current.currentTime = Math.max(0, Math.min(take.seconds, t));
+  };
+  const play = (m: Moment) => {
+    setPlace({ seg: take.seg, at: m.t0, picked: m.id });
+    go(m.t0);
+    // Refused when it is paused again at once; a picture that can't play says so itself.
+    void video.current?.play().catch(() => {});
+  };
   return (
     <div className="log">
-      {v.takes.length > 1 && (
-        <div className="tabs" role="group" aria-label="Takes">
-          {v.takes.map((t) => (
-            <button
-              key={t.seg}
-              type="button"
-              aria-pressed={t === take}
-              onClick={() => {
-                setSeg(t.seg);
-              }}
-            >
-              {t.seg} <span className="time">{clock(t.seconds)}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      {take.ready ? (
-        <Take v={v} seg={take.seg} seconds={take.seconds} key={take.seg}>
-          {story}
-        </Take>
-      ) : (
-        <>
-          <div className="empty">
-            {preparing ? (
-              <p>The footage is being prepared. You can leave this page.</p>
-            ) : take.freed ? (
-              <p>The preview plays again once the editing files are made.</p>
-            ) : (
-              <>
-                <p>This take is not prepared yet.</p>
-                <div>
-                  <Key
-                    look="main"
-                    onClick={() => {
-                      act.mutate({ kind: 'prepare' });
-                    }}
-                  >
-                    Prepare the footage
-                  </Key>
-                </div>
-              </>
-            )}
-          </div>
-          {story}
-        </>
-      )}
-    </div>
-  );
-}
-
-/** The picture and its moments, side by side where there is room. `children` comes between them where there is not. */
-function Take({
-  v,
-  seg,
-  seconds,
-  children,
-}: {
-  v: FlightView;
-  seg: string;
-  seconds: number;
-  children: ReactNode;
-}) {
-  const list = useRef<HTMLOListElement>(null);
-  const video = useRef<HTMLVideoElement>(null);
-  const [at, setAt] = useState(0);
-  const [kind, setKind] = useState<Moment['kind'] | 'all'>('all');
-  const all = v.moments.filter((m) => m.seg === seg);
-  const kinds = [...new Set(all.map((m) => m.kind))];
-  const points = v.profile.filter((p) => p.seg === seg);
-  const shown = all.filter((m) => kind === 'all' || m.kind === kind);
-  const go = (t: number) => {
-    if (video.current) video.current.currentTime = t;
-  };
-  const now = shown.findLast((m) => m.t0 <= at + 0.3);
-  // The list keeps up with the picture, without moving the page.
-  useEffect(() => {
-    const at = list.current?.querySelector<HTMLElement>('[aria-current=true]');
-    if (!list.current || !at) return;
-    const [box, row] = [list.current.getBoundingClientRect(), at.getBoundingClientRect()];
-    if (row.top < box.top) list.current.scrollTop -= box.top - row.top;
-    else if (row.bottom > box.bottom) list.current.scrollTop += row.bottom - box.bottom;
-  }, [now?.id]);
-  return (
-    <>
-      <div className="stack log-picture">
-        <video
-          ref={video}
-          className="screen"
-          src={media(v.id, `studio/takes/${seg}.proxy.mp4`)}
-          controls
-          onTimeUpdate={(e) => {
-            setAt(e.currentTarget.currentTime);
-          }}
-        />
-        {points.length > 1 && (
-          <div className="flight-strip">
-            <Profile
-              points={points}
-              from={0}
-              to={seconds}
-              top={Math.max(...points.map((p) => p.alt))}
-            />
-            <span className="needle" style={{ left: `${(at / seconds) * 100}%` }} />
-            <input
-              type="range"
-              min={0}
-              max={seconds}
-              step={0.1}
-              value={at}
-              aria-label="Place in the flight"
-              aria-valuetext={clock(at)}
-              onChange={(e) => {
-                go(Number(e.target.value));
-              }}
-            />
-          </div>
-        )}
-      </div>
-      {children}
-      <section className="stack log-moments" aria-label="Moments">
-        {kinds.length > 1 && (
-          <div className="tabs" role="group" aria-label="Show">
-            {(['all', ...kinds] as const).map((k) => (
+      <div className="log-main">
+        {v.takes.length > 1 && (
+          <div className="tabs" role="group" aria-label="Takes">
+            {v.takes.map((t) => (
               <button
-                key={k}
+                key={t.seg}
                 type="button"
-                aria-pressed={kind === k}
+                aria-pressed={t === take}
                 onClick={() => {
-                  setKind(k);
+                  setSeg(t.seg);
                 }}
               >
-                {k === 'all' ? 'Everything' : KIND[k]}
+                <TakeName t={t} />
               </button>
             ))}
           </div>
         )}
-        {all.length === 0 && (
-          <p className="quiet">
-            This footage came without flight data. Claude will work from its pictures.
-          </p>
+        {take.ready ? (
+          <Take
+            v={v}
+            take={take}
+            shown={shown}
+            at={here.at}
+            setAt={(at) => {
+              setPlace((was) => ({
+                seg: take.seg,
+                at,
+                picked: was.seg === take.seg ? was.picked : '',
+              }));
+            }}
+            go={go}
+            video={video}
+            broken={broken === take.seg}
+            setBroken={(yes) => {
+              setBroken(yes ? take.seg : '');
+            }}
+          />
+        ) : (
+          <div className="empty log-place">
+            <p>
+              {preparing
+                ? 'The footage is being prepared. You can leave this page.'
+                : take.freed
+                  ? 'The preview plays again once the editing files are made.'
+                  : 'This take plays here once the footage is prepared.'}
+            </p>
+          </div>
         )}
-        <ol className="moments" ref={list}>
-          {shown.map((m) => (
-            <li key={m.id}>
-              <button
-                type="button"
-                aria-current={m === now}
-                onClick={() => {
-                  go(m.t0);
-                }}
-              >
-                <span className="time">{clock(m.t0)}</span>
-                <span>
-                  <strong>{m.title}</strong>
-                  {m.detail && <span className="quiet"> {m.detail}</span>}
-                  {m.must && <span className="tag">Kept whole</span>}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ol>
-      </section>
-    </>
+        <Quality v={v} take={take}>
+          {!live && (
+            <Link className="key" to={recordKey}>
+              Record another take
+            </Link>
+          )}
+        </Quality>
+      </div>
+      <div className="log-side">
+        <OriginOffer v={v} />
+        <Next v={v} live={live} preparing={preparing} />
+        {take.ready && (
+          <Moments
+            all={all}
+            shown={shown}
+            now={shownAt(shown, here.at, here.picked)}
+            kind={kind}
+            setKind={setKind}
+            play={play}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+const Live = () => (
+  <div className="empty">
+    <h2>This flight is being recorded</h2>
+    <p>You can watch it here when the recording has ended.</p>
+    <Link className="key main" to="/record">
+      Go to the recording
+    </Link>
+  </div>
+);
+
+/** The one thing to do next with this flight. */
+function Next({ v, live, preparing }: { v: FlightView; live: boolean; preparing: boolean }) {
+  const act = useDo(v.id);
+  const making = isOn(useJob(v.id, 'cut'));
+  if (live)
+    return (
+      <Panel title="Another take is being recorded">
+        <p>The cut waits until the recording has ended.</p>
+        <Link className="key main" to="/record">
+          Go to the recording
+        </Link>
+      </Panel>
+    );
+  if (preparing)
+    return (
+      <Panel title="What comes next">
+        <p>
+          {v.cut
+            ? 'The footage is prepared first. Then the cut opens again.'
+            : `The footage is prepared first. ${afterwards(v)}`}
+        </p>
+      </Panel>
+    );
+  if (v.takes.some((t) => !t.ready && !t.freed))
+    return (
+      <Panel title="Prepare the footage">
+        <p>
+          This makes the previews you watch and cut with. It takes a few minutes, and nothing is
+          asked of Claude. {!v.cut && 'Then you can ask Claude for a first cut.'}
+        </p>
+        <Key
+          look="main"
+          disabled={act.isPending}
+          onClick={() => {
+            act.mutate({ kind: 'prepare' });
+          }}
+        >
+          Prepare the footage
+        </Key>
+        {act.error && <Trouble>{errorText(act.error)}</Trouble>}
+      </Panel>
+    );
+  if (v.freed > 0) return null;
+  if (v.cut) return <Story v={v} />;
+  return making ? (
+    <Panel title="First cut">
+      <p>
+        Claude finds the story and chooses the clips. It takes a few minutes, and you can leave this
+        page. The film opens under Cut when it is made.
+      </p>
+    </Panel>
+  ) : (
+    <FirstCut v={v} />
+  );
+}
+
+function Story({ v }: { v: FlightView }) {
+  const rendered = v.films[0]?.current === true;
+  return (
+    <Panel title="The story">
+      <p>{v.story || 'This flight has a cut.'}</p>
+      {v.changes > 0 ? (
+        <p>
+          Claude proposes {v.changes === 1 ? '1 change' : `${v.changes} changes`} to it. Nothing
+          changes until you accept.
+        </p>
+      ) : (
+        rendered && <p>Your latest cut is rendered.</p>
+      )}
+      <div className="row">
+        <Link className={rendered && !v.changes ? 'key' : 'key main'} to="cut">
+          Open the cut
+        </Link>
+        {rendered && !v.changes && (
+          <Link className="key main" to="publish">
+            {v.stage === 'published' ? 'Open the publish kit' : 'Go to Publish'}
+          </Link>
+        )}
+      </div>
+    </Panel>
   );
 }
