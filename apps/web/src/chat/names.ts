@@ -8,6 +8,7 @@ export const NAMES: Record<ChatKind, string> = {
   publish: 'Publish kit',
   question: 'Question',
   style: 'Your house style',
+  music: 'Music',
 };
 /** Before a flight there is only the talk about its shot plan. */
 export const NEXT = 'next';

@@ -7,7 +7,7 @@ and is usable on its own. The full design is in [docs/spec.md](docs/spec.md).
 | ------- | ------------------------------------------------ | ------------------------- |
 | **0.1** | The complete path, from recording to publish kit | Released 25 December 2026 |
 | **0.2** | Live director                                    | Built, not yet flown      |
-| **0.3** | Sound and Shorts                                 | Planned                   |
+| **0.3** | Sound and Shorts                                 | In progress               |
 | **0.4** | House style                                      | Planned                   |
 
 The order can change. A release has no date: it ships when everything under "Done when" is true.
@@ -60,7 +60,7 @@ autopilot was read correctly on the FlyByWire A32NX.
 
 ## 0.3: sound and Shorts
 
-- [ ] Music: short samples to choose from, then one track fitted to the cut
+- [x] Music: search words from Claude, your own files, free recordings or composed samples, then one track fitted to the cut
 - [ ] Narration and captions
 - [ ] Sound effects
 - [ ] Vertical Shorts that keep the aircraft in frame

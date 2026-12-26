@@ -32,6 +32,7 @@ import { Refused, said } from './refused';
 import { checkRoom } from './room';
 import type { Storage } from './storage';
 import { storageRoutes } from './storage-routes';
+import { soundRoutes } from './sound-routes';
 import type { Studio } from './studio';
 import type { Usage } from './usage';
 import type { Talk } from './claude';
@@ -60,6 +61,13 @@ const SHOWN: Record<string, string> = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.png': 'image/png',
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.aac': 'audio/aac',
+  '.wav': 'audio/wav',
+  '.flac': 'audio/flac',
+  '.ogg': 'audio/ogg',
+  '.opus': 'audio/ogg',
   '.md': 'text/plain; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
 };
@@ -323,6 +331,7 @@ export async function appRoutes(
   });
 
   cutRoutes(app, p, events);
+  soundRoutes(app, p, events);
   app.put('/api/flights/:id/cut', (q) => {
     const { id } = parse(at, q.params);
     const b = parse(z.object({ cut: edlSchema, revision: z.string() }), q.body);
@@ -374,12 +383,13 @@ export async function appRoutes(
     note: (id, w, s, t) => studio.note(id, w, s, t),
     critic: (id, _w, s, t) => studio.critic(id, s, t),
     style: (id, _w, s, t) => studio.learnStyle(id, s, t),
+    music: (id, w, s, t) => studio.music(id, w, s, t),
     publish: (id, _w, s, t) => studio.publish(id, s, t),
   };
   app.post('/api/flights/:id/do/:kind', async (q) => {
     const { id, kind } = parse(
       at.extend({
-        kind: z.enum(['prepare', 'cut', 'note', 'critic', 'render', 'publish', 'style']),
+        kind: z.enum(['prepare', 'cut', 'note', 'critic', 'render', 'publish', 'style', 'music']),
       }),
       q.params,
     );
@@ -449,13 +459,21 @@ export async function appRoutes(
       remote.forget(parse(at, q.params).id);
       return remote.view();
     });
-    app.post('/api/flights/:id/reveal', (q) => {
-      const { id } = parse(at, q.params);
-      const file = flights.file(id, parse(z.object({ path: z.string().min(1) }), q.body).path);
+    const explorer = (what: string) => {
       if (process.platform === 'win32' && !config.mock)
-        spawn('explorer.exe', [`/select,${file}`], { stdio: 'ignore', detached: true })
+        spawn('explorer.exe', [what], { stdio: 'ignore', detached: true })
           .on('error', () => {})
           .unref();
+    };
+    app.post('/api/flights/:id/reveal', (q) => {
+      const { id } = parse(at, q.params);
+      explorer(
+        `/select,${flights.file(id, parse(z.object({ path: z.string().min(1) }), q.body).path)}`,
+      );
+      return { ok: true };
+    });
+    app.post('/api/flights/:id/music-folder', (q) => {
+      explorer(studio.sound.ownFolder(parse(at, q.params).id));
       return { ok: true };
     });
   }

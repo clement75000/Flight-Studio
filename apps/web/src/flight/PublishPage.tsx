@@ -55,7 +55,7 @@ function Making({ v, making }: { v: FlightView; making: boolean }) {
             <p>
               {film.current
                 ? 'This is your latest cut.'
-                : 'You changed the cut since this render. Render it again before you go on.'}
+                : 'You changed the cut or the music since this render. Render it again before you go on.'}
             </p>
             <div className="row">
               <DoKey id={v.id} kind="render" again main={!film.current} />

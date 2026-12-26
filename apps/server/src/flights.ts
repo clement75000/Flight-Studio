@@ -104,6 +104,14 @@ const freedSchema = z.object({
   takes: z.record(z.string(), z.number()),
 });
 export type Freed = z.infer<typeof freedSchema>;
+/** What the last render was made of: the cut, what was laid on it, and the credit that asks for. */
+export const renderedSchema = z.object({
+  revision: z.string(),
+  sound: z.string().default(''),
+  credit: z.string().default(''),
+  /** Of the film, to know whether it is still the one that was rendered. */
+  bytes: z.number().default(0),
+});
 
 const VIDEO = new Set(['.mp4', '.mkv', '.mov', '.webm', '.avi']);
 const NAME = /^[A-Za-z0-9][\w.-]{0,100}$/;
@@ -114,7 +122,7 @@ const names = (d: string): string[] => {
     return [];
   }
 };
-const bytes = (f: string): number => {
+export const bytes = (f: string): number => {
   try {
     return statSync(f).size;
   } catch {
@@ -513,13 +521,16 @@ export class Flights {
     };
   }
 
+  /** Names what is laid on the film's sound; empty when nothing is. `Sound` knows. */
+  laidOn: (id: string) => string = () => '';
+
   view(id: string): FlightView {
     const dir = this.folder(id);
     const evidence = this.evidence(id);
     const revision = this.revision(id);
     const critique = critiqueSchema.safeParse(readJson(join(dir, 'studio', 'critique.json')));
     const style = styleOfferSchema.safeParse(readJson(join(dir, 'studio', 'style.json')));
-    const rendered = readJson(join(dir, 'studio', 'rendered.json')) as { revision?: string } | null;
+    const rendered = renderedSchema.safeParse(readJson(join(dir, 'studio', 'rendered.json')));
     return {
       ...this.summary(id),
       folder: dir,
@@ -542,7 +553,10 @@ export class Flights {
           file: f,
           bytes: bytes(join(dir, f)),
           at: statSync(join(dir, f)).mtimeMs,
-          current: rendered?.revision === revision,
+          current:
+            rendered.success &&
+            rendered.data.revision === revision &&
+            rendered.data.sound === this.laidOn(id),
         })),
       spent: this.spent(id),
     };

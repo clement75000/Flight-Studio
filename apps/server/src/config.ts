@@ -9,11 +9,13 @@ import {
   findAudioPython,
   findClaude,
   findFfmpeg,
+  findMusicPython,
   findRemoteCockpit,
   findSkills,
   findSpeechModel,
   isRemoteCockpit,
   probeOf,
+  type Python,
   type Tools,
 } from '@flight-studio/media';
 import { Refused } from './refused';
@@ -164,6 +166,15 @@ export class Config {
   get python(): string | null {
     return findAudioPython(this.data, this.current.remoteCockpit);
   }
+  /** What composes, fits and mixes music. */
+  get musicPython(): Python | null {
+    return findMusicPython(this.data);
+  }
+  /** One line to paste into PowerShell. A Python of its own: the recorder's must keep working. */
+  get musicFix(): string {
+    const venv = join(this.data, 'music-venv');
+    return `python -m venv "${venv}" ; & "${join(venv, 'Scripts', 'python')}" -m pip install numpy`;
+  }
   get speechModel(): string | null {
     return this.mock ? null : findSpeechModel(this.data, this.current.remoteCockpit);
   }
@@ -239,6 +250,13 @@ export class Config {
           : {
               fix: `python -m venv "${join(this.data, 'audio-venv')}" ; & "${join(this.data, 'audio-venv', 'Scripts', 'python')}" -m pip install pyaudiowpatch`,
             }),
+      },
+      {
+        id: 'music',
+        name: 'Music',
+        state: this.musicPython ? 'ok' : 'warn',
+        text: this.musicPython ? 'Ready' : 'Not set up: films keep their own sound only',
+        ...(this.musicPython ? {} : { fix: this.musicFix }),
       },
       {
         id: 'camera',

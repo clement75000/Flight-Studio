@@ -231,6 +231,18 @@ if (schema.includes('"beats"')) {
       },
     ],
   });
+} else if (schema.includes('"energy"')) {
+  await answer({
+    say: 'Something light and acoustic. The flight is short and calm, so nothing that pushes.',
+    search: ['calm acoustic guitar', 'warm piano strings'],
+    styles: ['fingerstyle', 'piano-strings'],
+    energy: [
+      { clip: 'c2', level: 2 },
+      { clip: 'c3', level: 3 },
+      { clip: 'outro', level: 0 },
+    ],
+    hits: ['c2'],
+  });
 } else if (schema.includes('"style"')) {
   await answer({
     say: 'You like short taxis, and titles that say what is at stake.',

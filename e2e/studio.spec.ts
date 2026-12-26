@@ -4,6 +4,25 @@ import { data, door } from './data.ts';
 
 const shot = (page: Page, name: string) =>
   page.screenshot({ path: `test-results/shots/${name}.png`, fullPage: true });
+/** A second of a quiet tone. */
+const wav = () => {
+  const rate = 8000;
+  const b = Buffer.alloc(44 + 2 * rate);
+  b.write('RIFF', 0);
+  b.writeUInt32LE(36 + 2 * rate, 4);
+  b.write('WAVEfmt ', 8);
+  b.writeUInt32LE(16, 16);
+  b.writeUInt16LE(1, 20);
+  b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(rate, 24);
+  b.writeUInt32LE(2 * rate, 28);
+  b.writeUInt16LE(2, 32);
+  b.writeUInt16LE(16, 34);
+  b.write('data', 36);
+  b.writeUInt32LE(2 * rate, 40);
+  for (let i = 0; i < rate; i++) b.writeInt16LE(Math.round(3000 * Math.sin(i / 3)), 44 + 2 * i);
+  return b;
+};
 const enter = async (page: Page) => {
   await page.goto(door());
 };
@@ -297,6 +316,39 @@ test('from the first start to the publish kit', async ({ page }) => {
   await page.getByRole('link', { name: 'Publish' }).click();
   await page.getByRole('button', { name: 'Render the film' }).click();
   await expect(page.getByText('This is your latest cut.')).toBeVisible();
+
+  // Music: Claude says what to look for, the user brings a file or picks one, and only the sound is made again.
+  await page.getByRole('link', { name: 'Music', exact: true }).click();
+  await page.getByRole('button', { name: 'Ask Claude', exact: true }).click();
+  await expect(page.getByText('Something light and acoustic.')).toBeVisible();
+  await expect(page.getByLabel('Search for')).toHaveValue('calm acoustic guitar');
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  const found = page.getByRole('radio', { name: /^Slow river/ });
+  await expect(found).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Compose samples' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Compose samples' }).click();
+  await expect(page.getByRole('radio', { name: /^Guitar and cello/ })).toBeVisible();
+  await page.getByLabel('Music files').setInputFiles({
+    name: 'My song.wav',
+    mimeType: 'audio/wav',
+    buffer: wav(),
+  });
+  const mine = page.getByRole('radio', { name: /^My song/ });
+  await mine.check();
+  await page.getByRole('radio', { name: /^Free, with a credit/ }).check();
+  const use = page.getByRole('button', { name: 'Use this music' });
+  await expect(use).toBeDisabled();
+  await page.getByLabel('The credit it asks for').fill('My song by Ana Lima');
+  await shot(page, '08b-music-credit');
+  await use.click();
+  await expect(page.getByRole('radio', { name: /^Under the flight/ })).toBeChecked();
+  await expect(page.getByText('Render the film to hear it with this music.')).toBeVisible();
+  await shot(page, '08c-music');
+  await inThemes(page, '08c-music');
+  await page.getByRole('button', { name: 'Render again' }).click();
+  await expect(page.getByText('The film has this music.')).toBeVisible();
+  await page.getByRole('link', { name: 'Publish' }).click();
+  await expect(page.getByText('This is your latest cut.')).toBeVisible();
   await page.getByRole('button', { name: 'Make the publish kit' }).click();
   // Claude's thumbnail is chosen until the user takes another, and what it says beside the texts is there.
   await expect(page.getByRole('radio', { name: /^Thumbnail 2/ })).toBeChecked();
@@ -386,6 +438,7 @@ for (const [name, width, height] of [
       '/settings',
       flight,
       `${flight}/cut`,
+      `${flight}/music`,
       `${flight}/publish`,
     ]) {
       await page.goto(path);

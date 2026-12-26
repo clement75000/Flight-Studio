@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   cameraOf,
+  filmBytes,
   filmSeconds,
   roomState,
   prepareNeed,
@@ -121,10 +122,12 @@ async function needToRender(flights: Flights, id: string): Promise<Need> {
   const seconds = cut ? filmSeconds(cut, cameraOf(flights.takes(id))) : 0;
   // The last render's working files are written over.
   const { files } = await readTree(join(flights.folder(id), 'edit'));
-  return renderNeed(
+  const need = renderNeed(
     seconds,
     files.reduce((n, f) => n + f.bytes, 0),
   );
+  // With music, the picture is kept beside the film.
+  return flights.laidOn(id) ? { ...need, guess: need.guess + filmBytes(seconds) } : need;
 }
 
 export const roomFor = async (

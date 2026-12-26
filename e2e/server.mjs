@@ -11,5 +11,6 @@ Object.assign(process.env, {
   FS_SKILLS: resolve('tests/fakes/skills'),
   FS_CLAUDE: resolve('tests/fakes/claude.mjs'),
   FS_TAKES: resolve('tests/fakes/takes'),
+  FS_PYTHON: resolve('tests/fakes/python.mjs'),
 });
 await import('../dist/server.js');
