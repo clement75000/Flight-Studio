@@ -61,7 +61,7 @@ autopilot was read correctly on the FlyByWire A32NX.
 ## 0.3: sound and Shorts
 
 - [x] Music: search words from Claude, your own files, free recordings or composed samples, then one track fitted to the cut
-- [ ] Narration and captions
+- [x] Narration and captions: a script by Claude that you change, a voice, words on the picture and a subtitle file
 - [ ] Sound effects
 - [ ] Vertical Shorts that keep the aircraft in frame
 - [ ] A highlight cut

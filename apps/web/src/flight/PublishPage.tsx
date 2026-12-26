@@ -7,6 +7,7 @@ import { useView } from './FlightFrame';
 import { Kit } from './Kit';
 import { DoKey, KitCost } from './KitKeys';
 import { FileKey } from './PostList';
+import { Subtitles } from './Subtitles';
 
 /** First the film, then its kit, then a desk to post from. */
 export function PublishPage() {
@@ -55,12 +56,13 @@ function Making({ v, making }: { v: FlightView; making: boolean }) {
             <p>
               {film.current
                 ? 'This is your latest cut.'
-                : 'You changed the cut or the music since this render. Render it again before you go on.'}
+                : 'You changed the cut or the sound since this render. Render it again before you go on.'}
             </p>
             <div className="row">
               <DoKey id={v.id} kind="render" again main={!film.current} />
               <FileKey id={v.id} path={film.file} at={film.at} name="the film" />
             </div>
+            {film.subtitles && <Subtitles id={v.id} at={film.at} />}
           </Panel>
         )}
         <Panel title={film ? 'Publish kit' : 'Then, the publish kit'}>

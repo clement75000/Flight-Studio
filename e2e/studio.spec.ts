@@ -318,7 +318,7 @@ test('from the first start to the publish kit', async ({ page }) => {
   await expect(page.getByText('This is your latest cut.')).toBeVisible();
 
   // Music: Claude says what to look for, the user brings a file or picks one, and only the sound is made again.
-  await page.getByRole('link', { name: 'Music', exact: true }).click();
+  await page.getByRole('link', { name: 'Sound', exact: true }).click();
   await page.getByRole('button', { name: 'Ask Claude', exact: true }).click();
   await expect(page.getByText('Something light and acoustic.')).toBeVisible();
   await expect(page.getByLabel('Search for')).toHaveValue('calm acoustic guitar');
@@ -342,11 +342,30 @@ test('from the first start to the publish kit', async ({ page }) => {
   await shot(page, '08b-music-credit');
   await use.click();
   await expect(page.getByRole('radio', { name: /^Under the flight/ })).toBeChecked();
-  await expect(page.getByText('Render the film to hear it with this music.')).toBeVisible();
+  await expect(page.getByText('The film does not have your last changes yet.')).toBeVisible();
   await shot(page, '08c-music');
   await inThemes(page, '08c-music');
+
+  // Narration: Claude writes, the user changes, and only their button gives it a voice.
+  await page.getByRole('button', { name: 'Narration', exact: true }).click();
+  await page.getByRole('button', { name: 'Write a script' }).click();
+  const first = page.getByLabel(/^Line 1/);
+  await expect(first).toHaveValue('Lisbon, early.');
+  await first.fill('Lisbon, just after sunrise.');
+  await first.blur();
+  await expect(page.getByText('No voice yet')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Make the voice' }).click();
+  await expect(page.getByLabel('Listen to line 2')).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'Use the narration in the film' })).toBeChecked();
+  await page.getByRole('checkbox', { name: /^Show its words/ }).check();
+  await shot(page, '08d-narration');
+  await page.getByRole('button', { name: 'Write another script' }).click();
+  await expect(page.getByRole('region', { name: 'Claude’s new script' })).toBeVisible();
+  await expect(first).toHaveValue('Lisbon, just after sunrise.');
+  await inThemes(page, '08e-narration-offer');
+  await page.getByRole('button', { name: 'Keep mine' }).click();
   await page.getByRole('button', { name: 'Render again' }).click();
-  await expect(page.getByText('The film has this music.')).toBeVisible();
+  await expect(page.getByText('The film is up to date with your choices.')).toBeVisible();
   await page.getByRole('link', { name: 'Publish' }).click();
   await expect(page.getByText('This is your latest cut.')).toBeVisible();
   await page.getByRole('button', { name: 'Make the publish kit' }).click();
@@ -438,7 +457,8 @@ for (const [name, width, height] of [
       '/settings',
       flight,
       `${flight}/cut`,
-      `${flight}/music`,
+      `${flight}/sound`,
+      `${flight}/sound?part=narration`,
       `${flight}/publish`,
     ]) {
       await page.goto(path);
@@ -448,6 +468,7 @@ for (const [name, width, height] of [
         page,
         `${name}-${
           path
+            .replace(/\W*part=/, '-')
             .split('/')
             .slice(1)
             .map((x) => x.replace(/^20.*/, 'log'))

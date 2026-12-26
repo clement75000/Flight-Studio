@@ -98,6 +98,8 @@ export type JobKind =
   | 'music'
   | 'samples'
   | 'search'
+  | 'narrate'
+  | 'voice'
   | 'chat';
 export interface Job {
   readonly id: string;
@@ -170,6 +172,8 @@ export interface FlightView extends FlightSummary {
     readonly bytes: number;
     readonly at: number;
     readonly current: boolean;
+    /** There is a subtitle file beside it. */
+    readonly subtitles: boolean;
   }[];
   readonly spent: Spent;
 }

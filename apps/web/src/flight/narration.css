@@ -1,0 +1,35 @@
+/* The lines a voice speaks: a card for each, with its place in the film under its words. */
+.script {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.script .panel {
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+.script audio {
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: 340px;
+  height: var(--target);
+}
+.script .row {
+  justify-content: space-between;
+}
+.script-place {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.script-place > .grow {
+  flex: 1 1 200px;
+}
+.script-place > :not(.grow) {
+  flex: 0 1 140px;
+}
+.script-offer {
+  padding: var(--space-4);
+  border: 2px solid var(--pencil-line);
+  border-radius: var(--radius-m);
+}

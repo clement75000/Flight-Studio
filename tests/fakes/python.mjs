@@ -103,6 +103,33 @@ const commands = {
       ...['-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', opt('--out')],
     ]);
   },
+  'narrate.py tts': () => {
+    const { lines, voice } = json(rest[0]);
+    if (!voice) quit('no voice');
+    const out = opt('--out');
+    mkdirSync(out, { recursive: true });
+    const cues = lines.map(({ id, text }) => {
+      const file = join(resolve(out), `${id}.mp3`);
+      tone(file, 0.8, 520);
+      return { id, at: 0, end: 0.8, dur: 0.8, file, text };
+    });
+    save(join(out, 'cues.json'), cues);
+    writeFileSync(join(out, 'narration.srt'), '');
+  },
+  'narrate.py mix': () => {
+    const cues = json(rest[1]);
+    const delayed = cues.map((c, i) => {
+      if (!existsSync(c.file)) quit(`no file ${c.file}`);
+      return `[${i + 1}:a]adelay=${Math.round(c.at * 1000)}:all=1[v${i}]`;
+    });
+    const names = cues.map((_, i) => `[v${i}]`).join('');
+    ffmpeg([
+      ...['-i', rest[0], ...cues.flatMap((c) => ['-i', c.file])],
+      '-filter_complex',
+      `${delayed.join(';')};[0:a]${names}amix=inputs=${cues.length + 1}:duration=first[a]`,
+      ...['-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', opt('--out')],
+    ]);
+  },
 };
 const run = commands[`${script} ${cmd}`];
 if (!run) quit(`${script} ${cmd}: not one of its commands`);

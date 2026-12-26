@@ -3,7 +3,7 @@
 A film can have music. The app says what to look for, and the user brings it: a file of their own, a free recording it
 found, or a piece composed on this PC. Making and mixing is the `music` skill's work; the app calls its scripts.
 
-- **Nothing is laid on a film that the user did not choose.** The choice on the Music page is what the skill calls
+- **Nothing is laid on a film that the user did not choose.** The choice on the Sound page is what the skill calls
   approval, so a whole track is composed or fitted only after it. No music is a choice too, and the one a film starts with.
 - **Everything to choose from is in the flight's `music/` folder**: `samples/`, `library/` and `own/`, the first two laid out
   as the skill does. A file dropped into `own/` by hand is as good as one sent through the page.

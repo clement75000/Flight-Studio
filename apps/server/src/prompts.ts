@@ -202,6 +202,27 @@ ${facts}
 ${cutText(cut, camera)}`;
 }
 
+/** What a voice says over a cut. */
+export function narrationPrompt(
+  words: string,
+  before: readonly { clip: string; after: number; text: string }[],
+  { facts, cut, camera, style, brief }: Around,
+): string {
+  return `You write the narration of a flight film made in Microsoft Flight Simulator. A calm voice speaks it over the film. The pilot reads and changes it before anyone hears it.
+
+${words ? `THE PILOT ASKS: ${JSON.stringify(words)}\n\n` : ''}${before.length ? `THE SCRIPT THERE IS NOW, which yours would replace: ${JSON.stringify(before.map(({ clip, after, text }) => ({ clip, after, text })))}\n\n` : ''}${wants(style, brief)}Rules:
+1. Write for the ear: short sentences, one idea each, concrete. No list of features, no "simply", no "seamlessly". In English, unless the pilot asks for or writes in another language.
+2. Each line belongs to a clip ("clip": its id below, or "intro" or "outro") and begins "after" seconds into it. It talks about what is on the picture then.
+3. The voice speaks 140 words a minute. A line ends before the next one begins, and the last one before the film ends. At most half of the film is spoken.
+4. Leave the big moments alone: no words over a takeoff roll, a touchdown, or anyone who speaks in the flight.
+5. Say only what the facts below show. Never make up a name, a number or an event.
+6. "say": one or two plain sentences for the pilot about the idea of the script.
+
+${facts}
+
+${cutText(cut, camera)}`;
+}
+
 /** What the music of a cut should be: words to look for it, styles to compose it, and how it follows the film. */
 export function musicPrompt(words: string, { facts, cut, camera, style, brief }: Around): string {
   return `You choose the music for a flight film made in Microsoft Flight Simulator. The film is cut. The pilot will listen to short pieces and pick one: some composed in a style you name, some free recordings found with the words you give, some of their own. You can't hear any of it.

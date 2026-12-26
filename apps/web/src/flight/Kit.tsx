@@ -7,6 +7,7 @@ import { errorText, Trouble } from '../shared/ui';
 import { Before, Pictures, Text, Titles } from './Choose';
 import { DoKey, KitCost } from './KitKeys';
 import { PostList, type PostFilm } from './PostList';
+import { Subtitles } from './Subtitles';
 import { postingNotes, settled, takes } from './posting';
 
 /** The desk to post from: the film as it will look and what to take along, beside what is still to choose. */
@@ -81,6 +82,7 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
               (fields.find((f) => !f.value.trim()) ?? fields[0])?.focus();
             }}
           />
+          {!old && v.films[0]?.subtitles && <Subtitles id={v.id} at={v.films[0].at} />}
           <p className="quiet">You post it yourself: the studio never uploads anything.</p>
         </section>
         <div className="stack desk-choose">
@@ -154,7 +156,7 @@ function Outdated({ id, what }: { id: string; what: 'render' | 'publish' }) {
       <div className="grow">
         <p>
           {what === 'render'
-            ? 'You changed the cut or the music since this film was rendered. Render it again before you post.'
+            ? 'You changed the cut or the sound since this film was rendered. Render it again before you post.'
             : 'The film was rendered again after this kit was made: its chapters and thumbnails may not fit.'}
         </p>
         {what === 'publish' && <KitCost />}

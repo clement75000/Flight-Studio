@@ -22,6 +22,7 @@ import {
   findingSchema,
   forEngine,
   musicBriefSchema,
+  scriptSchema,
   MUSIC_STYLES,
   mayPropose,
   movesFor,
@@ -72,6 +73,7 @@ import {
   firstCutPrompt,
   flightFacts,
   musicPrompt,
+  narrationPrompt,
   notePrompt,
   publishPrompt,
   replyPrompt,
@@ -81,6 +83,7 @@ import {
   type Around,
 } from './prompts';
 import { Refused, said } from './refused';
+import { Narration } from './narration';
 import { checkRoom } from './room';
 import { Sound } from './sound';
 import { freeable, removeFiles } from './storage';
@@ -133,11 +136,15 @@ const rejectedSchema = z.object({ at: z.number(), proposal: proposalSchema });
 /** The work behind each button, one method per job. */
 export class Studio {
   readonly sound: Sound;
+  readonly narration: Narration;
   constructor(
     private readonly config: Config,
     private readonly flights: Flights,
   ) {
     this.sound = new Sound(config, flights);
+    this.narration = new Narration(config, flights);
+    flights.laidOn = (id) =>
+      [this.sound.stamp(id), this.narration.stamp(id)].filter(Boolean).join('+');
   }
 
   /** `asked`: the user wants the editing files that were removed back. Otherwise those takes are left alone. */
@@ -624,6 +631,25 @@ export class Studio {
     this.sound.keepBrief(id, got.data);
   }
 
+  /** Claude writes what a voice says over the film. Nobody speaks it yet. */
+  async narrate(id: string, words: string, step: Step, talk: Talk): Promise<void> {
+    const { dir, around } = this.withCut(id);
+    const before = this.narration.script(id).lines;
+    const a = await ask(this.config, dir, {
+      flight: id,
+      what: 'Narration',
+      text: narrationPrompt(words, before, around),
+      may: 'none',
+      schema: scriptSchema,
+      step,
+      talk,
+    });
+    const got = scriptSchema.safeParse(a.data);
+    if (!got.success) throw new Error('Claude answered in a form the studio can’t use. Try again.');
+    this.narration.bring(id, got.data.lines);
+    talk.say([got.data.say, ...got.data.lines.map((l) => `> ${l.text}`)].join('\n\n'));
+  }
+
   /**
    * The picture first, then the sound that is laid on it. The picture is kept beside a film with music, so
    * another track costs a mix, not a render.
@@ -631,7 +657,8 @@ export class Studio {
   async render(id: string, step: Step): Promise<void> {
     const { dir, v, cut } = this.withCut(id);
     const { revision } = v;
-    const sound = this.sound.stamp(id);
+    const sound = this.flights.laidOn(id);
+    this.narration.check(v);
     const studio = (name: string) => join(dir, 'studio', name);
     const final = join(dir, 'final.mp4');
     const picture = studio('picture.mp4');
@@ -678,8 +705,17 @@ export class Studio {
     }
     let credit = '';
     if (sound) {
-      made = studio('mix.mp4');
-      credit = await this.sound.finish(v, picture, made, step);
+      if (this.sound.stamp(id)) {
+        made = studio('mix.mp4');
+        credit = await this.sound.finish(v, picture, made, step);
+      }
+      made = await this.narration.finish(v, made, step);
+      // Nothing of it is in this cut: the film is the picture, which stays.
+      if (made === picture) {
+        made = studio('mix.mp4');
+        rmSync(made, { force: true });
+        linkSync(picture, made);
+      }
     }
     try {
       renameSync(made, final);
@@ -688,6 +724,9 @@ export class Studio {
         'The film is rendered, but final.mp4 is open in another program. Close it and render again.',
       );
     }
+    for (const f of ['mix.mp4', 'mix-voice.mp4', 'mix-words.mp4'])
+      rmSync(studio(f), { force: true });
+    this.narration.subtitles(id);
     if (!sound) for (const f of ['picture.mp4', 'picture.json']) rmSync(studio(f), { force: true });
     if (existsSync(studio('chapters.txt')))
       renameSync(studio('chapters.txt'), join(dir, 'final.chapters.txt'));
