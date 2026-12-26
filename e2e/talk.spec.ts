@@ -73,6 +73,14 @@ test('shows what Claude did, and goes on with it', async ({ page }) => {
   await expect(cut.getByText('1 change is proposed.')).toBeVisible();
   await cut.getByRole('button', { name: 'Look at what waits' }).click();
   await shot(page, '03-proposal');
+  // The log keeps its room for the picture, but for something that waits. Hidden there, it stays so.
+  const pages = page.getByRole('navigation', { name: 'Flight' });
+  await pages.getByRole('link', { name: 'Log' }).click();
+  await expect(proposal).toBeVisible();
+  await page.getByRole('button', { name: 'Hide Claude' }).click();
+  await pages.getByRole('link', { name: 'Publish' }).click();
+  await expect(claude(page)).toBeHidden();
+  await pages.getByRole('link', { name: 'Cut' }).click();
   await proposal.getByRole('button', { name: 'Reject all' }).click();
   await expect(proposal).toBeHidden();
   await expect(clips).toHaveCount(before);
@@ -84,6 +92,14 @@ test('shows what Claude did, and goes on with it', async ({ page }) => {
   await expect(claude(page).getByText('You rejected 1 change.')).toBeHidden();
   await proposal.getByRole('button', { name: 'Reject all' }).click();
   await expect(proposal).toBeHidden();
+  await pages.getByRole('link', { name: 'Log' }).click();
+  await expect(claude(page)).toBeHidden();
+  await shot(page, '03c-log');
+  await page.locator('#claude-key').click();
+  await expect(claude(page)).toBeVisible();
+  await page.getByRole('button', { name: 'Hide Claude' }).click();
+  await pages.getByRole('link', { name: 'Cut' }).click();
+  await expect(claude(page)).toBeVisible();
 
   // A question is answered bit by bit. Hidden, it goes on.
   await tab(page, 'Earlier').click();

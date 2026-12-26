@@ -25,4 +25,5 @@ Code session with its running totals, and how it ended.
 **Claude is in one place**: a panel with what waits for the user, the conversation, and the earlier ones. There were four
 (windows, a dock, an assistant and a tab), and the same proposal showed twice. Hiding the panel never stops the work. It
 takes room beside or under the page instead of covering it, but for a phone, where it is a sheet. It stays closed on Record
-and while recording.
+and while recording. On the log and the publish page it opens by itself only for something that waits, so the picture
+keeps its room.
