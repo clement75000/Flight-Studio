@@ -27,7 +27,7 @@ export const settingsSchema = z.object({
   monthly: z.number().min(1).max(100_000).nullable().default(null),
   /** Who moves the camera during a recording. */
   director: z.enum(DIRECTOR_MODES).default('suggest'),
-  /** Lets paired phones and tablets on this network reach the recording page. */
+  /** Lets paired devices on this network use the app. */
   remote: z.boolean().default(false),
 });
 export type Settings = z.infer<typeof settingsSchema>;
@@ -148,6 +148,10 @@ export interface Kit {
   readonly problems: string;
 }
 export interface AppState {
+  /** The PC's clock: another device's may be minutes off. */
+  readonly now: number;
+  /** Whether this page is on the PC itself, not on a paired device. */
+  readonly onPc: boolean;
   readonly version: string;
   readonly settings: Settings;
   readonly tools: readonly Check[];
@@ -174,13 +178,6 @@ export interface Connections {
 }
 export interface NextPlan extends ShotPlan {
   readonly cost: number;
-}
-/** What the recording page needs, and all a paired phone or tablet gets to see. */
-export interface LiveState {
-  /** The PC's clock: another device's may be minutes off. */
-  readonly now: number;
-  readonly recording: Recording | null;
-  readonly director: DirectorView | null;
 }
 export interface RemoteView {
   readonly on: boolean;

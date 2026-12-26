@@ -118,14 +118,20 @@ export function rowsOf(link: Link, s: AppState | undefined): Row[] {
       ? of((x) => remoteCockpit(x) ?? NOT_CHECKED)
       : null;
   return [
-    { id: 'server', name: 'Flight-Studio', ...SERVER[link] },
+    { id: 'server', name: 'Flight-Studio server', ...SERVER[link] },
     { id: 'simulator', name: 'Simulator', ...of((x) => simulator(x, recording)) },
     { id: 'camera', name: 'Shot Director', ...of(shotDirector) },
     { id: 'claude', name: 'Claude Code', ...of(claude) },
     ...(cockpit ? [{ id: 'remote-cockpit', name: 'Remote Cockpit', ...cockpit }] : []),
-    { id: 'phone', name: 'Phone or tablet', ...of(phone) },
+    { id: 'phone', name: 'Remote access', ...of(phone) },
   ];
 }
+
+/** The server's own sign in the bar, there whatever the rest does. */
+export const serverSign = (link: Link): { mark: Mark; word: string } => ({
+  mark: SERVER[link].mark,
+  word: link === 'open' ? 'Server' : SERVER[link].text,
+});
 
 /** The state of it all in a word or two, for the button. */
 export function sumUp(link: Link, rows: readonly Row[]): { mark: Mark; word: string } {

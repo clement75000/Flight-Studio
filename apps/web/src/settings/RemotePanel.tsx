@@ -6,7 +6,7 @@ import { errorText, Key, Panel, Trouble } from '../shared/ui';
 
 const KEY = ['remote'];
 
-/** Lets a phone or tablet on this network show the recording page. */
+/** Lets a laptop, phone or tablet on this network use the app. */
 export function RemotePanel() {
   const now = useNow();
   const { data: v } = useQuery({
@@ -22,7 +22,7 @@ export function RemotePanel() {
   const [address, ...others] = v.addresses;
   return (
     <Panel
-      title="Phone or tablet"
+      title="Remote access"
       aside={
         <Key
           disabled={run.isPending}
@@ -65,8 +65,8 @@ export function RemotePanel() {
         </>
       ) : (
         <p className="quiet">
-          Shows the recording page on another screen: the camera, Mark this moment and Stop. Only
-          devices you pair can open it.
+          Opens the whole app on your laptop, phone or tablet, on your own network. Only devices you
+          pair can use it. The page isn’t encrypted, so turn it on only on a network you trust.
         </p>
       )}
       {v.devices.length > 0 && (

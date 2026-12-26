@@ -2,6 +2,7 @@ import { memo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import type { ChatItem } from '@flight-studio/core';
 import { useEditor } from '../flight/editor';
+import { copyText } from '../shared/copy';
 import { dollars } from '../shared/format';
 import { errorText, Key } from '../shared/ui';
 import { requestText } from './data';
@@ -96,7 +97,7 @@ function Copy({ text }: { text: string }) {
       look="quiet"
       aria-label={state === 'Copy' ? 'Copy this answer' : state}
       onClick={() => {
-        navigator.clipboard.writeText(text).then(say('Copied'), say('Not copied'));
+        copyText(text).then(say('Copied'), say('Not copied'));
       }}
     >
       {state}

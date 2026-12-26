@@ -14,9 +14,7 @@ import {
   withIds,
   type AppState,
   type ChatEvent,
-  type LiveState,
 } from '@flight-studio/core';
-import type { Bin } from './bin';
 import { chatRoutes, FIRST_WORDS, type AskedKind } from './chat-routes';
 import { NEXT, type Chats } from './chats';
 import type { Config } from './config';
@@ -29,7 +27,7 @@ import type { Recordings } from './recording';
 import type { Remote } from './remote';
 import { Refused, said } from './refused';
 import { checkRoom } from './room';
-import { Storage } from './storage';
+import type { Storage } from './storage';
 import { storageRoutes } from './storage-routes';
 import type { Studio } from './studio';
 import { Usage } from './usage';
@@ -45,7 +43,7 @@ export interface Parts {
   readonly director: Director;
   readonly remote: Remote;
   readonly links: Links;
-  readonly bin?: Bin;
+  readonly storage: Storage;
   readonly web: string;
   readonly version: string;
   readonly origins: readonly string[];
@@ -75,6 +73,8 @@ export const parse = <T extends z.ZodType>(schema: T, body: unknown): z.infer<T>
   return r.data;
 };
 const at = z.object({ id: z.string() });
+/** Settings a paired device can read and not change. */
+const PC_SETTINGS = ['library', 'remoteCockpit', 'remote'] as const;
 
 const PING_MS = 10_000;
 export class Events {
@@ -132,18 +132,13 @@ export function base(): FastifyInstance {
   return app;
 }
 
-/** The recording while it runs, and its camera. All that a paired phone or tablet can reach. */
-export function liveRoutes(
+/** The recording while it runs, and its camera. */
+function liveRoutes(
   app: FastifyInstance,
   recordings: Recordings,
   director: Director,
   events: Events,
 ): void {
-  app.get('/api/live', (): LiveState => ({
-    now: Date.now(),
-    recording: recordings.now,
-    director: director.view,
-  }));
   app.get('/api/events', (_q, r) => {
     r.hijack();
     r.raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
@@ -198,7 +193,7 @@ export async function webFiles(
 }
 
 export async function makeServer(p: Parts, events: Events): Promise<FastifyInstance> {
-  const { config, flights, jobs, recordings, studio, chats, director, remote, links } = p;
+  const { config } = p;
   const app = base();
   const signedIn = (cookie: string | undefined) =>
     (cookie ?? '')
@@ -229,6 +224,23 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
       return r.code(403).send({ error: 'This request came from another page.' });
   });
 
+  app.get('/health', () => ({ ok: true, app: 'flight-studio' }));
+  await appRoutes(app, p, events, true);
+  return app;
+}
+
+/**
+ * The whole app, the same for this computer's page and for a paired device. The caller has set who may ask.
+ * `onPc` false: what only makes sense in front of the PC, or would let a device in, is not there.
+ */
+export async function appRoutes(
+  app: FastifyInstance,
+  p: Parts,
+  events: Events,
+  onPc: boolean,
+): Promise<void> {
+  const { config, flights, jobs, recordings, studio, chats, director, remote, links, storage } = p;
+
   // Nothing is written to a flight whose files are being removed.
   app.addHook('preHandler', (q, _r, done) => {
     const id = (q.params as { id?: string } | null)?.id;
@@ -236,8 +248,9 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
     done(writes && id && jobs.held(id) ? new Refused(409, HELD) : undefined);
   });
 
-  app.get('/health', () => ({ ok: true, app: 'flight-studio' }));
   app.get('/api/state', (): AppState => ({
+    now: Date.now(),
+    onPc,
     version: p.version,
     settings: config.settings,
     tools: config.checks(),
@@ -254,7 +267,12 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
   });
   liveRoutes(app, recordings, director, events);
   app.put('/api/settings', async (q) => {
-    const next = (q.body as { library?: unknown } | null)?.library;
+    const asked = q.body as Record<string, unknown> | null;
+    if (!onPc)
+      for (const k of PC_SETTINGS)
+        if (asked?.[k] !== undefined && asked[k] !== config.settings[k])
+          throw new Refused(403, 'Folders and remote access are changed on the PC itself.');
+    const next = asked?.['library'];
     if (recordings.on && next !== undefined && next !== config.settings.library)
       throw new Refused(
         409,
@@ -280,7 +298,6 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
   app.post('/api/inspect', (q) =>
     flights.inspect(parse(z.object({ path: z.string().min(1) }), q.body).path),
   );
-  const storage = new Storage(config, flights, jobs, recordings, p.bin);
   storageRoutes(app, storage, events);
   app.post('/api/open', async (q) => {
     const b = parse(
@@ -377,15 +394,26 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
     events.send('state');
     return { ok: true };
   });
-  app.get('/api/remote', () => remote.view());
-  app.post('/api/remote/code', () => {
-    remote.newCode();
-    return remote.view();
-  });
-  app.delete('/api/remote/:id', (q) => {
-    remote.forget(parse(at, q.params).id);
-    return remote.view();
-  });
+  if (onPc) {
+    app.get('/api/remote', () => remote.view());
+    app.post('/api/remote/code', () => {
+      remote.newCode();
+      return remote.view();
+    });
+    app.delete('/api/remote/:id', (q) => {
+      remote.forget(parse(at, q.params).id);
+      return remote.view();
+    });
+    app.post('/api/flights/:id/reveal', (q) => {
+      const { id } = parse(at, q.params);
+      const file = flights.file(id, parse(z.object({ path: z.string().min(1) }), q.body).path);
+      if (process.platform === 'win32' && !config.mock)
+        spawn('explorer.exe', [`/select,${file}`], { stdio: 'ignore', detached: true })
+          .on('error', () => {})
+          .unref();
+      return { ok: true };
+    });
+  }
 
   const usage = new Usage(config, flights);
   app.get('/api/usage', (q) =>
@@ -421,16 +449,6 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
     return { ok: true };
   });
 
-  app.post('/api/flights/:id/reveal', (q) => {
-    const { id } = parse(at, q.params);
-    const file = flights.file(id, parse(z.object({ path: z.string().min(1) }), q.body).path);
-    if (process.platform === 'win32' && !config.mock)
-      spawn('explorer.exe', [`/select,${file}`], { stdio: 'ignore', detached: true })
-        .on('error', () => {})
-        .unref();
-    return { ok: true };
-  });
-
   // A page's address has no ending: a file that is not there is told so.
   await webFiles(app, p.web, (url) => !/^\/(api|media)|\.\w+(\?|$)/.test(url));
   app.get('/media/:id/*', (q, r) => {
@@ -441,5 +459,4 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
     // Range requests, so a two-hour video seeks at once. The version in the address changes with the file.
     return r.type(type).sendFile(path, flights.folder(id), { cacheControl: true, maxAge: 0 });
   });
-  return app;
 }
