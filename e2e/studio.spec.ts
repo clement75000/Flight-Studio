@@ -155,6 +155,10 @@ test('from the first start to the publish kit', async ({ page }) => {
   await shot(page, '05-log');
   // A moment plays when it is chosen, and stays the one on show.
   const gear = page.getByRole('button', { name: /Gear up/ });
+  // Slowly, or a busy machine looks when the next moment is on show already.
+  await page.getByLabel('The footage').evaluate((e) => {
+    (e as HTMLVideoElement).playbackRate = 0.1;
+  });
   await gear.click();
   await expect(gear).toHaveAttribute('aria-current', 'true');
   expect(
