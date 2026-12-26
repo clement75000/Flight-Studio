@@ -561,6 +561,7 @@ export class Flights {
             rendered.success &&
             rendered.data.revision === revision &&
             rendered.data.sound === this.laidOn(id),
+          subtitles: existsSync(join(dir, 'final.srt')),
         })),
       spent: this.spent(id),
     };

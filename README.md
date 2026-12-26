@@ -21,7 +21,7 @@ Without Hangar:
 1. Install what it works with:
    - ffmpeg: `winget install --id Gyan.FFmpeg -e`
    - [Claude Code](https://claude.com/claude-code), signed in, with the media skills: `/plugin marketplace add clement75000/Claude-Skills`, then `/plugin install media@claude-skills`
-   - Python, for the game's sound and for music. The app shows the command to run for each.
+   - Python, for the game's sound, for music and for a voice. The app shows the command to run for each.
 2. Download `flight-studio-<version>-win-x64.zip` from the releases, unpack it, and start `Flight-Studio.cmd`.
 3. The page opens and asks where to keep your flights. **Settings** lists anything still missing.
 
@@ -37,6 +37,8 @@ An NVIDIA graphics card is needed to record and render.
    Keys: Space or K/L play, J back, I/O set the edges, S split, Delete remove, Alt+arrows move, Ctrl+Z undo.
 4. **Music**, if you want it: Claude says what would fit and gives you words to search with. Add your own file, search free
    music or have samples composed, then listen and choose.
+   **Narration** is on the same page: Claude writes a few lines, you change them, and a voice speaks them. Their text is sent
+   to Microsoft when you ask for the voice.
 5. **Publish**: render, then make the publish kit, choose a title and a thumbnail, and copy the texts.
 
 The button at the top right says what Flight-Studio is connected to: press it to see each connection, and what to do when

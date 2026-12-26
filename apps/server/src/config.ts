@@ -168,12 +168,16 @@ export class Config {
   }
   /** What composes, fits and mixes music. */
   get musicPython(): Python | null {
-    return findMusicPython(this.data);
+    return findMusicPython(this.data, 'numpy');
+  }
+  /** What speaks the narration. */
+  get voicePython(): Python | null {
+    return findMusicPython(this.data, 'edge_tts');
   }
   /** One line to paste into PowerShell. A Python of its own: the recorder's must keep working. */
   get musicFix(): string {
     const venv = join(this.data, 'music-venv');
-    return `python -m venv "${venv}" ; & "${join(venv, 'Scripts', 'python')}" -m pip install numpy`;
+    return `python -m venv "${venv}" ; & "${join(venv, 'Scripts', 'python')}" -m pip install numpy edge-tts`;
   }
   get speechModel(): string | null {
     return this.mock ? null : findSpeechModel(this.data, this.current.remoteCockpit);
@@ -253,10 +257,13 @@ export class Config {
       },
       {
         id: 'music',
-        name: 'Music',
-        state: this.musicPython ? 'ok' : 'warn',
-        text: this.musicPython ? 'Ready' : 'Not set up: films keep their own sound only',
-        ...(this.musicPython ? {} : { fix: this.musicFix }),
+        name: 'Music and voice',
+        state: this.musicPython && this.voicePython ? 'ok' : 'warn',
+        text:
+          this.musicPython && this.voicePython
+            ? 'Ready'
+            : 'Not set up: films keep their own sound only',
+        ...(this.musicPython && this.voicePython ? {} : { fix: this.musicFix }),
       },
       {
         id: 'camera',

@@ -25,6 +25,7 @@ export const keys = {
   storage: ['storage'] as const,
   flight: (id: string) => ['flight', id] as const,
   sound: (id: string) => ['flight', id, 'sound'] as const,
+  narration: (id: string) => ['flight', id, 'narration'] as const,
   kit: (id: string) => ['flight', id, 'kit'] as const,
 };
 
@@ -44,12 +45,12 @@ export async function call<T>(
   body?: unknown,
   keepalive = false,
 ): Promise<T> {
+  const text = body === undefined ? null : JSON.stringify(body);
   return answer<T>(url, {
     method,
-    keepalive,
-    ...(body === undefined
-      ? {}
-      : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+    // A browser refuses more than 64 KB this way, and a letter is up to 3 bytes.
+    keepalive: keepalive && (text?.length ?? 0) < 20_000,
+    ...(text === null ? {} : { headers: { 'content-type': 'application/json' }, body: text }),
   });
 }
 /** Sends a file as it is. */

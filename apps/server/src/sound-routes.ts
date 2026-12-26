@@ -1,7 +1,14 @@
 import type { Readable } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { cameraOf, filmSeconds, LEVELS, MAX_MUSIC_BYTES, termsSchema } from '@flight-studio/core';
+import {
+  cameraOf,
+  filmSeconds,
+  LEVELS,
+  MAX_MUSIC_BYTES,
+  narrationSchema,
+  termsSchema,
+} from '@flight-studio/core';
 import { parse, type Events, type Parts } from './http';
 import { Refused } from './refused';
 
@@ -40,6 +47,25 @@ export function soundRoutes(app: FastifyInstance, p: Parts, events: Events): voi
     const track = await sound.add(id, name, q.body as Readable);
     events.send(id);
     return { id: track };
+  });
+  const { narration } = studio;
+  app.get('/api/flights/:id/narration', (q) => narration.view(parse(at, q.params).id));
+  app.put('/api/flights/:id/narration', (q) => {
+    const { id } = parse(at, q.params);
+    narration.save(id, parse(narrationSchema, q.body));
+    events.send(id);
+    return { ok: true };
+  });
+  app.post('/api/flights/:id/narration/decide', (q) => {
+    const { id } = parse(at, q.params);
+    narration.decide(id, parse(z.object({ accept: z.boolean() }), q.body).accept);
+    events.send(id);
+    return { ok: true };
+  });
+  app.post('/api/flights/:id/voice', (q) => {
+    const { id } = parse(at, q.params);
+    flights.folder(id);
+    return jobs.add(id, 'voice', (s) => narration.speak(id, s));
   });
   app.post('/api/flights/:id/samples', (q) => {
     const { id } = parse(at, q.params);

@@ -231,6 +231,14 @@ if (schema.includes('"beats"')) {
       },
     ],
   });
+} else if (schema.includes('"after"') && schema.includes('"lines"')) {
+  await answer({
+    say: 'Few words, so the engines can breathe.',
+    lines: [
+      { clip: 'intro', after: 0, text: 'Lisbon, early.' },
+      { clip: 'c3', after: 0, text: 'One coast to find.' },
+    ],
+  });
 } else if (schema.includes('"energy"')) {
   await answer({
     say: 'Something light and acoustic. The flight is short and calm, so nothing that pushes.',

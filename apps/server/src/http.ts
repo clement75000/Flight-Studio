@@ -71,6 +71,7 @@ const SHOWN: Record<string, string> = {
   '.opus': 'audio/ogg',
   '.md': 'text/plain; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
+  '.srt': 'text/plain; charset=utf-8',
 };
 const CSP =
   "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -391,12 +392,23 @@ export async function appRoutes(
     critic: (id, _w, s, t) => studio.critic(id, s, t),
     style: (id, _w, s, t) => studio.learnStyle(id, s, t),
     music: (id, w, s, t) => studio.music(id, w, s, t),
+    narrate: (id, w, s, t) => studio.narrate(id, w, s, t),
     publish: (id, _w, s, t) => studio.publish(id, s, t),
   };
   app.post('/api/flights/:id/do/:kind', async (q) => {
     const { id, kind } = parse(
       at.extend({
-        kind: z.enum(['prepare', 'cut', 'note', 'critic', 'render', 'publish', 'style', 'music']),
+        kind: z.enum([
+          'prepare',
+          'cut',
+          'note',
+          'critic',
+          'render',
+          'publish',
+          'style',
+          'music',
+          'narrate',
+        ]),
       }),
       q.params,
     );
