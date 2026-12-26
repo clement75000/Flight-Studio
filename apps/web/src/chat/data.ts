@@ -71,8 +71,7 @@ const settled = (flight: string) => async () => {
 };
 /** Claude is told about the cut as it is on screen, so changes not saved yet are saved first. */
 async function saved(flight: string): Promise<void> {
-  const editor = useEditor.getState();
-  if (editor.id === flight && !(await editor.flush()))
+  if (!(await useEditor.getState().flush({ id: flight })))
     throw new Error('Your last change to the cut is not saved. Save it, then send again.');
 }
 export const useReply = (flight: string, id: string) =>

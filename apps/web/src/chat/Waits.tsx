@@ -1,3 +1,4 @@
+import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
@@ -87,13 +88,20 @@ function Changes({
   const [error, setError] = useState('');
   // Twice would add its clips twice.
   const [deciding, setDeciding] = useState(false);
+  const reject = useClaude((s) => s.reject);
   const count = proposal.ops.length - off.length;
   const decide = (accept: boolean) => {
     setDeciding(true);
-    waiting.decide(accept).then(decided, (e: unknown) => {
-      setDeciding(false);
-      setError(errorText(e));
-    });
+    waiting.decide(accept).then(
+      () => {
+        reject(v.id, accept ? 0 : proposal.ops.length);
+        decided();
+      },
+      (e: unknown) => {
+        setDeciding(false);
+        setError(errorText(e));
+      },
+    );
   };
   return (
     <section className="proposed" aria-label="Claude’s proposal">
@@ -170,6 +178,41 @@ function Changes({
     </section>
   );
 }
+
+/** Rejecting is one press, so it can be taken back with one. */
+export function Rejected({ flight, back }: { flight: string; back: () => void }) {
+  const { rejected, reject } = useClaude();
+  const count = rejected[flight] ?? 0;
+  const bring = useMutation({
+    mutationFn: () => post(`${flightUrl(flight)}/proposal/back`),
+    onSuccess: async () => {
+      reject(flight, 0);
+      back();
+      await queries.invalidateQueries({ queryKey: keys.flight(flight) });
+      await queries.invalidateQueries({ queryKey: keys.flights });
+    },
+  });
+  if (!count) return null;
+  return (
+    <div className="rejected">
+      <div className="row">
+        <p className="grow" role="status">
+          {count === 1 ? 'You rejected 1 change.' : `You rejected ${count} changes.`}
+        </p>
+        <Key
+          disabled={bring.isPending}
+          onClick={() => {
+            bring.mutate();
+          }}
+        >
+          Bring back
+        </Key>
+      </div>
+      {bring.error && <Trouble>{errorText(bring.error)}</Trouble>}
+    </div>
+  );
+}
+
 function Noted({ v, list }: { v: FlightView; list: readonly Finding[] }) {
   const { draft, talk } = useClaude();
   const room = useRoom(v);

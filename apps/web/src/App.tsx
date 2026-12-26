@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link, NavLink, Outlet, useMatch } from 'react-router';
 import { errorText, Trouble } from './shared/ui';
 import { ApiError, blocks, useAppState, useEvents, useNow } from './shared/api';
@@ -5,10 +6,12 @@ import { clock } from './shared/format';
 import { BarTools } from './topbar/BarTools';
 import { ClaudePanel } from './chat/ClaudePanel';
 import { hear } from './chat/data';
+import { unsaved, useEditor } from './flight/editor';
 import { Pair } from './remote/Pair';
 
 export function App() {
   useEvents(hear);
+  useAskFirst(useEditor(unsaved));
   const { data, error } = useAppState();
   // It is reached from Settings, and has no place of its own in the bar.
   const storage = useMatch('/storage') !== null;
@@ -63,6 +66,20 @@ export function App() {
       <ClaudePanel />
     </div>
   );
+}
+
+/** Closing the page would lose what could not be saved: the browser asks first, whichever page is open. */
+function useAskFirst(lose: boolean) {
+  useEffect(() => {
+    if (!lose) return;
+    const ask = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+    };
+    addEventListener('beforeunload', ask);
+    return () => {
+      removeEventListener('beforeunload', ask);
+    };
+  }, [lose]);
 }
 
 export function Elapsed({ since }: { since: number }) {

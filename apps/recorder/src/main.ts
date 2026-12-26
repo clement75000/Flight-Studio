@@ -8,7 +8,6 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
-  renameSync,
   rmSync,
   statfsSync,
   statSync,
@@ -27,6 +26,7 @@ import {
   type RecorderConfig,
 } from '@flight-studio/media';
 import { mockSimulator, watchSimulator, type SimListener } from '@flight-studio/sim';
+import { writeLastState, writeState } from './state';
 
 const c = JSON.parse(readFileSync(process.argv[2] ?? '', 'utf8')) as RecorderConfig;
 const LOW_DISK = 2e9;
@@ -65,15 +65,10 @@ let state: Recording = {
   ias: null,
   sound: false,
 };
+/** When it can't be written, the next beat will do. */
 function tell(change: Partial<Recording> = {}) {
   state = { ...state, ...change, beat: Date.now() };
-  const next = `${c.statePath}.${process.pid}`;
-  try {
-    writeFileSync(next, JSON.stringify(state));
-    renameSync(next, c.statePath);
-  } catch {
-    /* being read: the next beat will do */
-  }
+  writeState(c.statePath, state);
 }
 const size = (f: string) => {
   try {
@@ -352,5 +347,11 @@ if (size(join(video, 'game.mkv')) > 0)
   }
 rmSync(stopFile, { force: true });
 if (failure) log(failure);
-tell({ state: failure ? 'failed' : 'done', message: failure || state.message });
+state = {
+  ...state,
+  state: failure ? 'failed' : 'done',
+  message: failure || state.message,
+  beat: Date.now(),
+};
+if (!(await writeLastState(c.statePath, state))) log('the end could not be written down');
 process.exit(failure ? 1 : 0);

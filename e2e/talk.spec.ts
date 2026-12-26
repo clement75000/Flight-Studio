@@ -75,6 +75,14 @@ test('shows what Claude did, and goes on with it', async ({ page }) => {
   await proposal.getByRole('button', { name: 'Reject all' }).click();
   await expect(proposal).toBeHidden();
   await expect(clips).toHaveCount(before);
+  // A slip of the hand is taken back with one press.
+  await expect(claude(page).getByText('You rejected 1 change.')).toBeVisible();
+  await shot(page, '03b-rejected');
+  await claude(page).getByRole('button', { name: 'Bring back' }).click();
+  await expect(proposal.getByRole('button', { name: 'Accept this change' })).toBeVisible();
+  await expect(claude(page).getByText('You rejected 1 change.')).toBeHidden();
+  await proposal.getByRole('button', { name: 'Reject all' }).click();
+  await expect(proposal).toBeHidden();
 
   // A question is answered bit by bit. Hidden, it goes on.
   await tab(page, 'Earlier').click();

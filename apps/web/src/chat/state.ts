@@ -50,12 +50,15 @@ interface Claude extends Kept {
   readonly part: { readonly name: Part; readonly of: string } | null;
   /** Words not sent yet, by conversation or flight. Hiding the panel keeps them. */
   readonly drafts: Readonly<Record<string, string>>;
+  /** How many changes were just rejected, by flight: they can be brought back until something else is asked. */
+  readonly rejected: Readonly<Record<string, number>>;
   resize: (place: Place, size: number) => void;
   setOpen: (open: boolean) => void;
   setOver: (flight: string) => void;
   turnTo: (name: Part, of: string) => void;
   talk: (flight: string, chat: string) => void;
   draft: (of: string, text: string) => void;
+  reject: (flight: string, changes: number) => void;
 }
 export const useClaude = create<Claude>((set, get) => {
   const keep = (change: Partial<Kept>) => {
@@ -73,6 +76,7 @@ export const useClaude = create<Claude>((set, get) => {
     here: {},
     part: null,
     drafts: {},
+    rejected: {},
     resize: (place, size) => {
       keep({ [place]: clamp(place, size) });
     },
@@ -90,6 +94,9 @@ export const useClaude = create<Claude>((set, get) => {
     },
     draft: (of, text) => {
       set({ drafts: { ...get().drafts, [of]: text } });
+    },
+    reject: (flight, changes) => {
+      set({ rejected: { ...get().rejected, [flight]: changes } });
     },
   };
 });

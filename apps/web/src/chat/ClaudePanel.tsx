@@ -10,7 +10,7 @@ import { NEXT } from './names';
 import { Say } from './Say';
 import { clamp, SIZES, useClaude, usePanel, waitKey, type Part, type Place } from './state';
 import { Talk } from './Talk';
-import { anyWaits, Waits } from './Waits';
+import { anyWaits, Rejected, Waits } from './Waits';
 
 /** Claude's one place: what waits for you, what was said, and a box to write in. It takes room beside the
     page or under it, and covers it only on a narrow screen. */
@@ -22,7 +22,7 @@ export function ClaudePanel() {
 
 function Open({ flight }: { flight: string }) {
   const { place, show } = usePanel(flight);
-  const { side, bottom, here: chosen, part, talk, turnTo } = useClaude();
+  const { side, bottom, here: chosen, part, talk, turnTo, reject } = useClaude();
   const v = useFlight(flight, flight !== NEXT).data;
   const { waiting } = useReview(v);
   const { data: list = [] } = useChats(flight);
@@ -132,6 +132,14 @@ function Open({ flight }: { flight: string }) {
               <FirstCut v={v} again />
             </div>
           )}
+          {!v?.proposal && (
+            <Rejected
+              flight={flight}
+              back={() => {
+                box.current?.focus();
+              }}
+            />
+          )}
         </div>
         <Box
           flight={flight}
@@ -141,6 +149,7 @@ function Open({ flight }: { flight: string }) {
           sent={(chat) => {
             // The key or box just used may be gone. The keyboard stays in the panel.
             if (chat !== here || document.activeElement === document.body) box.current?.focus();
+            reject(flight, 0);
             open(chat);
           }}
           again={() => {
