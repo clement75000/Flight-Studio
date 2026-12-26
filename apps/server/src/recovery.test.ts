@@ -11,7 +11,8 @@ it('keeps a take whose recorder was killed, and one the server did not see end',
   const rec = (
     await s.call<Recording>('POST', '/api/record/start', { mode: 'game', title: 'Killed' })
   ).body;
-  await until(() => s.recordings.now?.state === 'recording' && Date.now() - rec.startedAt > 4000);
+  // A busy PC writes late, and there is nothing to keep before the first bytes.
+  await until(() => (s.recordings.now?.bytes ?? 0) > 200_000 && Date.now() - rec.startedAt > 4000);
   killTree(s.recordings.now?.pid);
   await s.ready(rec.flight);
   expect(s.recordings.now?.state).toBe('failed');
