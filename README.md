@@ -13,6 +13,11 @@ trust as running the skill yourself: it is not a sandbox. The other requests can
 
 ## Install (Windows)
 
+With [Hangar](https://github.com/clement75000/Hangar), open **Flight Studio** and press **Install**. It shows what is missing,
+starts the app, updates it and pairs your other devices. **Development** is the newest state of `main`.
+
+Without Hangar:
+
 1. Install what it works with:
    - ffmpeg: `winget install --id Gyan.FFmpeg -e`
    - [Claude Code](https://claude.com/claude-code), signed in, with the media skills: `/plugin marketplace add clement75000/Claude-Skills`, then `/plugin install media@claude-skills`
@@ -73,7 +78,7 @@ shots. It only moves the camera, never a flight control. Choose on the Record pa
 **Give the view back** ends a shot at once. If you pick a view yourself, Auto leaves you alone for two minutes. Before you
 leave, Claude can write a shot plan for the flight. In the air nothing is asked of Claude: rules on your PC follow the plan.
 
-To use the app from a laptop, phone or tablet at home, open **Settings**, turn on **Remote access** and press **Show a code**. Windows
+To use the app from a laptop, phone or tablet at home, open **Settings**, turn on **Remote access** and press **Show a code**, or do it in Hangar. Windows
 may ask about the network: allow private networks only. The page isn't encrypted, so use it only on a network you trust.
 A paired device has the whole app; folders and remote access itself are changed on the PC. On a phone the cut is for watching.
 

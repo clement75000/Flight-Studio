@@ -1,0 +1,33 @@
+# Every push to main: the zip Hangar installs on its Development channel, always under the same tag, dev-build.
+name: Development build
+on:
+  push: { branches: [main] }
+permissions: { contents: read }
+concurrency: { group: dev-build }
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions: { contents: write } # refreshes the dev-build prerelease
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version-file: .nvmrc }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run package --name dev
+      - shell: powershell
+        run: ./tests/hangar.ps1 -Zip release/flight-studio-dev-hangar.zip
+      - shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          zip=release/flight-studio-dev-hangar.zip
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/dev-build" --jq '.[] | select(.ref == "refs/tags/dev-build") | .ref')
+          if [ -z "$tag" ]; then
+            gh release create dev-build "$zip" --target "$GITHUB_SHA" --prerelease --title 'Development build' \
+              --notes 'The newest main, for the Development channel of Hangar. It may be broken.'
+          else
+            gh release upload dev-build "$zip" --clobber
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/dev-build" -f sha="$GITHUB_SHA" -F force=true --silent
+          fi
