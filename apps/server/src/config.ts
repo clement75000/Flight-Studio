@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { settingsSchema, type Check, type Settings } from '@flight-studio/core';
 import { moveFolders, readMoves, type Found } from '@flight-studio/sim';
 import {
@@ -74,7 +74,11 @@ export class Config {
         `This setting can't be used: ${next.error.issues[0]?.path.join('.') ?? ''}`,
       );
     if (next.data.library) {
-      const dir = resolve(next.data.library);
+      // As File Explorer copies it, with quotes. Half a path would land inside the app's own folder.
+      const asked = next.data.library.trim().replace(/^"|"$/g, '');
+      if (!isAbsolute(asked))
+        throw new Refused(422, 'Give the whole path of the flights folder, such as D:\\Flights.');
+      const dir = resolve(asked);
       try {
         mkdirSync(dir, { recursive: true });
       } catch {
@@ -168,6 +172,11 @@ export class Config {
     return this.current.library;
   }
 
+  /** The chosen flights folder is there: its disk may be unplugged. */
+  private get folder(): boolean {
+    return this.current.library !== '' && existsSync(this.current.library);
+  }
+
   checks(): Check[] {
     const { ffmpeg, skills, claude } = this.look();
     const rc = isRemoteCockpit(this.current.remoteCockpit);
@@ -176,11 +185,15 @@ export class Config {
       {
         id: 'library',
         name: 'Flights folder',
-        state: this.current.library ? 'ok' : 'bad',
+        state: this.folder ? 'ok' : 'bad',
         text: this.current.library || 'Not chosen yet',
-        ...(this.current.library
+        ...(this.folder
           ? {}
-          : { fix: 'Choose a folder on a disk with room: a two-hour flight takes about 15 GB.' }),
+          : {
+              fix: this.current.library
+                ? 'This folder can’t be found. Connect its disk, or choose another folder under Settings.'
+                : 'Choose a folder on a disk with room: a two-hour flight takes about 15 GB.',
+            }),
       },
       {
         id: 'ffmpeg',

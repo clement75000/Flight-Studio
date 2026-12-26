@@ -111,7 +111,7 @@ test('shows what flights take, frees it, and deletes one', async ({ page, baseUR
   await page.keyboard.press('Enter');
   await expect(page.getByText(/freed in Fjords/)).toBeVisible();
   await expect(fjords.getByText('Its editing files were removed.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Free up space in Fjords' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Free up space in Fjords' })).toHaveCount(0);
   expect(existsSync(source)).toBe(true);
   await shot(page, '14-storage-freed');
   await fjords.getByRole('link', { name: 'Fjords' }).click();

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Sizes } from '@flight-studio/core';
-import { cardSize, partsOf, some, space } from './words';
+import { bySize, cardSize, partsOf, some, space } from './words';
 
 const none = { own: 0, shared: 0 };
 const sizes = (s: Partial<Sizes>): Sizes => ({
@@ -23,6 +23,22 @@ it('says what takes no extra space, and leaves out what is not there', () => {
   expect(partsOf(sizes({ recordings: { own: 1e9, shared: 2e9 } }))[0]?.text).toBe(
     '1.0 GB, and 2.0 GB shared with the original, no extra space',
   );
+});
+it('puts what takes most first, and the newest first while sizes are not known', () => {
+  const f = (id: string, at: number, own: number | null) => ({
+    id,
+    title: id,
+    at,
+    freed: 0,
+    sizes: own === null ? null : sizes({ recordings: { own, shared: 0 } }),
+  });
+  const ids = (l: ReturnType<typeof f>[]) => bySize(l).map((x) => x.id);
+  expect(ids([f('small', 3, 1e9), f('big', 1, 9e9), f('none', 2, 0)])).toEqual([
+    'big',
+    'small',
+    'none',
+  ]);
+  expect(ids([f('old', 1, null), f('new', 2, null)])).toEqual(['new', 'old']);
 });
 it('keeps lists and sizes short', () => {
   expect([0, 5, 2.4e6].map(space)).toEqual(['nothing', 'under 1 MB', '2 MB']);

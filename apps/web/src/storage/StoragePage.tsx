@@ -1,37 +1,61 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ownBytes, type FlightSize } from '@flight-studio/core';
-import { FolderSetup } from '../flights/FolderSetup';
-import { isOn, useAppState, useJob } from '../shared/api';
+import { FolderGone, FolderSetup, useFolder } from '../flights/FolderSetup';
+import { isOn, useJob } from '../shared/api';
 import { day } from '../shared/format';
 import { errorText, Key, Panel, Trouble } from '../shared/ui';
 import { DeleteFlight } from './DeleteFlight';
 import { useStorage } from './data';
 import { FreeUp } from './FreeUp';
 import { MakeAgain } from './MakeAgain';
-import { cardSize, partsOf, space } from './words';
+import { bySize, cardSize, partsOf, space } from './words';
 
 export function StoragePage() {
-  const library = useAppState().data?.settings.library;
-  const { data, error } = useStorage();
+  const folder = useFolder();
+  const { data, error, refetch, isFetching } = useStorage();
   const [said, setSaid] = useState('');
-  const flights = [...(data?.flights ?? [])].sort(
-    (a, b) => (b.sizes ? ownBytes(b.sizes) : 0) - (a.sizes ? ownBytes(a.sizes) : 0),
-  );
+  const notice = useRef<HTMLDivElement>(null);
+  if (folder === 'none') return <FolderSetup />;
+  if (folder === 'gone') return <FolderGone />;
+  const flights = bySize(data?.flights ?? []);
+  // While a recording runs, sizes that were not read yet are not known.
+  const known = flights.every((f) => f.sizes);
   const all = flights.reduce((n, f) => n + (f.sizes ? ownBytes(f.sizes) : 0), 0);
   const free = flights.reduce((n, f) => n + (f.sizes?.freeable ?? 0), 0);
-  if (!library) return <FolderSetup />;
+  const say = (text: string) => {
+    setSaid(text);
+    // What was pressed is gone: go on from here.
+    notice.current?.focus({ preventScroll: true });
+  };
   return (
     <main className="page">
       <h1>Storage</h1>
-      {error && <Trouble>{errorText(error)}</Trouble>}
+      {error && (
+        <Trouble
+          action={
+            <Key
+              disabled={isFetching}
+              onClick={() => {
+                void refetch();
+              }}
+            >
+              {isFetching ? 'Trying' : 'Try again'}
+            </Key>
+          }
+        >
+          {data && <strong>These sizes may be out of date.</strong>}
+          <p>{errorText(error)}</p>
+        </Trouble>
+      )}
       {!data && !error && <p role="status">Reading the sizes of your flights.</p>}
-      {data && (
+      {data && flights.length === 0 && <p>There are no flights yet, so nothing takes space.</p>}
+      {data && flights.length > 0 && (
         <>
           <dl className="storage-totals">
             <div>
               <dt>Your flights take</dt>
-              <dd>{space(all)}</dd>
+              <dd>{known ? space(all) : 'Not known yet'}</dd>
             </div>
             <div>
               <dt>Free on {data.disk}</dt>
@@ -39,89 +63,108 @@ export function StoragePage() {
             </div>
             <div>
               <dt>Can be freed and made again</dt>
-              <dd>{space(free)}</dd>
+              <dd>{known ? space(free) : 'Not known yet'}</dd>
             </div>
           </dl>
           {data.recording && (
-            <p>A recording is running. Sizes are read, and files removed, when it has ended.</p>
+            <p>
+              A recording is running, so nothing can be removed now
+              {known ? '' : ', and sizes are read when it has ended'}.
+            </p>
           )}
-          <p className="storage-said" role="status">
-            {said}
-          </p>
-          {flights.length === 0 && <p>There are no flights yet.</p>}
-          {flights.length > 0 && (
-            <Panel className="storage-list">
-              <ul>
-                {flights.map((f) => (
-                  <Row key={f.id} f={f} still={data.recording} say={setSaid} />
-                ))}
-              </ul>
-            </Panel>
-          )}
+          <Panel className="storage-list">
+            <ul>
+              {flights.map((f) => (
+                <Row key={f.id} f={f} still={data.recording} say={say} />
+              ))}
+            </ul>
+          </Panel>
         </>
       )}
+      <div ref={notice} className="storage-said" role="status" tabIndex={-1}>
+        {said && <p className="wrap">{said}</p>}
+        {said && (
+          <Key
+            look="quiet"
+            onClick={() => {
+              setSaid('');
+            }}
+          >
+            Close
+          </Key>
+        )}
+      </div>
     </main>
   );
 }
 
 function Row({ f, still, say }: { f: FlightSize; still: boolean; say: (text: string) => void }) {
   const [open, setOpen] = useState<'' | 'parts' | 'free' | 'delete'>('');
+  const row = useRef<HTMLLIElement>(null);
   const busy = isOn(useJob(f.id));
+  const fixed = busy || still;
   const close = () => {
+    row.current?.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus();
     setOpen('');
   };
+  const turn = (to: 'parts' | 'free' | 'delete') => () => {
+    setOpen(open === to ? '' : to);
+  };
   return (
-    <li className="stack">
-      <div className="storage-row">
-        <div className="grow">
-          <h2>
-            <Link to={`/flight/${encodeURIComponent(f.id)}`}>{f.title}</Link>
-          </h2>
-          <p className="quiet">{day(f.at)}</p>
-        </div>
-        <strong className="storage-size time">{f.sizes ? cardSize(f.sizes) : '…'}</strong>
-        <div className="row">
+    <li ref={row}>
+      <h2 className="storage-name">
+        <Link to={`/flight/${encodeURIComponent(f.id)}`}>
+          <span>{f.title}</span> <small>{day(f.at)}</small>
+        </Link>
+      </h2>
+      {f.sizes ? (
+        <strong className="storage-size time">{cardSize(f.sizes)}</strong>
+      ) : (
+        <span className="storage-size quiet">Not read yet</span>
+      )}
+      <div className="storage-keys">
+        {f.sizes && (
           <Key
             look="quiet"
             aria-expanded={open === 'parts'}
-            disabled={!f.sizes}
             aria-label={`What takes the space in ${f.title}`}
-            onClick={() => {
-              setOpen(open === 'parts' ? '' : 'parts');
-            }}
+            onClick={turn('parts')}
           >
             Details
           </Key>
-          {!busy && (
-            <>
-              <Key
-                aria-expanded={open === 'free'}
-                disabled={still || !f.sizes?.freeable}
-                aria-label={`Free up space in ${f.title}`}
-                onClick={() => {
-                  setOpen(open === 'free' ? '' : 'free');
-                }}
-              >
-                {f.sizes?.freeable ? `Free up ${space(f.sizes.freeable)}` : 'Nothing to free up'}
-              </Key>
-              <Key
-                look="quiet"
-                aria-expanded={open === 'delete'}
-                disabled={still}
-                aria-label={`Delete ${f.title}`}
-                onClick={() => {
-                  setOpen(open === 'delete' ? '' : 'delete');
-                }}
-              >
-                Delete
-              </Key>
-            </>
-          )}
-        </div>
+        )}
+        {!fixed && Boolean(f.sizes?.freeable) && (
+          <Key
+            className="storage-free"
+            aria-expanded={open === 'free'}
+            aria-label={`Free up space in ${f.title}`}
+            onClick={turn('free')}
+          >
+            Free up {space(f.sizes?.freeable ?? 0)}
+          </Key>
+        )}
+        {!fixed && f.sizes?.freeable === 0 && !f.freed && (
+          <span className="storage-free quiet">Nothing to free up</span>
+        )}
+        {!fixed && (
+          <Key
+            look="quiet"
+            className="storage-delete"
+            aria-expanded={open === 'delete'}
+            aria-label={`Delete ${f.title}`}
+            onClick={turn('delete')}
+          >
+            Delete
+          </Key>
+        )}
       </div>
-      {busy && <p>This flight has work that waits or runs. Its files stay until that has ended.</p>}
+      {busy && !still && (
+        <p className="storage-wide">
+          This flight has work that waits or runs. Its files stay until that has ended.
+        </p>
+      )}
       {open === 'parts' && f.sizes && (
-        <dl className="storage-parts">
+        <dl className="storage-parts storage-wide">
           {partsOf(f.sizes).map((p) => (
             <div key={p.name}>
               <dt>{p.name}</dt>
@@ -130,9 +173,9 @@ function Row({ f, still, say }: { f: FlightSize; still: boolean; say: (text: str
           ))}
         </dl>
       )}
-      {f.freed > 0 && <MakeAgain id={f.id} bytes={f.freed} />}
-      {open === 'free' && !busy && <FreeUp f={f} close={close} say={say} />}
-      {open === 'delete' && !busy && <DeleteFlight f={f} close={close} say={say} />}
+      {f.freed > 0 && !still && <MakeAgain id={f.id} bytes={f.freed} line />}
+      {open === 'free' && !fixed && <FreeUp f={f} close={close} say={say} />}
+      {open === 'delete' && !fixed && <DeleteFlight f={f} close={close} say={say} />}
     </li>
   );
 }
