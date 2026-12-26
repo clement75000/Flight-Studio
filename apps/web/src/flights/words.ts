@@ -10,6 +10,9 @@ export const FAILED: Partial<Record<JobKind, string>> = {
   render: 'The film was not rendered',
   publish: 'The publish kit was not made',
   style: 'No house style was suggested',
+  music: 'No music was suggested',
+  samples: 'The samples were not composed',
+  search: 'No free music was found',
 };
 const STAGE: Record<FlightSummary['stage'], string> = {
   empty: 'Nothing recorded yet',

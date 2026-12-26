@@ -19,6 +19,7 @@ const env = {
         FS_CLAUDE: resolve('tests/fakes/claude.mjs'),
         FS_ENCODER: 'libx264',
         FS_TAKES: resolve('tests/fakes/takes'),
+        FS_PYTHON: resolve('tests/fakes/python.mjs'),
       }
     : {}),
 };

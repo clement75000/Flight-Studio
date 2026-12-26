@@ -24,6 +24,7 @@ export const keys = {
   usage: ['usage'] as const,
   storage: ['storage'] as const,
   flight: (id: string) => ['flight', id] as const,
+  sound: (id: string) => ['flight', id, 'sound'] as const,
   kit: (id: string) => ['flight', id, 'kit'] as const,
 };
 
@@ -43,15 +44,25 @@ export async function call<T>(
   body?: unknown,
   keepalive = false,
 ): Promise<T> {
+  return answer<T>(url, {
+    method,
+    keepalive,
+    ...(body === undefined
+      ? {}
+      : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+  });
+}
+/** Sends a file as it is. */
+export const sendFile = (url: string, file: File): Promise<unknown> =>
+  answer(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/octet-stream' },
+    body: file,
+  });
+async function answer<T>(url: string, init: RequestInit): Promise<T> {
   let r: Response;
   try {
-    r = await fetch(url, {
-      method,
-      keepalive,
-      ...(body === undefined
-        ? {}
-        : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
-    });
+    r = await fetch(url, init);
   } catch {
     throw new ApiError(
       0,

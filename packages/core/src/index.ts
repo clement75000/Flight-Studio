@@ -10,3 +10,4 @@ export * from './usage';
 export * from './chat';
 export * from './storage';
 export * from './foreign';
+export * from './sound';

@@ -3,6 +3,7 @@ import {
   layout,
   mayPropose,
   movesFor,
+  MUSIC_STYLES,
   type CameraChanges,
   type ChatKind,
   type Choice,
@@ -201,6 +202,28 @@ ${facts}
 ${cutText(cut, camera)}`;
 }
 
+/** What the music of a cut should be: words to look for it, styles to compose it, and how it follows the film. */
+export function musicPrompt(words: string, { facts, cut, camera, style, brief }: Around): string {
+  return `You choose the music for a flight film made in Microsoft Flight Simulator. The film is cut. The pilot will listen to short pieces and pick one: some composed in a style you name, some free recordings found with the words you give, some of their own. You can't hear any of it.
+
+${words ? `THE PILOT ASKS: ${JSON.stringify(words)}\n\n` : ''}${wants(style, brief)}Rules:
+1. "say": two or three plain sentences for the pilot: what the music should feel like, why it fits this story, and what to avoid.
+2. "search": one to four searches in English for a library of free music, the best first. Each is two to four words: an instrument, a mood or a genre, such as "calm acoustic guitar". No artist, no song, no place.
+3. "styles": two to four that differ from each other in instruments and pace, the best first: ${Object.entries(
+    MUSIC_STYLES,
+  )
+    .map(([id, name]) => `${id} (${name})`)
+    .join(
+      ', ',
+    )}. The first eight sound like real instruments: choose others only when the pilot asks for that sound.
+4. "energy": where the music changes, by the clip it changes on (the clip ids below, or "intro" and "outro"): 0 a held chord, 1 light, 2 full, 3 everything. Follow the story: low where people speak or the picture is calm, 3 only at its one or two big moments. At most eight.
+5. "hits": up to five clips that deserve an accent on their first frame. Few is better.
+
+${facts}
+
+${cutText(cut, camera)}`;
+}
+
 /** What the pilot did with Claude's proposals, turned into words for the next films. */
 export function stylePrompt(style: string, choices: readonly Choice[]): string {
   const row = (c: Choice) =>
@@ -227,7 +250,7 @@ ${choices
 "style" is the whole new house style. "say" tells the pilot in one or two sentences what you learned.`;
 }
 
-export function publishPrompt(v: FlightView, slug: string, product: string): string {
+export function publishPrompt(v: FlightView, slug: string, product: string, credit = ''): string {
   return `/media:studio publish
 
 Make the publish kit for the finished film \`final.mp4\` in this folder (the project folder is the current folder, \`.\`; the edit is \`edl.json\`, its chapters are in \`final.chapters.txt\`). The slug is \`${slug}\`. Product profile: ${product}.
@@ -236,7 +259,7 @@ Make the publish kit for the finished film \`final.mp4\` in this folder (the pro
 - youtube-${slug}.md has the headings "Titles" (a numbered list of ten, the best first), "Description" (between --- lines, with the chapters) and "Tags" (in a code block).
 - Above those headings, name the thumbnail you would use, as \`Thumbnail: miniatures/<file>\`, then in a few short lines what to know before posting: YouTube's settings, licences, what you could not check.
 - ${product === 'remote-cockpit' ? 'The app on screen is Remote Cockpit.' : 'This film shows a flight, not a product: no product name, logo or download link in the thumbnails or the copy.'}
-- Nobody can answer you: decide, and leave what only the pilot knows (livery author, scenery) as a placeholder in capitals between brackets.
+${credit ? `- The film has music by somebody else. Its licence asks for this credit: put it in the description, word for word, on a line of its own: ${JSON.stringify(credit)}\n` : ''}- Nobody can answer you: decide, and leave what only the pilot knows (livery author, scenery) as a placeholder in capitals between brackets.
 - State only what the edit, the log and the frames show. Never upload anything, and change nothing outside publish/ and package/.
 - Finish by running the skill's publish.mjs on this folder and fixing its faults.
 

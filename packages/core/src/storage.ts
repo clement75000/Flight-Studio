@@ -39,14 +39,20 @@ export type SizeKind = 'recordings' | 'editing' | 'films' | 'other';
 export function kindOfFile(path: string): SizeKind {
   if (LEFTOVER.test(path) || PART.test(path)) return 'editing';
   if (/^(video|studio\/source)\//.test(path)) return 'recordings';
-  if (/^(segments|edit|studio\/takes|studio\/sheets)\//.test(path)) return 'editing';
+  if (
+    /^(segments|edit|studio\/takes|studio\/sheets|studio\/music)\/|^studio\/picture\.mp4$/.test(
+      path,
+    )
+  )
+    return 'editing';
   if (/^publish\/|^final[\w.-]*$/.test(path)) return 'films';
   return 'other';
 }
 
 export const AGAIN = ['copies', 'previews', 'sheets', 'work', 'leftovers'] as const;
 export type Again = (typeof AGAIN)[number];
-const LEFTOVER = /^studio\/((preview|render)\.mp4|[\w.-]+\.join\.mkv)$/;
+const LEFTOVER =
+  /^studio\/((preview|render)\.mp4|mix\.mp4(\.(mix|vox|silence)\.wav)?|[\w.-]+\.join\.mkv)$/;
 const PART = /^(studio\/source\/[\w.-]+|video\/[\w.-]+\/(game|game-fixed|app)\.\w+)\.part$/;
 /** The contact sheets of a cut. No take's name can start like this. */
 export const FILM_SHEET = '_film-';
@@ -75,8 +81,11 @@ export function madeAgain(path: string, takes: ReadonlySet<string>): Again | nul
         : null;
     case 'edit':
       return /^((clip|join)-\d{2,}\.mp4|join\.wav)$/.test(name) ? 'work' : null;
+    case 'studio/music':
+      return name === 'music.wav' ? 'work' : null;
     case 'studio':
-      return LEFTOVER.test(path) ? 'leftovers' : null;
+      // The film before its music: the next render makes it again.
+      return name === 'picture.mp4' ? 'work' : LEFTOVER.test(path) ? 'leftovers' : null;
     default:
       return PART.test(path) ? 'leftovers' : null;
   }
@@ -165,6 +174,7 @@ export function prepareNeed(list: readonly Footage[]): Omit<Need, 'sure'> {
   }
   return { guess: keep + passing, known: list.every((f) => f.seconds !== null) };
 }
+export const filmBytes = (seconds: number): number => seconds * RATE.film;
 /** A film is encoded clip by clip, joined, then written: about four times its size while it renders. */
 export const renderNeed = (seconds: number, already: number): Need => ({
   sure: 0,

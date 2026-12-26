@@ -1,0 +1,56 @@
+import type { Readable } from 'node:stream';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { cameraOf, filmSeconds, LEVELS, MAX_MUSIC_BYTES, termsSchema } from '@flight-studio/core';
+import { parse, type Events, type Parts } from './http';
+import { Refused } from './refused';
+
+/** The music of a film: what to choose from, the choice, and the user's own files. */
+export function soundRoutes(app: FastifyInstance, p: Parts, events: Events): void {
+  const { flights, jobs, studio } = p;
+  const { sound } = studio;
+  const at = z.object({ id: z.string() });
+  // A file arrives as it is and goes straight to the disk.
+  app.addContentTypeParser('application/octet-stream', (_q, body, done) => {
+    done(null, body);
+  });
+
+  app.get('/api/flights/:id/sound', (q) => sound.view(parse(at, q.params).id));
+  app.put('/api/flights/:id/sound', (q) => {
+    const { id } = parse(at, q.params);
+    sound.choose(
+      id,
+      parse(
+        z.object({
+          music: z.string().nullable().optional(),
+          level: z.enum(LEVELS).optional(),
+          terms: termsSchema.optional(),
+        }),
+        q.body,
+      ),
+    );
+    events.send(id);
+    return { ok: true };
+  });
+  app.post('/api/flights/:id/music', { bodyLimit: MAX_MUSIC_BYTES }, async (q) => {
+    const { id } = parse(at, q.params);
+    const { name } = parse(z.object({ name: z.string().min(1).max(300) }), q.query);
+    if (q.headers['content-type'] !== 'application/octet-stream')
+      throw new Refused(415, 'Send the music as a file.');
+    const track = await sound.add(id, name, q.body as Readable);
+    events.send(id);
+    return { id: track };
+  });
+  app.post('/api/flights/:id/samples', (q) => {
+    const { id } = parse(at, q.params);
+    flights.folder(id);
+    return jobs.add(id, 'samples', (s) => sound.samples(id, s));
+  });
+  app.post('/api/flights/:id/search', (q) => {
+    const { id } = parse(at, q.params);
+    const { text } = parse(z.object({ text: z.string().trim().min(2).max(120) }), q.body);
+    const cut = flights.cut(id);
+    const seconds = cut ? filmSeconds(cut, cameraOf(flights.takes(id))) : 120;
+    return jobs.add(id, 'search', (s) => sound.search(id, text, seconds, s));
+  });
+}
