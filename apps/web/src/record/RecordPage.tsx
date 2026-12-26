@@ -213,9 +213,14 @@ function Ready({
 
 function WhenYouLand() {
   const landing = useAppState().data?.settings.landing;
+  // Shown from the press on, until the server's own answer is here.
+  const [picked, setPicked] = useState<LandingChoice | null>(null);
   const save = useMutation({
     mutationFn: (to: LandingChoice) => call('PUT', '/api/settings', { landing: to }),
-    onSettled: () => queries.invalidateQueries({ queryKey: keys.state }),
+    onSettled: async () => {
+      await queries.invalidateQueries({ queryKey: keys.state });
+      setPicked(null);
+    },
   });
   return (
     <>
@@ -224,8 +229,11 @@ function WhenYouLand() {
         legend="When you land"
         name="landing"
         options={LANDING}
-        value={save.isPending ? save.variables : landing}
-        choose={save.mutate}
+        value={picked ?? landing}
+        choose={(to) => {
+          setPicked(to);
+          save.mutate(to);
+        }}
       />
       {save.error && <Trouble>{errorText(save.error)}</Trouble>}
       <Usual
