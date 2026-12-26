@@ -25,7 +25,7 @@
 
 ## Product
 
-**One promise:** land, and a watchable first cut is waiting for your notes.
+**One promise:** land, and choose your film. Claude offers choices at every step; you pick, change and add your own ([0009](adr/0009-claude-offers-you-choose.md)).
 
 ### Release 0.1 (this build): the complete path
 
@@ -36,15 +36,16 @@
    - While recording: elapsed time, phase, health, disk left, **Mark this moment**, Stop.
 2. **Flight log.** After Stop, the app joins telemetry, app inputs, Shot Director takes, camera cuts and spoken lines into one list of moments: pushback, rotation, touchdown rate, best takes, problems. This part is computed, not guessed.
 3. **AI first cut.**
+   - Claude offers three films; you choose one, add to it, or bring your own.
    - Claude reads the log and contact sheets, scores the moments, and proposes a story and an edit list.
    - The app runs `edit.mjs --plan` on it and returns any errors to Claude, up to 3 times. Only a cut that passes is shown.
    - Every clip says why it is there.
 4. **Cut.**
    - Timeline editor: trim, split, reorder, titles, notes, app inset, best takes locked whole, undo/redo.
-   - **Notes to the editor**: "shorter taxi", "more exteriors in the climb". Claude's answer appears as a proposed change on the timeline, to accept or reject clip by clip.
+   - **Notes to the editor**: "shorter taxi", "more exteriors in the climb". Claude answers with two or three ways to do it, shown on the timeline, to accept or reject clip by clip.
    - **Critic**: a second pass that flags dull stretches, unexplained steps and weak openings.
 5. **Render.** Queue with real progress, resumable, blocked while recording.
-6. **Publish kit.** Thumbnails, titles, description, chapters and tags from the `studio` skill, each with a Copy key and its length limit. The app never uploads.
+6. **Publish kit.** You choose the angle. Thumbnails, titles, description, chapters and tags from the `studio` skill, each with a Copy key and its length limit. The app never uploads.
 7. **Open other footage.** Existing sim-session folders, finished Sim-Pilot runs, or any video file.
 8. **Costs in sight.** Tokens and estimated cost per request and per flight, model choice, optional limit. The Usage page adds them up from each flight's `studio/spent.jsonl`; deleting a flight takes its numbers with it, as there is no other ledger ([0002](adr/0002-files-are-the-truth.md)). How full the plan is comes from Claude Code's `rate_limit_event` lines, kept with the time they were seen in `limits.json` in the app's data folder. Optional monthly amount: it warns, and never blocks.
 

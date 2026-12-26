@@ -215,8 +215,8 @@ export class Chats {
       say: (text) => {
         add({ t: 'say', ...now(), text: text.slice(0, MOST_TEXT) });
       },
-      offer: (changes) => {
-        add({ t: 'offer', ...now(), changes });
+      offer: (changes, ways) => {
+        add({ t: 'offer', ...now(), changes, ways });
       },
       spent: (c, t) => {
         cost += c;

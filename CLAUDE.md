@@ -14,7 +14,7 @@ One test file: `pnpm vitest run apps/server/src/path.test.ts`. pnpm is pinned in
 - `packages/core`: pure. Schemas, phases, moments, the cut (`edl.ts`), proposals, publish copy, the live director's rules (`director.ts`). Shared with the web app.
 - `packages/sim`: SimConnect telemetry, Shot Director's data link and camera moves. `packages/media`: ffmpeg, capture, health, calls to the skill scripts.
 - `apps/recorder`: films one take. Ends on a `STOP` file in the flight's folder; writes its state to `recording.json`.
-- `apps/server`: `flights.ts` (folders), `bring-cut.ts` (a cut made elsewhere; what came along is listed in `studio/brought-in.json` and is never the app's to delete), `jobs.ts` (queue), `studio.ts` (work behind each button), `claude.ts` (runs Claude Code), `chats.ts` (conversations, ADR 0007), `prompts.ts`, `http.ts`, `usage.ts` (what Claude used, the plan's limits), `director.ts` (runs the live director), `remote.ts` (the phone's own server, port + 1), `storage.ts` (sizes, freeing space, deleting a flight: ADR 0008), `room.ts` (does it fit), `links.ts` (what is connected; its light link to the simulator exists only while a page is open and nothing is recorded).
+- `apps/server`: `flights.ts` (folders), `bring-cut.ts` (a cut made elsewhere; what came along is listed in `studio/brought-in.json` and is never the app's to delete), `jobs.ts` (queue), `studio.ts` (work behind each button), `claude.ts` (runs Claude Code), `chats.ts` (conversations, ADR 0007), `prompts.ts`, `http.ts`, `usage.ts` (what Claude used, the plan's limits), `director.ts` (runs the live director), `remote.ts` (the phone's own server, port + 1), `storage.ts` (sizes, freeing space, deleting a flight: ADR 0008), `room.ts` (does it fit), `offers.ts` (Claude's ideas for the next step: ADR 0009), `links.ts` (what is connected; its light link to the simulator exists only while a page is open and nothing is recorded).
 - `apps/web`: `flight/player.ts` plays the cut from preview copies; `flight/editor.ts` holds the cut, undo and autosave; `shared/server-link.ts` follows the server and comes back by itself; `topbar/` is the bar's right end; `chat/` shows the conversations in windows.
 - `tests/fakes`: stand-ins for the skills and Claude Code. Keep their arguments and messages equal to the real ones.
 
@@ -24,7 +24,7 @@ One test file: `pnpm vitest run apps/server/src/path.test.ts`. pnpm is pinned in
 - The media skills are called, never copied or changed. A flight folder must keep working from Claude Code.
 - Nothing heavy runs while recording. Never write to footage opened from elsewhere: files may be hard links to the user's originals, so replace, never write in place.
 - Only names in `madeAgain` (`core/storage.ts`) are ever removed to free space (ADR 0008). A new file the app can make again is added there, with its test.
-- Claude gets the least it needs per step (`argsFor`), and every answer passes a schema. Proposals change nothing until accepted. A chat reply never gets more than words and the contact sheets.
+- Claude gets the least it needs per step (`argsFor`), and every answer passes a schema. Proposals change nothing until accepted. Every step offers choices, and the user's own words always work (ADR 0009). A chat reply never gets more than words and the contact sheets.
 - Never upload or post anything.
 - The live director only moves the camera. Auto fails closed: unknown or old flight data means it waits (ADR 0005).
 - The main server stays on 127.0.0.1. A new route is not for the phone unless it is in `liveRoutes` (ADR 0006).

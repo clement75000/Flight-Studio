@@ -130,6 +130,23 @@ function Form({ saved }: { saved: Saved }) {
                 ))}
               </select>
             </Field>
+            <label className="tick">
+              <input
+                type="checkbox"
+                checked={s.ideas}
+                onChange={(e) => {
+                  put('ideas', e.target.checked);
+                }}
+              />
+              <span>
+                Offer ideas by itself
+                <span className="quiet">
+                  When footage is ready, after a cut and after a render. Each is one small request.
+                  Off: only when you ask. It also waits when a month costs more than the amount
+                  below.
+                </span>
+              </span>
+            </label>
             <Field
               label="Most one request may cost, in dollars"
               hint="Empty: no limit. A request that reaches it stops, and what it used still counts."

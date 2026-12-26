@@ -50,7 +50,7 @@ test('shows what Claude did, and goes on with it', async ({ page }) => {
   // Keys pressed in a window are not the cutting room's.
   const clips = page.getByLabel('Timeline').getByRole('listitem');
   const before = await clips.count();
-  await cut.getByRole('button', { name: 'Hide First cut' }).focus();
+  await cut.getByRole('button', { name: 'Close First cut' }).focus();
   await page.keyboard.press('s');
   await page.keyboard.press('Delete');
   await expect(clips).toHaveCount(before);
@@ -58,7 +58,7 @@ test('shows what Claude did, and goes on with it', async ({ page }) => {
   // A reply proposes. The film changes only in the cutting room.
   await cut.getByLabel('Your reply').fill('A shorter taxi please');
   await cut.getByLabel('Your reply').press('Control+Enter');
-  await expect(cut.getByText('2 changes are proposed.')).toBeVisible();
+  await expect(cut.getByText('There are 2 ways to choose from.')).toBeVisible();
   await expect(cut.getByRole('status')).toHaveText('Claude has answered');
   await cut.getByRole('button', { name: 'Open your editor' }).click();
   const proposal = page.getByRole('region', { name: 'Claude’s proposal' });
@@ -66,10 +66,10 @@ test('shows what Claude did, and goes on with it', async ({ page }) => {
   expect(await free(page, 'Accept 2 changes')).toBe(true);
   expect(await free(page, 'Play')).toBe(true);
   await shot(page, '03-proposal');
-  await proposal.getByRole('button', { name: 'Reject all' }).click();
+  await proposal.getByRole('button', { name: 'Leave it as it is' }).click();
   await expect(clips).toHaveCount(before);
 
-  // A question is answered bit by bit. Hidden, it goes on.
+  // A question is answered bit by bit. Closed, it goes on.
   await chats(page).click();
   await page.getByLabel('Ask Claude about this flight').fill('Tell me slowly, what is best?');
   await page.getByRole('button', { name: 'Ask', exact: true }).click();
@@ -106,15 +106,25 @@ test('shows what Claude did, and goes on with it', async ({ page }) => {
   await page.mouse.move(box.x - 36, box.y + 300);
   await page.mouse.up();
   expect(await size()).toBeGreaterThan(first);
-  await page.getByRole('button', { name: 'Move down' }).click();
-  await expect(edge).toHaveAttribute('aria-orientation', 'horizontal');
+  // They are docked at the right edge, and hide behind it.
+  const dock = page.getByRole('complementary', { name: 'Conversations with Claude' });
+  const right = async () => {
+    const b = (await dock.boundingBox())!;
+    return [Math.round(b.x + b.width), Math.round(b.width)] as const;
+  };
+  expect((await right())[0]).toBe(1440);
+  await page.getByRole('button', { name: 'Hide the chats' }).click();
+  await expect(cut).toBeHidden();
+  const back = page.getByRole('button', { name: 'Show 2 chats' });
+  await expect(back).toBeFocused();
+  expect(await right()).toEqual([1440, 45]);
   await page.reload();
+  expect(await free(page, 'Play')).toBe(true);
+  await shot(page, '06-hidden');
+  await back.click();
   await expect(cut).toBeVisible();
   await expect(talk).toBeVisible();
-  await expect(edge).toHaveAttribute('aria-orientation', 'horizontal');
   expect(await free(page, 'Play')).toBe(true);
-  await shot(page, '06-bottom');
-  await page.getByRole('button', { name: 'Move to the side' }).click();
   for (const theme of ['light', 'night', 'contrast']) {
     await page.evaluate((t) => {
       document.documentElement.dataset['theme'] = t;
@@ -123,7 +133,7 @@ test('shows what Claude did, and goes on with it', async ({ page }) => {
     await shot(page, `07-${theme}`);
   }
   await chats(page).click();
-  await page.getByRole('button', { name: 'Hide all windows' }).click();
+  await page.getByRole('button', { name: 'Close all windows' }).click();
   await expect(cut).toBeHidden();
   expect(errors).toEqual([]);
 });
@@ -164,8 +174,8 @@ for (const [name, width, height] of [
         .map(({ t }) => t),
     );
     expect(small).toEqual([]);
-    // Beside or under the page, the windows leave the room its keys.
+    // Beside the page, the windows leave the room its keys.
     if (width > 800) expect(await reached(page, 'Play')).toBe(true);
-    await talk.getByRole('button', { name: /^Hide/ }).click();
+    await talk.getByRole('button', { name: /^Close/ }).click();
     await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   });

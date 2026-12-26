@@ -1,14 +1,18 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import type { DirectorMode } from '@flight-studio/core';
+import type { DirectorMode, ShotPlan } from '@flight-studio/core';
 import { call, isOn, keys, post, queries, useAppState, useJob } from '../shared/api';
 import { dollars } from '../shared/format';
-import { errorText, Field, Key, Panel, Trouble, Working } from '../shared/ui';
+import { errorText, Field, Key, Trouble, Working } from '../shared/ui';
 import { Usual } from '../usage/Usual';
 
 const MODES: { id: DirectorMode; name: string; text: string }[] = [
   { id: 'off', name: 'Off', text: 'You move the camera yourself.' },
-  { id: 'suggest', name: 'Suggest', text: 'It offers a shot. Nothing moves until you press Play.' },
+  {
+    id: 'suggest',
+    name: 'Suggest',
+    text: 'It offers shots to choose from. Nothing moves until you press one.',
+  },
   {
     id: 'auto',
     name: 'Auto',
@@ -52,73 +56,122 @@ export function Director() {
   );
 }
 
+/** Claude offers three plans; the one that is chosen can be changed until the recording starts. */
 function ShotPlan() {
-  const plan = useAppState().data?.plan ?? null;
+  const state = useAppState().data;
+  const plans = state?.plans ?? [];
+  const plan = state?.plan ?? null;
   const job = useJob('next', 'plan');
   const [text, setText] = useState('');
   const ask = useMutation({ mutationFn: () => post('/api/plan', { text }), onSettled: refresh });
-  const drop = useMutation({ mutationFn: () => call('DELETE', '/api/plan'), onSettled: refresh });
+  const choose = useMutation({
+    mutationFn: (n: number | null) =>
+      n === null ? call('DELETE', '/api/plan') : post('/api/plan/choose', { n }),
+    onSettled: refresh,
+  });
   if (job && isOn(job)) return <Working job={job} />;
-  if (plan) {
-    const phases = [...new Set(plan.beats.map((b) => b.phase))];
-    return (
-      <Panel
-        title="Claude’s shot plan"
-        className="shot-plan"
-        aside={<span className="quiet time">{dollars(plan.cost)}</span>}
-      >
-        <p>{plan.say}</p>
-        <dl>
-          {phases.map((p) => (
-            <div key={p}>
-              <dt>{p}</dt>
-              {plan.beats
-                .filter((b) => b.phase === p)
-                .map((b, i) => (
-                  <dd key={i}>
-                    <strong>{b.title}</strong> <span className="quiet">{b.why}</span>
-                  </dd>
-                ))}
-            </div>
-          ))}
-        </dl>
-        <Key
-          disabled={drop.isPending}
-          onClick={() => {
-            drop.mutate();
-          }}
-        >
-          Remove the plan
-        </Key>
-      </Panel>
-    );
-  }
+  const chosen = plan ? plans.findIndex((p) => sameBeats(p, plan)) : -1;
+  // A plan from before there were several to choose from.
+  const list = plan && chosen < 0 ? [{ ...plan, title: 'The plan you have' }, ...plans] : plans;
+  const now = plan && chosen < 0 ? 0 : chosen;
+  const error = choose.error ?? ask.error ?? job?.error;
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        ask.mutate();
-      }}
-    >
-      <Field
-        label="Plan the shots with Claude (optional)"
-        hint="Without a plan, rules on this PC choose the shots."
+    <>
+      {list.length > 0 && (
+        <fieldset className="modes ideas plans">
+          <legend>
+            Choose a shot plan {plan && <span className="quiet time">{dollars(plan.cost)}</span>}
+          </legend>
+          {list.map((p, i) => (
+            <label key={i} className={now === i ? 'on' : ''}>
+              <input
+                type="radio"
+                name="plan"
+                checked={now === i}
+                disabled={choose.isPending}
+                onChange={() => {
+                  choose.mutate(i - (list.length - plans.length));
+                }}
+              />
+              <span>
+                <strong>{p.title}</strong>
+                <span className="quiet">{p.say}</span>
+              </span>
+            </label>
+          ))}
+          <label className={plan ? 'mine' : 'mine on'}>
+            <input
+              type="radio"
+              name="plan"
+              checked={!plan}
+              disabled={choose.isPending}
+              onChange={() => {
+                choose.mutate(null);
+              }}
+            />
+            <span>
+              <strong>No plan</strong>
+              <span className="quiet">Rules on this PC choose the shots.</span>
+            </span>
+          </label>
+        </fieldset>
+      )}
+      {plan && <Beats plan={plan} />}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          ask.mutate();
+        }}
       >
-        <textarea
-          rows={2}
-          maxLength={2000}
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-          }}
-          placeholder="Lisbon to Madeira at sunset. The famous approach is the payoff."
-        />
-      </Field>
-      {(ask.error ?? job?.error) && <Trouble>{errorText(ask.error ?? job?.error)}</Trouble>}
-      <Key type="submit" disabled={ask.isPending}>
-        Plan the shots
-      </Key>
-      <Usual of={[{ kind: 'Shot plan' }]} />
-    </form>
+        <Field
+          label="What is this flight about? (optional)"
+          {...(list.length
+            ? {}
+            : {
+                hint: 'Claude offers three shot plans to choose from. Without one, rules on this PC choose the shots.',
+              })}
+        >
+          <textarea
+            rows={2}
+            maxLength={2000}
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+            }}
+            placeholder="Lisbon to Madeira at sunset. The famous approach is the payoff."
+          />
+        </Field>
+        {error && <Trouble>{errorText(error)}</Trouble>}
+        <Key type="submit" disabled={ask.isPending}>
+          {list.length ? 'Offer me others' : 'Offer me three plans'}
+        </Key>
+        <Usual of={[{ kind: 'Shot plan' }]} />
+      </form>
+    </>
+  );
+}
+const sameBeats = (a: ShotPlan, b: ShotPlan) =>
+  a.say === b.say && JSON.stringify(a.beats) === JSON.stringify(b.beats);
+
+function Beats({ plan }: { plan: ShotPlan }) {
+  const phases = [...new Set(plan.beats.map((b) => b.phase))];
+  return (
+    <details className="shot-plan">
+      <summary>See its {plan.beats.length} shots</summary>
+      <dl>
+        {phases.map((p) => (
+          <div key={p}>
+            <dt>{p}</dt>
+            {plan.beats
+              .filter((b) => b.phase === p)
+              .map((b, i) => (
+                <dd key={i}>
+                  <strong>{b.title}</strong> <span className="quiet">{b.why}</span>
+                </dd>
+              ))}
+          </div>
+        ))}
+      </dl>
+    </details>
   );
 }

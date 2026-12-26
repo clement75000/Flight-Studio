@@ -24,8 +24,25 @@ export const opSchema = z.discriminatedUnion('op', [
   }),
 ]);
 export type Op = z.infer<typeof opSchema>;
-export const proposalSchema = z.object({ say: z.string(), ops: z.array(opSchema).max(60) });
+/** One way to do what the note asks: a set of changes that makes sense by itself. */
+export const waySchema = z.object({
+  title: z.string(),
+  gives: z.string(),
+  ops: z.array(opSchema).max(60),
+});
+export type Way = z.infer<typeof waySchema>;
+/** Ways to choose from. None when nothing is to be changed, or it can't be done. */
+export const proposalSchema = z.object({ say: z.string(), ways: z.array(waySchema).max(3) });
 export type Proposal = z.infer<typeof proposalSchema>;
+/** Reads a kept proposal, also one from before there were several ways. */
+export function readProposal(data: unknown): Proposal | null {
+  const now = proposalSchema.safeParse(data);
+  if (now.success) return now.data;
+  const old = z.object({ say: z.string(), ops: waySchema.shape.ops }).safeParse(data);
+  if (!old.success) return null;
+  const { say, ops } = old.data;
+  return { say, ways: ops.length ? [{ title: '', gives: '', ops }] : [] };
+}
 
 export const findingSchema = z.object({
   clip: z.string().nullable(),

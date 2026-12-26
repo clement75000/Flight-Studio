@@ -2,18 +2,16 @@ import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { create } from 'zustand';
 
-/** How large the windows may be, in pixels, at the side and at the bottom. */
-export const SIZES = { side: { min: 320, max: 720 }, bottom: { min: 220, max: 720 } } as const;
-export type Place = keyof typeof SIZES;
+/** How wide the windows may be, in pixels. */
+export const WIDTH = { min: 320, max: 720 } as const;
 
 const FILE = 'flight-studio-chats';
 const FLIGHTS = 20;
 const keptSchema = z.object({
   open: z.record(z.string(), z.array(z.string()).max(50)).default({}),
-  place: z.enum(['side', 'bottom']).default('side'),
   side: z.number().default(380),
-  /** 0 until the user chooses: as high as the cutting room's keys leave. */
-  bottom: z.number().default(0),
+  /** The windows are hidden behind their key at the right edge. They stay open. */
+  away: z.boolean().default(false),
 });
 type Kept = z.infer<typeof keptSchema>;
 function read(): Kept {
@@ -25,15 +23,9 @@ function read(): Kept {
   }
   return keptSchema.parse({});
 }
-/** The cutting room's picture is at its smallest and its keys end here. */
-const KEYS_END = 490;
 /** Room is left for the page. */
-export const clamp = (place: Place, n: number): number => {
-  const { min, max } = SIZES[place];
-  const room = place === 'side' ? innerWidth - 1000 : innerHeight * 0.7;
-  const wish = n || Math.min(340, innerHeight - KEYS_END);
-  return Math.round(Math.max(min, Math.min(max, room, wish)));
-};
+export const clamp = (n: number): number =>
+  Math.round(Math.max(WIDTH.min, Math.min(WIDTH.max, innerWidth - 1000, n)));
 
 interface Chats extends Kept {
   /** The window to look at: the only one a narrow screen shows. */
@@ -45,14 +37,14 @@ interface Chats extends Kept {
   show: (flight: string, chat: string) => void;
   hide: (flight: string, chat: string) => void;
   hideAll: (flight: string) => void;
-  move: (place: Place) => void;
-  resize: (place: Place, size: number) => void;
+  putAway: (away: boolean) => void;
+  resize: (width: number) => void;
   draft: (chat: string, text: string) => void;
 }
 export const useChatWindows = create<Chats>((set, get) => {
   const keep = (change: Partial<Kept>) => {
     set(change);
-    const { open, place, side, bottom } = get();
+    const { open, side, away } = get();
     // The flights shown last; older ones are let go.
     const last = Object.fromEntries(
       Object.entries(open)
@@ -60,7 +52,7 @@ export const useChatWindows = create<Chats>((set, get) => {
         .slice(-FLIGHTS),
     );
     try {
-      localStorage.setItem(FILE, JSON.stringify({ open: last, place, side, bottom }));
+      localStorage.setItem(FILE, JSON.stringify({ open: last, side, away }));
     } catch {
       /* the windows are as they are until the page is closed */
     }
@@ -76,7 +68,7 @@ export const useChatWindows = create<Chats>((set, get) => {
     drafts: {},
     show: (flight, chat) => {
       const now = get().open[flight] ?? [];
-      set({ front: chat, focus: chat });
+      set({ front: chat, focus: chat, away: false });
       windows(flight, now.includes(chat) ? now : [...now, chat]);
     },
     hide: (flight, chat) => {
@@ -88,11 +80,11 @@ export const useChatWindows = create<Chats>((set, get) => {
     hideAll: (flight) => {
       windows(flight, []);
     },
-    move: (place) => {
-      keep({ place });
+    putAway: (away) => {
+      keep({ away });
     },
-    resize: (place, size) => {
-      keep({ [place]: clamp(place, size) });
+    resize: (width) => {
+      keep({ side: clamp(width) });
     },
     draft: (chat, text) => {
       set({ drafts: { ...get().drafts, [chat]: text } });
@@ -112,12 +104,9 @@ function useMedia(query: string): boolean {
     () => matchMedia(query).matches,
   );
 }
-/** Where the windows can be: beside the page only when both fit, and over it on a narrow screen. */
-export function usePlace(): { place: Place | 'sheet'; canMove: boolean } {
-  const chosen = useChatWindows((s) => s.place);
-  const canMove = useMedia('(min-width: 1180px)');
+/** The windows are docked on the right, beside the page. A phone has no room for both: there they are a sheet. */
+export function usePlace(): 'side' | 'sheet' {
   const narrow = useMedia('(max-width: 700px)');
-  const low = useMedia('(max-height: 700px)');
-  if ((narrow || low) && !canMove) return { place: 'sheet', canMove: false };
-  return { place: canMove ? chosen : 'bottom', canMove };
+  const low = useMedia('(max-height: 500px) and (max-width: 1180px)');
+  return narrow || low ? 'sheet' : 'side';
 }

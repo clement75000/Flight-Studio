@@ -107,7 +107,7 @@ test('goes on with a cut made elsewhere', async ({ page }) => {
   await tick.uncheck();
   await page.getByRole('button', { name: 'Open', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'A cut made elsewhere' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Make a first cut' })).toBeVisible({
+  await expect(page.getByRole('heading', { name: 'Which film is it?' })).toBeVisible({
     timeout: 45_000,
   });
   for (const [width, height] of SIZES) {

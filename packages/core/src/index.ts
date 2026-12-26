@@ -2,6 +2,7 @@ export * from './telemetry';
 export * from './moments';
 export * from './edl';
 export * from './proposal';
+export * from './ideas';
 export * from './kit';
 export * from './api';
 export * from './director';

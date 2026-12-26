@@ -64,13 +64,40 @@
   font-size: var(--text-xl);
   line-height: 1.2;
 }
+/* The shots to choose from, each a key of its own. */
+.choosing .camera-says {
+  min-height: 10rem;
+}
+.shots {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-2);
+}
+.shots button {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: var(--target-big);
+  padding: var(--space-3);
+  text-align: start;
+  background: var(--key);
+  box-shadow: var(--hairline) var(--key-edge);
+  font-size: var(--text-m);
+}
+.shots button:active {
+  background: var(--key-down);
+}
+.shots button.planned {
+  box-shadow: inset 0 0 0 2px var(--pencil-line);
+}
+.shots strong {
+  font-size: var(--text-l);
+}
 .camera-keys .key {
   flex: 1 1 200px;
 }
 .camera.planned,
-.shot-plan {
-  box-shadow: inset 0 0 0 2px var(--pencil-line);
-}
 .camera.filming {
   background: var(--well);
   box-shadow: inset 0 0 0 2px var(--ink);

@@ -114,7 +114,7 @@ function List({
             hideAll(flight);
           }}
         >
-          Hide all windows
+          Close all windows
         </Key>
       )}
     </div>

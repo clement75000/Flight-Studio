@@ -25,6 +25,7 @@ const FAILED: Partial<Record<JobKind, string>> = {
   critic: 'The critic did not answer',
   render: 'The film was not rendered',
   publish: 'The publish kit was not made',
+  ideas: 'Claude offered no ideas',
 };
 export const useView = (): FlightView => useOutletContext<FlightView>();
 
@@ -116,7 +117,7 @@ function Failure({ job }: { job: Job }) {
   const [hidden, setHidden] = useState(false);
   const again = useDo(job.flight);
   if (hidden) return null;
-  const canRetry = !['note', 'cut'].includes(job.kind);
+  const canRetry = !['note', 'cut', 'publish', 'ideas'].includes(job.kind);
   return (
     <Trouble
       action={

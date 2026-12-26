@@ -20,6 +20,7 @@ it('plans the shots with Claude, and gives the plan and its cost to the next fli
   const job = (await s.call<Job>('POST', '/api/plan', { text: 'Lisbon to Madeira at sunset' }))
     .body;
   await until(() => s.jobs.list.find((j) => j.id === job.id)?.state === 'done');
+  await s.call('POST', '/api/plan/choose', { n: 0 });
   const { plan } = (await s.call<AppState>('GET', '/api/state')).body;
   // The fake also puts a cruise move at the gate: that one is left out.
   expect(plan?.beats.map((b) => [b.phase, b.title])).toEqual([

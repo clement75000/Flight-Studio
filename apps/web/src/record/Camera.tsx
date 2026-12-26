@@ -15,9 +15,15 @@ export function Camera({ d }: { d: DirectorView }) {
     onSettled: () => queries.invalidateQueries(),
   });
   const { playing, offer } = d;
-  const card = playing ? 'filming' : offer?.planned ? 'planned' : '';
+  // The pilot chooses, or Auto tells what it will play.
+  const choosing = d.mode === 'suggest' && !playing;
+  const planned = d.mode === 'auto' && offer?.planned;
+  const card = playing ? 'filming' : planned ? 'planned' : '';
   return (
-    <section className={`panel camera ${card}`} aria-label="Camera">
+    <section
+      className={`panel camera ${card} ${d.mode === 'suggest' ? 'choosing' : ''}`}
+      aria-label="Camera"
+    >
       <header className="panel-head">
         <h2>Camera</h2>
         <div className="tabs" role="group" aria-label="Who moves the camera">
@@ -36,7 +42,27 @@ export function Camera({ d }: { d: DirectorView }) {
         </div>
       </header>
       <div className="camera-says" role="status">
-        {playing ? (
+        {choosing && offer ? (
+          <div className="shots" role="group" aria-label="Choose a shot">
+            {[offer, ...d.others].map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                className={o.planned ? 'planned' : ''}
+                disabled={tell.isPending}
+                onClick={() => {
+                  tell.mutate({ what: 'play', body: { id: o.id } });
+                }}
+              >
+                <strong>
+                  <span className="only-spoken">Play </span>
+                  {o.title} <span className="quiet time">{Math.round(o.seconds)} s</span>
+                </strong>
+                <span className="quiet">{o.why}</span>
+              </button>
+            ))}
+          </div>
+        ) : playing ? (
           <>
             <strong>{playing.title}</strong>
             <p>
@@ -69,7 +95,7 @@ export function Camera({ d }: { d: DirectorView }) {
       )}
       {(d.mode !== 'off' || playing) && (
         <div className="row camera-keys">
-          {playing || d.mode === 'auto' ? (
+          {(playing || d.mode === 'auto') && (
             <Key
               big
               look="main"
@@ -80,17 +106,6 @@ export function Camera({ d }: { d: DirectorView }) {
             >
               {playing ? 'Give the view back' : 'Leave me the view'}
             </Key>
-          ) : (
-            <Key
-              big
-              look={offer?.planned ? 'pencil' : 'main'}
-              disabled={!offer || tell.isPending}
-              onClick={() => {
-                if (offer) tell.mutate({ what: 'play', body: { id: offer.id } });
-              }}
-            >
-              Play this shot
-            </Key>
           )}
           <Key
             big
@@ -99,7 +114,7 @@ export function Camera({ d }: { d: DirectorView }) {
               tell.mutate({ what: 'another' });
             }}
           >
-            Another one
+            {d.mode === 'suggest' ? 'Other shots' : 'Another one'}
           </Key>
         </div>
       )}

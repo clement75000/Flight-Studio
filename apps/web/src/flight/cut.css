@@ -176,11 +176,18 @@
   border-radius: var(--radius-m);
 }
 .proposed li,
+.offered li,
 .critique li {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   padding-block: var(--space-2);
+}
+.offered {
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--pencil-line);
+  border-radius: var(--radius-m);
 }
 .proposed li label {
   flex: 1;

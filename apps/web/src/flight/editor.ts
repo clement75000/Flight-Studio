@@ -20,6 +20,9 @@ interface Editor {
   /** What the side panel shows: the selected clip, or notes to the editor. */
   readonly pane: 'clip' | 'editor';
   show: (pane: 'clip' | 'editor') => void;
+  /** Which of Claude's ways to do a note is looked at, here and on the timeline. */
+  readonly way: number;
+  look: (way: number) => void;
   /** Takes the server's cut, unless it is one of ours or ours is newer. */
   sync: (v: FlightView) => void;
   edit: (f: (cut: Cut) => Cut) => void;
@@ -92,6 +95,10 @@ export const useEditor = create<Editor>((set, get) => {
     pane: 'clip',
     show: (pane) => {
       set({ pane });
+    },
+    way: 0,
+    look: (way) => {
+      set({ way });
     },
     sync: (v) => {
       const s = get();

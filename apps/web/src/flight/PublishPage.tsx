@@ -3,14 +3,14 @@ import type { CopyPart, FlightView } from '@flight-studio/core';
 import { flightUrl, isOn, media, post, useDo, useJob, useKit } from '../shared/api';
 import { size } from '../shared/format';
 import { errorText, Key, Panel, Trouble } from '../shared/ui';
-import { Usual } from '../usage/Usual';
 import { useView } from './FlightFrame';
+import { Choose } from './Ideas';
 
 export function PublishPage() {
   const v = useView();
   const act = useDo(v.id);
   const job = useJob(v.id);
-  const busy = isOn(job);
+  const busy = isOn(job) && job?.kind !== 'ideas';
   const film = v.films[0];
   if (!v.cut)
     return (
@@ -42,7 +42,6 @@ export function PublishPage() {
             </p>
           )}
           <Key
-            {...(film?.current ? {} : { look: 'main' as const })}
             disabled={busy}
             onClick={() => {
               act.mutate({ kind: 'render' });
@@ -60,26 +59,33 @@ export function PublishPage() {
             </Key>
           )}
         </Panel>
-        <Panel title="Publish kit">
-          <p>
-            Claude makes five thumbnails, titles, a description with chapters, and tags. You post
-            them yourself: the studio never uploads anything.
-          </p>
-          <p className="quiet">
-            This is Claude’s longest job: about 10 minutes, and $3 to $4 at API prices for a short
-            film with Opus. A smaller model, under Settings, costs less.
-          </p>
-          <Key
-            {...(film?.current && v.stage !== 'published' ? { look: 'main' as const } : {})}
-            disabled={busy || !film}
-            onClick={() => {
-              act.mutate({ kind: 'publish' });
-            }}
-          >
-            {v.stage === 'published' ? 'Make it again' : 'Make the publish kit'}
-          </Key>
-          <Usual of={[{ kind: 'Publish kit' }]} />
-        </Panel>
+        <Choose
+          v={v}
+          step="publish"
+          title={v.stage === 'published' ? 'Make the kit again' : 'How will you present it?'}
+          about={
+            <>
+              <p>
+                Choose an angle. Claude then makes five thumbnails, ten titles, a description with
+                chapters, and tags to pick from. You post them yourself: the studio never uploads
+                anything.
+              </p>
+              <p className="quiet">
+                This is Claude’s longest job: about 10 minutes, and $3 to $4 at API prices for a
+                short film with Opus. A smaller model, under Settings, costs less.
+              </p>
+            </>
+          }
+          offer="Offer me three angles"
+          go={film?.current ? 'Make the publish kit' : 'Render, then make the kit'}
+          example="Make people feel the crosswind"
+          cost="Publish kit"
+          busy={busy}
+          error={null}
+          onGo={(text) => {
+            act.mutate({ kind: 'publish', text });
+          }}
+        />
         {act.error && <Trouble>{errorText(act.error)}</Trouble>}
       </aside>
     </div>

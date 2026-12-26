@@ -12,7 +12,7 @@ import { FolderSetup } from './FolderSetup';
 const STAGE: Record<FlightSummary['stage'], string> = {
   empty: 'Nothing recorded yet',
   recorded: 'Being prepared',
-  ready: 'Ready for a first cut',
+  ready: 'Choose its film',
   cut: 'Being edited',
   rendered: 'Film rendered',
   published: 'Publish kit ready',
@@ -58,10 +58,10 @@ export function FlightsPage() {
       )}
       {flights?.length === 0 && !opening && (
         <div className="empty">
-          <h2>Land, and a first cut is waiting</h2>
+          <h2>Land, and choose your film</h2>
           <p>
             Record a flight and fly it as you like. When you stop, the studio finds its big moments
-            and Claude makes a first cut for your notes.
+            and Claude offers three films to choose from. You decide, change and add at every step.
           </p>
           <p>
             You can also open footage you already have: a sim-session folder, a finished Sim-Pilot

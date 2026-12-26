@@ -19,4 +19,5 @@ Code session with its running totals, and how it ended.
   folder can come from elsewhere, so what its files say never picks a tool or becomes an option of a command.
 - **The phone has no route to any of it** (ADR 0006).
 
-Hiding a window never stops the work. On a wide screen the windows take room beside or under the page instead of covering it.
+Closing or hiding a window never stops the work. The windows are docked at the right edge, where they take room beside the
+page instead of covering it, and hide behind one key. On a phone they are a sheet.

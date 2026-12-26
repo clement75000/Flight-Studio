@@ -56,6 +56,9 @@ export const beatSchema = z.object({
 });
 export const shotPlanSchema = z.object({ say: z.string(), beats: z.array(beatSchema).max(40) });
 export type ShotPlan = z.infer<typeof shotPlanSchema>;
+/** One of the plans Claude offers before the flight. */
+export const planOfferSchema = shotPlanSchema.extend({ title: z.string() });
+export type PlanOffer = z.infer<typeof planOfferSchema>;
 
 // The limits ------------------------------------------------------------------------------------
 /** Auto plays nothing in the air below this height over the ground, in feet. */
@@ -211,6 +214,28 @@ export function chooseMove(o: {
   return best && best.n > -15 ? offer(best.m, best.m.description, false) : null;
 }
 
+/** How many shots there are to choose from while flying: as many as can be read at a glance. */
+const CHOICES = 3;
+/** Other shots beside the first: those still good stay in their place, so no key moves under a finger. */
+function chooseOthers(
+  first: Offer | null,
+  now: readonly Offer[],
+  o: Parameters<typeof chooseMove>[0],
+): Offer[] {
+  if (!first) return [];
+  const list = now.filter((x) => {
+    const m = o.moves.find((y) => y.id === x.id);
+    return x.id !== first.id && m !== undefined && fits(m, o.sample, o.aircraft);
+  });
+  while (list.length < CHOICES - 1) {
+    const taken = [first, ...list].map((x) => x.id);
+    const next = chooseMove({ ...o, moves: o.moves.filter((m) => !taken.includes(m.id)) });
+    if (!next) break;
+    list.push(next);
+  }
+  return list;
+}
+
 // The director ------------------------------------------------------------------------------------
 export interface DirectorMemory {
   readonly mode: DirectorMode;
@@ -219,6 +244,8 @@ export interface DirectorMemory {
   readonly played: readonly string[];
   readonly skipped: readonly string[];
   readonly offer: Offer | null;
+  /** Beside the offer, when the pilot chooses. */
+  readonly others: readonly Offer[];
   /** The shot asked for or playing. `by` someone else: played from Shot Director's own panel. */
   readonly shot: {
     readonly id: string;
@@ -245,6 +272,7 @@ export const startDirector = (
   played: [],
   skipped: [],
   offer: null,
+  others: [],
   shot: null,
   lastEnd: now + FIRST_MS * pace,
   quietUntil: 0,
@@ -276,6 +304,8 @@ export interface DirectorView {
     readonly by: 'auto' | 'pilot' | 'panel';
   } | null;
   readonly offer: Offer | null;
+  /** More shots to choose from. Auto has none: it plays its offer by itself. */
+  readonly others: readonly Offer[];
   /** Epoch milliseconds when Auto plays its offer; null while something holds it back. */
   readonly next: number | null;
   /** Why nothing happens, in words for the pilot. */
@@ -306,6 +336,7 @@ export function direct(was: DirectorMemory, i: DirectorInput): Step {
       linked: status !== null,
       playing: null,
       offer: m.offer,
+      others: m.offer && m.mode === 'suggest' ? m.others : [],
       next: null,
       text,
       ...more,
@@ -371,18 +402,19 @@ export function direct(was: DirectorMemory, i: DirectorInput): Step {
     return show('The simulator sends no flight data.');
   }
   const phase = phaseNow(sample, m.flown);
+  const from = {
+    moves: i.moves,
+    plan: i.plan,
+    sample,
+    phase,
+    aircraft: status.aircraft,
+    played: m.played,
+    skipped: m.skipped,
+    seed: m.seed,
+  };
   const offered = i.moves.find((x) => x.id === m.offer?.id);
-  if (!offered || !fits(offered, sample, status.aircraft))
-    m.offer = chooseMove({
-      moves: i.moves,
-      plan: i.plan,
-      sample,
-      phase,
-      aircraft: status.aircraft,
-      played: m.played,
-      skipped: m.skipped,
-      seed: m.seed,
-    });
+  if (!offered || !fits(offered, sample, status.aircraft)) m.offer = chooseMove(from);
+  m.others = m.mode === 'suggest' ? chooseOthers(m.offer, m.others, from) : [];
   if (m.mode === 'suggest')
     return show(m.offer ? '' : 'Nothing to film right now. Fly on, a shot will come.');
 
@@ -400,21 +432,33 @@ export function direct(was: DirectorMemory, i: DirectorInput): Step {
   return show('Starting the shot.');
 }
 
-/** The pilot presses Play on the shot that is offered. */
+/** The pilot presses Play on a shot that is offered: the first, or the one named. */
 export function playOffer(
   m: DirectorMemory,
   now: number,
+  id = m.offer?.id,
 ): { memory: DirectorMemory; order: Order } | null {
-  if (!m.offer || m.shot) return null;
-  const { id } = m.offer;
+  if (!m.offer || !id || m.shot || ![m.offer, ...m.others].some((o) => o.id === id)) return null;
   return {
-    memory: { ...m, offer: null, shot: { id, by: 'pilot', at: now, seen: false, stopped: 0 } },
+    memory: {
+      ...m,
+      offer: null,
+      others: [],
+      shot: { id, by: 'pilot', at: now, seen: false, stopped: 0 },
+    },
     order: { do: 'play', id, by: 'pilot' },
   };
 }
-/** Another shot instead of this one. When every one was turned down, they may come back. */
+/** Other shots instead of these. When every one was turned down, they may come back. */
 export const anotherOffer = (m: DirectorMemory): DirectorMemory =>
-  m.offer ? { ...m, offer: null, skipped: [...m.skipped, m.offer.id].slice(-12) } : m;
+  m.offer
+    ? {
+        ...m,
+        offer: null,
+        others: [],
+        skipped: [...m.skipped, ...[m.offer, ...m.others].map((o) => o.id)].slice(-12),
+      }
+    : m;
 /** The pilot wants the view, now, and to be left alone for a while. */
 export const giveBack = (m: DirectorMemory, now: number, pace = 1): DirectorMemory => ({
   ...m,

@@ -32,6 +32,7 @@ import { checkRoom } from './room';
 import { Storage } from './storage';
 import { storageRoutes } from './storage-routes';
 import type { Studio } from './studio';
+import { offerRoutes } from './offers';
 import { Usage } from './usage';
 import type { Talk } from './claude';
 
@@ -246,6 +247,7 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
     mock: config.mock,
     director: director.view,
     plan: studio.nextPlan(),
+    plans: studio.plans(),
     connections: links.view,
   }));
   app.post('/api/connections/check', () => {
@@ -322,7 +324,7 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
     cut: (id, w, s, t) => studio.firstCut(id, w, s, t),
     note: (id, w, s, t) => studio.note(id, w, s, t),
     critic: (id, _w, s, t) => studio.critic(id, s, t),
-    publish: (id, _w, s, t) => studio.publish(id, s, t),
+    publish: (id, w, s, t) => studio.publish(id, w, s, t),
   };
   app.post('/api/flights/:id/do/:kind', async (q) => {
     const { id, kind } = parse(
@@ -339,6 +341,8 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
     }
     // Each request to Claude is a conversation, kept from the moment it is asked for.
     jobs.check(id, kind);
+    // The user has decided: nothing waits for ideas that are still being looked for.
+    jobs.stopKind(id, 'ideas');
     const first = FIRST_WORDS[kind](words);
     const chat = chats.open(id, kind, first.title, first.text);
     return jobs.add(
@@ -348,6 +352,8 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
       chat,
     );
   });
+  const usage = new Usage(config, flights);
+  offerRoutes(app, p, usage);
   chatRoutes(app, p);
   app.post('/api/jobs/:id/stop', (q) => {
     jobs.stop(parse(at, q.params).id);
@@ -372,8 +378,13 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
       chat,
     );
   });
+  app.post('/api/plan/choose', (q) => {
+    studio.choosePlan(parse(z.object({ n: z.number().int().min(0) }), q.body).n);
+    events.send('state');
+    return { ok: true };
+  });
   app.delete('/api/plan', () => {
-    rmSync(join(config.data, 'next', 'studio', 'shotplan.json'), { force: true });
+    studio.choosePlan(null);
     events.send('state');
     return { ok: true };
   });
@@ -387,7 +398,6 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
     return remote.view();
   });
 
-  const usage = new Usage(config, flights);
   app.get('/api/usage', (q) =>
     usage.report(parse(z.object({ period: z.enum(PERIODS).default('month') }), q.query).period),
   );

@@ -126,14 +126,40 @@ const words = said && !schema.includes('"beats"') ? JSON.parse(said) : null;
 if (schema.includes('"beats"')) {
   // The first move offered for each phase, and one that can't be played where it is put.
   const first = (phase) => new RegExp(`^- (\\S+) \\([^)]*\\b${phase}\\b`, 'm').exec(text)?.[1];
+  const cruise = { phase: 'Cruise', move: first('Cruise'), why: 'The sea all around.' };
   await answer({
-    say: 'A quiet departure, and a coast that comes closer in every shot.',
-    beats: [
-      { phase: 'Gate', move: first('Gate'), why: 'It shows where the flight begins.' },
-      { phase: 'Taxi', move: first('Taxi'), why: 'The aircraft leaves its stand.' },
-      { phase: 'Gate', move: first('Cruise'), why: 'This one is in the wrong place.' },
-      { phase: 'Cruise', move: first('Cruise'), why: 'The sea all around.' },
+    plans: [
+      {
+        title: 'The coast comes closer',
+        say: 'A quiet departure, and a coast that comes closer in every shot.',
+        beats: [
+          { phase: 'Gate', move: first('Gate'), why: 'It shows where the flight begins.' },
+          { phase: 'Taxi', move: first('Taxi'), why: 'The aircraft leaves its stand.' },
+          { phase: 'Gate', move: first('Cruise'), why: 'This one is in the wrong place.' },
+          cruise,
+        ],
+      },
+      { title: 'Alone over the sea', say: 'Long, wide and silent.', beats: [cruise] },
+      {
+        title: 'A working day',
+        say: 'Close to the machine, from its stand to the runway.',
+        beats: [{ phase: 'Taxi', move: first('Taxi'), why: 'Wheels, and work to do.' }],
+      },
     ],
+  });
+} else if (schema.includes('"ideas"')) {
+  if (args.includes('Read')) await tool('Read', { file_path: 'studio/sheets/1.jpg' });
+  const three = /There is a cut\./.test(text)
+    ? ['Open on the landing', 'A shorter taxi', 'Let the climb breathe']
+    : /will post it on YouTube/.test(text)
+      ? ['Will it land?', 'Madeira without words', 'Every second is real']
+      : ['One chance to land', 'The quiet island', 'From gate to gate'];
+  const again = text.includes('wants others');
+  await answer({
+    ideas: three.map((title) => ({
+      title: again ? `${title}, another way` : title,
+      pitch: 'It opens on the approach and takes about three minutes.',
+    })),
   });
 } else if (schema.includes('"story"')) {
   const seg = /^- (\S+): (\d+) s/m.exec(text);
@@ -183,26 +209,37 @@ if (schema.includes('"beats"')) {
     ],
     outro: { seg: take, in: s(0.82), out: s(0.98), title: 'Welcome to Madeira' },
   });
-} else if (schema.includes('"ops"') && words !== null && !/shorter|title|change/i.test(words)) {
+} else if (schema.includes('"ways"') && words !== null && !/shorter|title|change/i.test(words)) {
   await answer({
     say: 'It opens on the approach because that is the **question** of the film: will it land?',
-    ops: [],
+    ways: [],
   });
-} else if (schema.includes('"ops"')) {
+} else if (schema.includes('"ways"')) {
   await answer({
-    say: 'The taxi is shorter now, and the approach has a title that says what is at stake.',
-    ops: [
+    say: 'The taxi can be shorter in two ways.',
+    ways: [
       {
-        op: 'change',
-        clip: 'c1',
-        set: { out: 3 },
-        why: 'The taxi says all it has to say in fewer seconds.',
+        title: 'A light touch',
+        gives: 'The taxi stays, and the approach says what is at stake.',
+        ops: [
+          {
+            op: 'change',
+            clip: 'c1',
+            set: { out: 3 },
+            why: 'The taxi says all it has to say in fewer seconds.',
+          },
+          {
+            op: 'change',
+            clip: 'c3',
+            set: { title: 'One chance to land' },
+            why: 'The viewer learns why this approach matters.',
+          },
+        ],
       },
       {
-        op: 'change',
-        clip: 'c3',
-        set: { title: 'One chance to land' },
-        why: 'The viewer learns why this approach matters.',
+        title: 'Straight to the runway',
+        gives: 'The film starts faster, and loses its quiet beginning.',
+        ops: [{ op: 'remove', clip: 'c1', why: 'The takeoff is the first thing that happens.' }],
       },
     ],
   });

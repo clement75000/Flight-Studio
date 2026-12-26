@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import type { Check, Health, Recording, RecordMode } from '@flight-studio/core';
 import { call, keys, post, queries, useAppState, useFlight } from '../shared/api';
 import { Checks, errorText, Field, Key, Panel, Trouble } from '../shared/ui';
@@ -22,6 +22,7 @@ export function RecordPage() {
   const [params] = useSearchParams();
   const flight = params.get('flight');
   const r = state?.recording ?? null;
+  useLanding(r);
   if (r && ['starting', 'recording', 'finishing'].includes(r.state))
     return <Live r={r} d={state?.director ?? null} />;
   if (!state?.settings.library)
@@ -34,6 +35,18 @@ export function RecordPage() {
       </main>
     );
   return <Before last={r} flight={flight} />;
+}
+
+/** Whoever watched the recording end goes on to its flight, where the next choice is. */
+function useLanding(r: Recording | null) {
+  const go = useNavigate();
+  const watched = useRef('');
+  useEffect(() => {
+    if (!r || r.test) return;
+    if (r.state !== 'done') watched.current = r.state === 'failed' ? '' : r.flight;
+    else if (watched.current === r.flight && !r.message)
+      void go(`/flight/${encodeURIComponent(r.flight)}`);
+  }, [r, go]);
 }
 
 /** Kept outside the page: a test take replaces it for ten seconds, and the choices must survive. */

@@ -27,7 +27,8 @@ import {
   momentsOf,
   phasesInTake,
   profileOf,
-  proposalSchema,
+  readIdeas,
+  readProposal,
   sampleSchema,
   shiftOf,
   shotPlanSchema,
@@ -40,6 +41,9 @@ import {
   type FlightSummary,
   type FlightView,
   type Health,
+  type Idea,
+  type Ideas,
+  type IdeaStep,
   type ShotPlan,
   type Spent,
   type TakeEvidence,
@@ -376,9 +380,10 @@ export class Flights {
     }
     rmSync(chats, { recursive: true, force: true });
     const plan = shotPlanSchema.safeParse(readJson(join(next, 'studio', 'shotplan.json')));
-    if (!plan.success) return;
+    // Plans nobody chose from were for this flight too.
+    if (!plan.success && !existsSync(join(next, 'studio', 'plans.json'))) return;
     const dir = join(this.folder(id), 'studio');
-    writeWhole(join(dir, 'shotplan.json'), JSON.stringify(plan.data, null, 2));
+    if (plan.success) writeWhole(join(dir, 'shotplan.json'), JSON.stringify(plan.data, null, 2));
     try {
       appendFileSync(
         join(dir, 'spent.jsonl'),
@@ -466,7 +471,6 @@ export class Flights {
     const dir = this.folder(id);
     const evidence = this.evidence(id);
     const revision = this.revision(id);
-    const proposal = proposalSchema.safeParse(readJson(join(dir, 'studio', 'proposal.json')));
     const critique = critiqueSchema.safeParse(readJson(join(dir, 'studio', 'critique.json')));
     const rendered = readJson(join(dir, 'studio', 'rendered.json')) as { revision?: string } | null;
     return {
@@ -480,8 +484,9 @@ export class Flights {
       story: this.meta(id).story,
       cut: this.cut(id),
       revision,
-      proposal: proposal.success ? proposal.data : null,
+      proposal: readProposal(readJson(join(dir, 'studio', 'proposal.json'))),
       critique: critique.success ? critique.data : null,
+      ideas: this.ideas(id),
       films: ['final.mp4']
         .filter((f) => existsSync(join(dir, f)))
         .map((f) => ({
@@ -492,6 +497,17 @@ export class Flights {
         })),
       spent: this.spent(id),
     };
+  }
+
+  ideas(id: string): Ideas {
+    return readIdeas(readJson(join(this.folder(id), 'studio', 'ideas.json')));
+  }
+  /** Keeps what Claude offers for a step, or takes away what is no longer about this film. */
+  setIdeas(id: string, change: Partial<Record<IdeaStep, readonly Idea[]>>): void {
+    writeWhole(
+      join(this.folder(id), 'studio', 'ideas.json'),
+      JSON.stringify({ ...this.ideas(id), ...change }, null, 2),
+    );
   }
 
   /** Links a file into a flight; one on another disk is copied by the next job. */

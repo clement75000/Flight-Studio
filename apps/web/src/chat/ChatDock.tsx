@@ -1,17 +1,17 @@
 import { useEffect, useRef } from 'react';
 import { Key } from '../shared/ui';
 import { ChatWindow } from './ChatWindow';
-import { useCurrentFlight } from './data';
-import { clamp, SIZES, useChatWindows, usePlace, type Place } from './state';
+import { useChats, useCurrentFlight } from './data';
+import { clamp, useChatWindows, usePlace, WIDTH } from './state';
 
 const NONE: string[] = [];
 
-/** The open conversations, beside the page or under it: they take room instead of covering anything. */
+/** The open conversations, docked on the right: they take room instead of covering anything. */
 export function ChatDock() {
   const flight = useCurrentFlight();
   const open = useChatWindows((s) => (flight === null ? undefined : s.open[flight])) ?? NONE;
-  const { front, side, bottom, move, hide } = useChatWindows();
-  const { place, canMove } = usePlace();
+  const { front, side, away, putAway, hide } = useChatWindows();
+  const place = usePlace();
   const box = useRef<HTMLElement>(null);
   const shown = open.includes(front) ? front : open.at(-1);
   useEffect(() => {
@@ -27,18 +27,27 @@ export function ChatDock() {
     return () => {
       el.removeEventListener('keydown', down);
     };
-  }, [flight, hide, open.length]);
+  }, [flight, hide, open.length, away]);
   if (flight === null || open.length === 0) return null;
-  const size =
-    place === 'side' ? { width: clamp('side', side) } : { height: clamp('bottom', bottom) };
+  if (away)
+    return place === 'sheet' ? null : (
+      <Rail
+        flight={flight}
+        open={open}
+        show={() => {
+          putAway(false);
+          useChatWindows.setState({ focus: shown ?? '' });
+        }}
+      />
+    );
   return (
     <aside
       ref={box}
       className={`chat-dock at-${place}`}
       aria-label="Conversations with Claude"
-      style={place === 'sheet' ? undefined : size}
+      style={place === 'sheet' ? undefined : { width: clamp(side) }}
     >
-      {place !== 'sheet' && <Edge place={place} size={place === 'side' ? side : bottom} />}
+      {place === 'side' && <Edge size={side} />}
       <div className="chat-windows">
         {open.map((id, i) => (
           <ChatWindow
@@ -47,13 +56,15 @@ export function ChatDock() {
             id={id}
             front={id === shown}
             tools={
-              canMove && i === 0 ? (
+              place === 'side' && i === 0 ? (
                 <Key
+                  aria-label="Hide the chats"
                   onClick={() => {
-                    move(place === 'side' ? 'bottom' : 'side');
+                    putAway(true);
+                    setTimeout(() => document.getElementById('chat-rail')?.focus());
                   }}
                 >
-                  {place === 'side' ? 'Move down' : 'Move to the side'}
+                  Hide
                 </Key>
               ) : undefined
             }
@@ -64,41 +75,61 @@ export function ChatDock() {
   );
 }
 
+/** What is left of hidden windows: a key at the right edge that brings them back. */
+function Rail({
+  flight,
+  open,
+  show,
+}: {
+  flight: string;
+  open: readonly string[];
+  show: () => void;
+}) {
+  const working = useChats(flight).data?.some((c) => c.on && open.includes(c.id)) ?? false;
+  const words = open.length === 1 ? 'Show the chat' : `Show ${open.length} chats`;
+  return (
+    <aside className="chat-dock at-side chat-rail" aria-label="Conversations with Claude">
+      <button id="chat-rail" type="button" onClick={show}>
+        {working ? `${words}, Claude is working` : words}
+      </button>
+    </aside>
+  );
+}
+
 /** The edge between the page and the windows: drag it, or use the arrow keys. */
-function Edge({ place, size }: { place: Place; size: number }) {
+function Edge({ size }: { size: number }) {
   const resize = useChatWindows((s) => s.resize);
-  const now = clamp(place, size);
-  const { min, max } = SIZES[place];
+  const now = clamp(size);
+  const { min, max } = WIDTH;
   return (
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- a separator that moves is a control
     <div
       className="chat-edge"
       role="separator"
       aria-label="Size of the conversations"
-      aria-orientation={place === 'side' ? 'vertical' : 'horizontal'}
+      aria-orientation="vertical"
       aria-valuenow={now}
       aria-valuemin={min}
-      aria-valuemax={clamp(place, max)}
+      aria-valuemax={clamp(max)}
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- as above
       tabIndex={0}
       onKeyDown={(e) => {
         const to: Record<string, number> = {
-          [place === 'side' ? 'ArrowLeft' : 'ArrowUp']: now + 24,
-          [place === 'side' ? 'ArrowRight' : 'ArrowDown']: now - 24,
+          ArrowLeft: now + 24,
+          ArrowRight: now - 24,
           Home: min,
           End: max,
         };
         const next = to[e.key];
         if (next === undefined) return;
         e.preventDefault();
-        resize(place, next);
+        resize(next);
       }}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
       }}
       onPointerMove={(e) => {
-        if (e.currentTarget.hasPointerCapture(e.pointerId))
-          resize(place, place === 'side' ? innerWidth - e.clientX : innerHeight - e.clientY);
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) resize(innerWidth - e.clientX);
       }}
     />
   );

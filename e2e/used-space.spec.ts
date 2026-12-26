@@ -61,7 +61,9 @@ test('shows what flights take, frees it, and deletes one', async ({ page, baseUR
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.unroute('**/api/storage/opening');
   await page.getByRole('button', { name: 'Open', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'First cut' })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole('heading', { name: 'Which film is it?' })).toBeVisible({
+    timeout: 60_000,
+  });
 
   await page.goto('/');
   await expect(page.locator('.flights li').filter({ hasText: title })).toContainText('3 MB');
@@ -119,7 +121,9 @@ test('shows what flights take, frees it, and deletes one', async ({ page, baseUR
   await expect(page.getByText('It opens again once')).toBeVisible();
   await page.getByRole('link', { name: 'Log', exact: true }).click();
   await page.getByRole('button', { name: 'Make them again' }).click();
-  await expect(page.getByRole('heading', { name: 'First cut' })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole('heading', { name: 'Which film is it?' })).toBeVisible({
+    timeout: 60_000,
+  });
 
   await page.goto('/storage');
   await page.getByRole('button', { name: `Delete ${title}` }).click();

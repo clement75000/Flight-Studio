@@ -214,6 +214,13 @@ form {
 .modes label.on {
   box-shadow: inset 0 0 0 2px var(--ink);
 }
+/* What Claude offers is drawn in pencil; the user's own choice beside it is not. */
+.ideas label:not(.mine) {
+  box-shadow: var(--hairline) var(--pencil-line);
+}
+.ideas label.on:not(.mine) {
+  box-shadow: inset 0 0 0 3px var(--pencil-line);
+}
 
 .sign {
   display: inline-grid;

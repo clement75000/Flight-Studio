@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import type { Critique, Proposal } from './proposal';
 import type { CopyPiece } from './kit';
+import type { Ideas } from './ideas';
 import type { Cut, BestTake } from './edl';
 import type { Moment, ProfilePoint } from './moments';
-import { DIRECTOR_MODES, type DirectorView, type ShotPlan } from './director';
+import { DIRECTOR_MODES, type DirectorView, type PlanOffer, type ShotPlan } from './director';
 import type { Phase } from './telemetry';
 import type { SpentRow } from './usage';
 
@@ -29,6 +30,8 @@ export const settingsSchema = z.object({
   director: z.enum(DIRECTOR_MODES).default('suggest'),
   /** Lets paired phones and tablets on this network reach the recording page. */
   remote: z.boolean().default(false),
+  /** Claude offers ideas by itself when a step is done. Off: only when asked. */
+  ideas: z.boolean().default(true),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
@@ -74,7 +77,16 @@ export const recordingSchema = z.object({
 export type Recording = z.infer<typeof recordingSchema>;
 
 export type JobKind =
-  'plan' | 'import' | 'prepare' | 'cut' | 'note' | 'critic' | 'render' | 'publish' | 'chat';
+  | 'plan'
+  | 'import'
+  | 'prepare'
+  | 'cut'
+  | 'note'
+  | 'critic'
+  | 'render'
+  | 'publish'
+  | 'chat'
+  | 'ideas';
 export interface Job {
   readonly id: string;
   readonly flight: string;
@@ -126,6 +138,8 @@ export interface FlightView extends FlightSummary {
   readonly revision: string;
   readonly proposal: Proposal | null;
   readonly critique: Critique | null;
+  /** What Claude offers for each step, to choose from. */
+  readonly ideas: Ideas;
   readonly films: readonly {
     readonly file: string;
     readonly bytes: number;
@@ -155,6 +169,8 @@ export interface AppState {
   readonly director: DirectorView | null;
   /** Claude's shot plan for the next recording. */
   readonly plan: NextPlan | null;
+  /** The plans to choose from. */
+  readonly plans: readonly PlanOffer[];
   readonly connections: Connections;
 }
 /** What Flight-Studio works with, as last seen. `unknown` is said when nothing looked: never a guess. */

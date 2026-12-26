@@ -32,7 +32,7 @@ export function Timeline({
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(900);
   const [zoom, setZoom] = useState(1);
-  const { selected, select, show } = useEditor();
+  const { selected, select, show, way } = useEditor();
   useEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -47,7 +47,9 @@ export function Timeline({
   const total = cutSeconds(cut);
   const pps = (Math.max(200, width - 4) / Math.max(1, total)) * zoom;
   const top = useMemo(() => Math.max(1, ...v.profile.map((x) => x.alt)), [v.profile]);
-  const pencil = new Set((v.proposal?.ops ?? []).flatMap((o) => ('clip' in o ? [o.clip] : [])));
+  const pencil = new Set(
+    (v.proposal?.ways[way]?.ops ?? []).flatMap((o) => ('clip' in o ? [o.clip] : [])),
+  );
   return (
     <section className="timeline" aria-label="Timeline">
       <div className="timeline-head">

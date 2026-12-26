@@ -15,10 +15,12 @@ import {
   critiqueSchema,
   edlSchema,
   forEngine,
+  ideasAnswerSchema,
   mayPropose,
   movesFor,
   nameChapters,
   PHASES,
+  planOfferSchema,
   proposalSchema,
   readCopy,
   shotPlanSchema,
@@ -26,6 +28,9 @@ import {
   withIds,
   type Cut,
   type FlightView,
+  type IdeaStep,
+  type Phase,
+  type PlanOffer,
   type TakeInfo,
   type Kit,
   type Move,
@@ -55,6 +60,7 @@ import {
   criticPrompt,
   firstCutPrompt,
   flightFacts,
+  ideasPrompt,
   notePrompt,
   publishPrompt,
   replyPrompt,
@@ -67,6 +73,23 @@ import { freeable, removeFiles } from './storage';
 
 const TRIES = 3;
 const SHEETS = 8;
+/** Three plans to choose from, made only of moves and phases there are. */
+const planAnswer = (phases: readonly Phase[], moves: readonly string[]) =>
+  z.object({
+    plans: z
+      .array(
+        z.object({
+          title: z.string().min(1),
+          say: z.string(),
+          beats: z
+            .array(z.object({ phase: z.enum(phases), move: z.enum(moves), why: z.string() }))
+            .min(1)
+            .max(40),
+        }),
+      )
+      .min(3)
+      .max(4),
+  });
 const plainClip = clipSchema
   .pick({
     seg: true,
@@ -283,7 +306,7 @@ export class Studio {
     const t = this.config.tools;
     const sheets = await this.makeSheets(dir, v.takes, step);
     const lengths = Object.fromEntries(v.takes.map((x) => [x.seg, x.seconds]));
-    let text = firstCutPrompt(facts, sheets, wish.slice(0, 2000));
+    let text = firstCutPrompt(facts, sheets, wish.slice(0, 4000));
     let session: Session | undefined;
     let problems = '';
     for (let n = 1; n <= TRIES; n++) {
@@ -330,6 +353,8 @@ export class Studio {
           this.flights.setMeta(id, { story });
           for (const f of ['proposal.json', 'critique.json', 'candidate.json'])
             rmSync(join(dir, 'studio', f), { force: true });
+          // The other films stay on offer: starting over with one of them is one press.
+          this.flights.setIdeas(id, { change: [], publish: [] });
           return;
         }
       }
@@ -341,7 +366,37 @@ export class Studio {
     );
   }
 
-  /** The shots Claude would film on the coming flight, for the live director to follow. */
+  /** Ideas for a step, to choose from. Nothing is made until the user picks one, or brings their own. */
+  async ideas(id: string, of: IdeaStep, words: string, step: Step, talk: Talk): Promise<void> {
+    const { dir, v, facts } = of === 'story' ? this.ready(id) : this.withCut(id);
+    // The log says enough. Footage without flight data has only its pictures.
+    const blind = of === 'story' && !v.moments.some((m) => m.kind === 'flight');
+    const sheets = blind ? await this.makeSheets(dir, v.takes, step) : [];
+    step.say('Claude is looking for ideas', null);
+    const a = await ask(this.config, dir, {
+      flight: id,
+      what: 'Ideas',
+      text: ideasPrompt(of, {
+        facts,
+        cut: of === 'story' ? null : v.cut,
+        story: v.story,
+        sheets: sheets.flatMap((s) => s.files),
+        words,
+        before: v.ideas[of] ?? [],
+      }),
+      may: sheets.length ? 'look' : 'none',
+      schema: ideasAnswerSchema,
+      step,
+      talk,
+    });
+    const got = ideasAnswerSchema.safeParse(a.data);
+    if (!got.success) throw new Error('Claude answered without three ideas. Ask again.');
+    const { ideas } = got.data;
+    talk.say(ideas.map((i) => `1. **${i.title}.** ${i.pitch}`).join('\n'));
+    this.flights.setIdeas(id, { [of]: ideas });
+  }
+
+  /** Plans for the shots of the coming flight. The live director follows the one that is chosen. */
   async planShots(words: string, moves: readonly Move[], step: Step, talk: Talk): Promise<void> {
     const dir = join(this.config.data, NEXT);
     mkdirSync(join(dir, 'studio'), { recursive: true });
@@ -351,13 +406,7 @@ export class Studio {
     ];
     if (!first)
       throw new Refused(409, 'No camera moves were found. Install Shot Director in the simulator.');
-    const answer = z.object({
-      say: z.string(),
-      beats: z
-        .array(z.object({ phase: z.enum(phases), move: z.enum([first, ...rest]), why: z.string() }))
-        .min(1)
-        .max(40),
-    });
+    const answer = planAnswer(phases, [first, ...rest]);
     const a = await ask(this.config, dir, {
       flight: 'next',
       what: 'Shot plan',
@@ -369,22 +418,49 @@ export class Studio {
     });
     const got = answer.safeParse(a.data);
     if (!got.success)
-      throw new Error('Claude answered with a plan the studio can’t use. Try again.');
+      throw new Error('Claude answered with plans the studio can’t use. Try again.');
     // A move in a phase where it can't be played would only be waited for in vain.
-    const beats = got.data.beats.flatMap((b) => {
-      const m = movesFor(moves, b.phase).find((x) => x.id === b.move);
-      return m ? [{ ...b, title: m.title }] : [];
-    });
-    if (!beats.length) throw new Error('None of the planned shots fits its phase. Try again.');
+    const plans: PlanOffer[] = got.data.plans
+      .map((p) => ({
+        ...p,
+        beats: p.beats.flatMap((b) => {
+          const m = movesFor(moves, b.phase).find((x) => x.id === b.move);
+          return m ? [{ ...b, title: m.title }] : [];
+        }),
+      }))
+      .filter((p) => p.beats.length);
+    if (!plans.length) throw new Error('None of the planned shots fits its phase. Try again.');
     talk.say(
-      [got.data.say, beats.map((b) => `- **${b.phase}: ${b.title}.** ${b.why}`).join('\n')].join(
-        '\n\n',
-      ),
+      plans
+        .map((p) =>
+          [
+            `### ${p.title}`,
+            p.say,
+            p.beats.map((b) => `- **${b.phase}: ${b.title}.** ${b.why}`).join('\n'),
+          ].join('\n\n'),
+        )
+        .join('\n\n'),
     );
-    writeWhole(
-      join(dir, 'studio', 'shotplan.json'),
-      JSON.stringify({ say: got.data.say, beats }, null, 2),
-    );
+    writeWhole(join(dir, 'studio', 'plans.json'), JSON.stringify(plans, null, 2));
+    rmSync(join(dir, 'studio', 'shotplan.json'), { force: true });
+  }
+  /** The plans to choose from, until a recording starts. */
+  plans(): PlanOffer[] {
+    const r = z
+      .array(planOfferSchema)
+      .safeParse(readJson(join(this.config.data, NEXT, 'studio', 'plans.json')));
+    return r.success ? r.data : [];
+  }
+  /** The live director will follow this one; null is none of them. */
+  choosePlan(n: number | null): void {
+    const file = join(this.config.data, NEXT, 'studio', 'shotplan.json');
+    if (n === null) {
+      rmSync(file, { force: true });
+      return;
+    }
+    const plan = this.plans()[n];
+    if (!plan) throw new Refused(404, 'That plan is no longer there. Look at the new ones.');
+    writeWhole(file, JSON.stringify(shotPlanSchema.parse(plan), null, 2));
   }
   /** That plan, until a recording takes it. */
   nextPlan(): NextPlan | null {
@@ -421,9 +497,15 @@ export class Studio {
       throw new Error(
         'Claude proposed something the editor can’t do. Say it another way and try again.',
       );
-    talk.say(got.data.say);
-    writeWhole(join(dir, 'studio', 'proposal.json'), JSON.stringify(got.data, null, 2));
-    if (got.data.ops.length) talk.offer(got.data.ops.length);
+    const { say } = got.data;
+    const ways = got.data.ways.filter((w) => w.ops.length);
+    talk.say(
+      [say, ways.map((w) => `1. **${w.title}.** ${w.gives}`).join('\n')]
+        .filter(Boolean)
+        .join('\n\n'),
+    );
+    writeWhole(join(dir, 'studio', 'proposal.json'), JSON.stringify({ say, ways }, null, 2));
+    if (ways.length) talk.offer(ways[0]?.ops.length ?? 0, ways.length);
   }
 
   /**
@@ -457,7 +539,7 @@ export class Studio {
     });
     if (!schema) return;
     const got = schema.safeParse(a.data);
-    if (got.success && !got.data.ops.length) talk.say(got.data.say);
+    if (got.success && !got.data.ways.some((w) => w.ops.length)) talk.say(got.data.say);
     else this.propose(dir, a.data, talk);
   }
   private sheets(dir: string): string[] {
@@ -519,9 +601,10 @@ export class Studio {
     writeWhole(join(dir, 'studio', 'rendered.json'), JSON.stringify({ revision }));
   }
 
-  async publish(id: string, step: Step, talk: Talk): Promise<void> {
+  /** The kit for the cut as it is now. A film that is missing or older than the cut is rendered first. */
+  async publish(id: string, angle: string, step: Step, talk: Talk): Promise<void> {
+    if (!this.flights.view(id).films.some((f) => f.current)) await this.render(id, step);
     const v = this.flights.view(id);
-    if (!v.films.length) throw new Refused(409, 'Render the film first.');
     const slug =
       v.title
         .normalize('NFKD')
@@ -536,6 +619,7 @@ export class Studio {
         v,
         slug,
         v.takes.some((t) => t.hasApp) ? 'remote-cockpit' : 'shot-director',
+        angle,
       ),
       may: 'publish',
       product: v.takes.some((t) => t.hasApp) ? 'remote-cockpit' : 'shot-director',

@@ -1,12 +1,13 @@
 # Flight-Studio
 
 An AI cinema studio for the flights you fly in Microsoft Flight Simulator. Record a flight, with or without
-[Remote Cockpit](https://github.com/clement75000/Remote-Cockpit). When you land, Claude finds the story and makes a
-first cut. You fix it on a timeline or by telling your editor what to change, then render the film and get its
-thumbnails, titles, description and chapters.
+[Remote Cockpit](https://github.com/clement75000/Remote-Cockpit). Claude offers choices at every step: the shots to film,
+the film a flight could become, what to change in the cut, how to present it. You pick one, add your own touch or bring your
+own idea. Then you render the film and get its thumbnails, titles, description and chapters.
 
-It runs on your own PC. Nothing is uploaded for you: when you ask Claude for something, it is sent small pictures and the
-log of that flight through Claude Code, with your account.
+It runs on your own PC. Your films are never uploaded for you. To offer ideas and to do what you ask, Claude is sent the log of
+a flight, and small pictures of it, through Claude Code with your account. Under **Settings** you can turn off **Offer ideas
+by itself**: then nothing is sent until you ask.
 
 Making the publish kit lets Claude run the studio skill's scripts (`node`, `python`, `ffmpeg`) on your PC. That is as much
 trust as running the skill yourself: it is not a sandbox. The other requests can't run anything.
@@ -25,10 +26,11 @@ An NVIDIA graphics card is needed to record and render.
 ## Use
 
 1. **Record**: choose what to film, run the 10-second test, start, and fly. Press **Mark this moment** when something good happens.
-2. **Log**: everything the studio measured. Press **Make a first cut**.
+2. **Log**: everything the studio measured. Choose one of the three films Claude offers, or write your own idea.
 3. **Cut**: each clip says why it is there. Shots you set up in Shot Director stay whole unless you let them go.
    Keys: Space or K/L play, J back, I/O set the edges, S split, Delete remove, Alt+arrows move, Ctrl+Z undo.
-4. **Publish**: render, then make the publish kit and copy its texts.
+   **Your editor** has ideas for what to do next, and answers each note with ways to choose from.
+4. **Publish**: render, choose an angle, then make the publish kit and copy its texts.
 
 The button at the top right says what Flight-Studio is connected to: press it to see each connection, and what to do when
 one is missing. The one beside it fills the screen (Alt+Enter).
@@ -50,8 +52,8 @@ space; from another disk it is copied, and you are told how much before.
 ### Talk with Claude
 
 **Chats** in the top bar lists every request made for a flight: what was asked, what Claude did, its answer and the cost.
-Open one to follow it or to write a reply, or ask a new question. Windows can be hidden, resized and moved, and hiding one
-doesn't stop the work. A reply can't run anything on your PC. When it changes the film, you get a proposal to accept or
+Open one to follow it or to write a reply, or ask a new question. The windows are docked on the right. **Hide** folds them
+away behind the edge, and doesn't stop the work. A reply can't run anything on your PC. When it changes the film, you get a proposal to accept or
 reject. Conversations are kept in the flight's folder, under `studio/chats`.
 
 ### The camera while you fly
@@ -60,12 +62,12 @@ With [Shot Director](https://github.com/clement75000/Shot-Director) in the simul
 shots. It only moves the camera, never a flight control. Choose on the Record page:
 
 - **Off**: you move the camera.
-- **Suggest**: it offers a shot, and you press **Play this shot**.
+- **Suggest**: it offers up to three shots, and you press the one you want.
 - **Auto**: it plays shots by itself, only when parked with the brake set, or above 1,500 ft over the ground with the
   autopilot on.
 
 **Give the view back** ends a shot at once. If you pick a view yourself, Auto leaves you alone for two minutes. Before you
-leave, Claude can write a shot plan for the flight. In the air nothing is asked of Claude: rules on your PC follow the plan.
+leave, Claude can offer three shot plans for the flight. In the air nothing is asked of Claude: rules on your PC follow the plan.
 
 To keep these keys on a phone or tablet, open **Settings**, turn on **Phone or tablet** and press **Show a code**. Windows
 may ask about the network: allow private networks only. The page isn't encrypted, so use it only on a network you trust.

@@ -1,3 +1,4 @@
+import { askFor } from './ideas';
 import { describe, expect, it } from 'vitest';
 import {
   applyOps,
@@ -19,6 +20,7 @@ import {
   phasesInTake,
   profileOf,
   proposalSchema,
+  readProposal,
   readCopy,
   redo,
   removeClip,
@@ -341,7 +343,19 @@ describe('proposals', () => {
       why: '',
     });
     expect(op).toEqual({ op: 'change', clip: 'c1', set: { out: 2 }, why: '' });
-    expect(proposalSchema.safeParse({ say: '', ops: [{ op: 'explode' }] }).success).toBe(false);
+    const way = { title: '', gives: '', ops: [{ op: 'explode' }] };
+    expect(proposalSchema.safeParse({ say: '', ways: [way] }).success).toBe(false);
+  });
+  it('reads a proposal from before there were ways to choose from', () => {
+    const ops = [{ op: 'remove', clip: 'c1', why: '' }];
+    expect(readProposal({ say: 'x', ops })?.ways).toEqual([{ title: '', gives: '', ops }]);
+    expect(readProposal({ say: 'x', ops: [] })?.ways).toEqual([]);
+    expect(readProposal({ say: 'x' })).toBeNull();
+  });
+  it('asks for the idea, the pilot’s own words, or both', () => {
+    const idea = { title: 'One chance', pitch: 'It opens low.' };
+    expect(askFor(idea, ' and short ')).toBe('One chance: It opens low.\n\nand short');
+    expect([askFor(idea, ''), askFor(null, 'Mine')]).toEqual(['One chance: It opens low.', 'Mine']);
   });
   it('undoes and redoes', () => {
     let h = commit(commit(history(1), 2), 3);

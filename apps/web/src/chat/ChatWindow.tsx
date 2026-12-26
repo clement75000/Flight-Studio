@@ -10,7 +10,7 @@ import { useChatWindows } from './state';
 const PAGE = 60;
 const NEAR = 48;
 
-/** One conversation. Hiding it changes nothing about the work. */
+/** One conversation. Closing it changes nothing about the work. */
 export function ChatWindow({
   flight,
   id,
@@ -53,8 +53,8 @@ export function ChatWindow({
           </p>
         </div>
         {tools}
-        <Key onClick={close} aria-label={`Hide ${v?.title ?? name}`}>
-          Hide
+        <Key onClick={close} aria-label={`Close ${v?.title ?? name}`}>
+          Close
         </Key>
       </header>
       {error && !v ? (

@@ -63,7 +63,7 @@ it('warns for the month and never blocks', async () => {
   expect((await report()).month).toEqual({ cost: 30.25, warnAt: 1 });
   const { id } = (await s.call<Job>('POST', '/api/plan', { text: '' })).body;
   await until(() => s.jobs.list.find((j) => j.id === id)?.state === 'done');
-  expect((await s.call<AppState>('GET', '/api/state')).body.plan).not.toBeNull();
+  expect((await s.call<AppState>('GET', '/api/state')).body.plans).not.toEqual([]);
 });
 
 it('keeps the last thing said of each limit, whatever the file holds', () => {

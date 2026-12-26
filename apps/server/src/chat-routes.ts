@@ -4,13 +4,16 @@ import { CHAT_TEXT, type ChatKind } from '@flight-studio/core';
 import { NEXT } from './chats';
 import { parse, type Parts } from './http';
 
-export type AskedKind = Exclude<ChatKind, 'plan' | 'question'>;
+export type AskedKind = Exclude<ChatKind, 'plan' | 'question' | 'ideas'>;
 /** What a button asks, as the user would say it: the whole request is kept beside it. */
 export const FIRST_WORDS: Record<AskedKind, (words: string) => { title: string; text: string }> = {
   cut: (w) => ({ title: 'First cut', text: `Make a first cut.${w ? `\n\n${w}` : ''}` }),
   note: (w) => ({ title: w, text: w }),
   critic: () => ({ title: 'The critic', text: 'Watch the cut as a critic, and say what to fix.' }),
-  publish: () => ({ title: 'Publish kit', text: 'Make the publish kit for the finished film.' }),
+  publish: (w) => ({
+    title: 'Publish kit',
+    text: `Make the publish kit for the finished film.${w ? `\n\n${w}` : ''}`,
+  }),
 };
 
 /** Reading conversations, answering in them and asking new questions. Only on this computer's own server. */

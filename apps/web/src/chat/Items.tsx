@@ -40,7 +40,7 @@ export const Items = memo(function Items({
       case 'steps':
         return <Steps key={x.n} of={x.of} />;
       case 'offer':
-        return <Offer key={x.n} flight={flight} changes={x.changes} />;
+        return <Offer key={x.n} flight={flight} changes={x.changes} ways={x.ways} />;
       case 'end':
         return <End key={x.n} x={x} />;
     }
@@ -129,15 +129,19 @@ function Steps({ of }: { of: readonly Of<'step'>[] }) {
 }
 
 /** Changes to the film are looked at and accepted in the cutting room, never here. */
-function Offer({ flight, changes }: { flight: string; changes: number }) {
+function Offer({ flight, changes, ways }: { flight: string; changes: number; ways: number }) {
   const go = useNavigate();
   return (
     <div className="chat-offer">
       <p>
         <strong>
-          {changes === 1 ? '1 change is proposed.' : `${changes} changes are proposed.`}
+          {ways > 1
+            ? `There are ${ways} ways to choose from.`
+            : changes === 1
+              ? '1 change is proposed.'
+              : `${changes} changes are proposed.`}
         </strong>{' '}
-        Your film stays as it is until you accept them.
+        Your film stays as it is until you accept.
       </p>
       <Key
         onClick={() => {

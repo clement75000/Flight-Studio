@@ -52,6 +52,8 @@ export class TestServer {
       FS_TAKES: join(root, 'tests/fakes/takes'),
     });
     this.config = new Config(root);
+    // A test asks for ideas itself: offered unasked, they would come between what it counts.
+    this.config.save({ ideas: false });
     const flights = (this.flights = new Flights(this.config));
     const studio = (this.studio = new Studio(this.config, flights));
     const chats = new Chats(this.config, flights, (e) => {

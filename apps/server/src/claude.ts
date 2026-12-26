@@ -101,8 +101,8 @@ export interface Talk {
   say(text: string): void;
   /** The studio sends the answer back, for this reason. */
   again(text: string): void;
-  /** Changes to the film that wait for the user. */
-  offer(changes: number): void;
+  /** Changes to the film that wait for the user, and how many ways there are to choose from. */
+  offer(changes: number, ways: number): void;
   spent(cost: number, tokens: number): void;
 }
 /** Claude Code no longer has the conversation it was asked to continue. */

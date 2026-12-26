@@ -43,8 +43,9 @@ export function FolderSetup() {
         <Checks list={tools.filter((t) => t.id !== 'library')} />
       </Panel>
       <p className="quiet">
-        Everything stays on this computer. Claude sees small pictures and the log of a flight only
-        when you ask it for something. Nothing is ever uploaded for you.
+        Everything stays on this computer. Claude gets the log of a flight, and small pictures of
+        it, to offer you ideas and to do what you ask. Under Settings you can choose that it waits
+        to be asked. Your films are never uploaded for you.
       </p>
     </main>
   );
