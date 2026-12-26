@@ -1,3 +1,5 @@
+import { statSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { Recording } from '@flight-studio/core';
 import { killTree } from '@flight-studio/media';
@@ -11,8 +13,11 @@ it('keeps a take whose recorder was killed, and one the server did not see end',
   const rec = (
     await s.call<Recording>('POST', '/api/record/start', { mode: 'game', title: 'Killed' })
   ).body;
-  // A busy PC writes late, and there is nothing to keep before the first bytes.
-  await until(() => (s.recordings.now?.bytes ?? 0) > 200_000 && Date.now() - rec.startedAt > 4000);
+  // A busy PC writes its picture late, and there is nothing to keep before that. The recorder's own count won't
+  // do: it includes the sound, which starts first.
+  const game = join(s.config.library, rec.flight, 'video', '01-take', 'game.mkv');
+  const size = () => statSync(game, { throwIfNoEntry: false })?.size ?? 0;
+  await until(() => size() > 200_000 && Date.now() - rec.startedAt > 4000);
   killTree(s.recordings.now?.pid);
   await s.ready(rec.flight);
   expect(s.recordings.now?.state).toBe('failed');
