@@ -23,6 +23,7 @@ import type {
 import { findFfmpeg } from '@flight-studio/media';
 import { windowsBin } from './bin';
 import { disk } from './disk';
+import { Storage } from './storage';
 import { TestServer, until } from './testing';
 
 const s = new TestServer();
@@ -292,7 +293,9 @@ describe('deleting a flight', () => {
   it('says when the bin can’t keep it, and then deletes only when told so', async () => {
     const { id, dir } = flight('Too big');
     const small = { look: () => Promise.resolve('small' as const), send: vi.fn() };
-    const other = await s.server({ bin: small });
+    const other = await s.server({
+      storage: new Storage(s.config, s.flights, s.jobs, s.recordings, small),
+    });
     const post = (body: object) =>
       other.inject({
         method: 'POST',
@@ -405,16 +408,4 @@ describe('footage from elsewhere', () => {
     expect((await remove(id)).body).toEqual({ kept: true });
     expect(readFileSync(file)).toEqual(text);
   });
-});
-
-it('is not on the phone’s server', async () => {
-  const phone = await s.remote.make();
-  for (const [method, path] of [
-    ['GET', '/api/storage'],
-    ['POST', '/api/storage/opening'],
-    ['POST', '/api/flights/:id/free'],
-    ['POST', '/api/flights/:id/delete'],
-  ] as const)
-    expect(phone.hasRoute({ method, url: path }), path).toBe(false);
-  await phone.close();
 });

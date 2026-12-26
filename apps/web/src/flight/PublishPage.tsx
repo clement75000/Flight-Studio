@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { CopyPart, FlightView } from '@flight-studio/core';
-import { flightUrl, isOn, media, post, useDo, useJob, useKit } from '../shared/api';
+import { flightUrl, isOn, media, post, useDo, useJob, useKit, useOnPc } from '../shared/api';
+import { copyText } from '../shared/copy';
 import { size } from '../shared/format';
 import { errorText, Key, Panel, Trouble } from '../shared/ui';
 import { Usual } from '../usage/Usual';
@@ -12,6 +13,7 @@ export function PublishPage() {
   const job = useJob(v.id);
   const busy = isOn(job);
   const film = v.films[0];
+  const onPc = useOnPc();
   if (!v.cut)
     return (
       <div className="empty">
@@ -50,7 +52,12 @@ export function PublishPage() {
           >
             {film ? 'Render again' : 'Render the film'}
           </Key>
-          {film && (
+          {film && !onPc && (
+            <a className="key" href={media(v.id, film.file, Math.round(film.at))} download>
+              Download the film
+            </a>
+          )}
+          {film && onPc && (
             <Key
               onClick={() => {
                 void post(`${flightUrl(v.id)}/reveal`, { path: film.file }).catch(() => {});
@@ -88,6 +95,7 @@ export function PublishPage() {
 
 function Kit({ v }: { v: FlightView }) {
   const { data } = useKit(v.id);
+  const onPc = useOnPc();
   return (
     data?.pieces.map((piece) => (
       <section key={piece.file} className="stack">
@@ -96,22 +104,32 @@ function Kit({ v }: { v: FlightView }) {
           <Trouble>Fill these in before you post: {piece.holes.join(', ')}</Trouble>
         )}
         <ul className="pictures">
-          {piece.pictures.map((f, i) => (
-            <li key={f}>
-              <button
-                type="button"
-                onClick={() => {
-                  void post(`${flightUrl(v.id)}/reveal`, { path: `publish/${f}` }).catch(() => {});
-                }}
-              >
-                <img
-                  src={media(v.id, `publish/${f}`)}
-                  alt={`Thumbnail ${i + 1}. Press to show the file`}
-                  loading="lazy"
-                />
-              </button>
-            </li>
-          ))}
+          {piece.pictures.map((f, i) => {
+            const src = media(v.id, `publish/${f}`);
+            const picture = (does: string) => (
+              <img src={src} alt={`Thumbnail ${i + 1}. Press to ${does}`} loading="lazy" />
+            );
+            return (
+              <li key={f}>
+                {onPc ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void post(`${flightUrl(v.id)}/reveal`, { path: `publish/${f}` }).catch(
+                        () => {},
+                      );
+                    }}
+                  >
+                    {picture('show the file')}
+                  </button>
+                ) : (
+                  <a href={src} download>
+                    {picture('download it')}
+                  </a>
+                )}
+              </li>
+            );
+          })}
         </ul>
         {piece.parts.map((x, i) => (
           <Part key={i} part={x} />
@@ -125,7 +143,7 @@ function Part({ part }: { part: CopyPart }) {
   const [state, setState] = useState<'' | 'Copied' | 'Select the text and copy it'>('');
   const over = part.limit !== null && part.count > part.limit;
   const copy = () => {
-    navigator.clipboard.writeText(part.text).then(
+    copyText(part.text).then(
       () => {
         setState('Copied');
         setTimeout(() => {

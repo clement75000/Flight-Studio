@@ -6,11 +6,12 @@ import { Chats } from './chats';
 import { Config } from './config';
 import { Director } from './director';
 import { Flights } from './flights';
-import { Events, makeServer } from './http';
+import { appRoutes, Events, makeServer, type Parts } from './http';
 import { Jobs } from './jobs';
 import { Links } from './links';
 import { Recordings } from './recording';
 import { Remote } from './remote';
+import { Storage } from './storage';
 import { Studio } from './studio';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -55,7 +56,6 @@ if (running?.app === 'flight-studio') {
 const events = new Events();
 const changed = () => {
   events.send('state');
-  remote.events.send('state');
 };
 const flights = new Flights(config);
 const studio = new Studio(config, flights);
@@ -82,10 +82,8 @@ const recordings: Recordings = new Recordings(config, flights, recorder, changed
 const director = new Director(config, flights, recordings, changed);
 const remote: Remote = new Remote(
   config,
-  recordings,
-  director,
-  web,
   Number(process.env['FS_REMOTE_PORT'] ?? port + 1),
+  (door) => appRoutes(door, parts, events, false),
 );
 const links = new Links({
   config,
@@ -101,23 +99,22 @@ const origins = [
   port,
   ...(process.env['FS_WEB_PORT'] ? [Number(process.env['FS_WEB_PORT'])] : []),
 ].flatMap((n) => [`http://127.0.0.1:${n}`, `http://localhost:${n}`]);
-const app = await makeServer(
-  {
-    config,
-    flights,
-    jobs,
-    recordings,
-    studio,
-    chats,
-    director,
-    remote,
-    links,
-    web,
-    version,
-    origins,
-  },
-  events,
-);
+const parts: Parts = {
+  config,
+  flights,
+  jobs,
+  recordings,
+  studio,
+  chats,
+  director,
+  remote,
+  links,
+  storage: new Storage(config, flights, jobs, recordings),
+  web,
+  version,
+  origins,
+};
+const app = await makeServer(parts, events);
 await app.listen({ host: '127.0.0.1', port });
 await remote.apply();
 // Work cut short by closing the app goes on.

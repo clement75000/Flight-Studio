@@ -7,11 +7,12 @@ import { Chats } from './chats';
 import { Config } from './config';
 import { Director } from './director';
 import { Flights } from './flights';
-import { Events, makeServer, type Parts } from './http';
+import { appRoutes, Events, makeServer, type Parts } from './http';
 import { Jobs } from './jobs';
 import { Links } from './links';
 import { Recordings } from './recording';
 import { Remote } from './remote';
+import { Storage } from './storage';
 import { Studio } from './studio';
 
 const root = resolve(import.meta.dirname, '../../..');
@@ -77,12 +78,8 @@ export class TestServer {
       },
     );
     this.director = new Director(this.config, flights, this.recordings, () => {});
-    this.remote = new Remote(
-      this.config,
-      this.recordings,
-      this.director,
-      join(this.tmp, 'web'),
-      4481,
+    this.remote = new Remote(this.config, 4481, (app) =>
+      appRoutes(app, parts, new Events(), false),
     );
     this.links = new Links({
       config: this.config,
@@ -102,6 +99,7 @@ export class TestServer {
       director: this.director,
       remote: this.remote,
       links: this.links,
+      storage: new Storage(this.config, flights, this.jobs, this.recordings),
       web: join(this.tmp, 'web'),
       version: 'test',
       origins: [`http://${HOST}`],

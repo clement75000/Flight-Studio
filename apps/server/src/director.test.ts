@@ -3,7 +3,7 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import type { AppState, Job, LiveState, Recording, RemoteView } from '@flight-studio/core';
+import type { AppState, Job, Recording, RemoteView } from '@flight-studio/core';
 import { TestServer, until } from './testing';
 
 const s = new TestServer();
@@ -87,11 +87,11 @@ it('locks the pilot’s own shots into the cut, not the ones Auto played', async
   expect(lines(file)[0]).toMatchObject({ preset: 'side-arc', kind: 'shot-director' });
 });
 
-it('lets a phone in by its code only, and shows it nothing but the recording', async () => {
+it('lets a device in by its code only, and gives it the app without what belongs to the PC', async () => {
   const HOST = '127.0.0.1:4481';
   const app: FastifyInstance = await s.remote.make();
   const ask = async (
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'PUT',
     url: string,
     o: { body?: object; cookie?: string; headers?: Record<string, string>; ip?: string } = {},
   ) =>
@@ -107,22 +107,27 @@ it('lets a phone in by its code only, and shows it nothing but the recording', a
       },
       ...(o.body ? { payload: o.body } : {}),
     });
-  expect((await ask('GET', '/')).headers.location).toBe('/remote');
-  expect((await ask('GET', '/remote')).body).toContain('Flight-Studio');
-  expect((await ask('GET', '/settings')).statusCode).toBe(404);
-  expect((await ask('GET', '/api/live')).statusCode).toBe(401);
-  // However it is spelled: the router reads these as /api/live too.
-  for (const url of ['/%61pi/live', '/api%2flive', '//api/live', '/api/live?x=/api/pair'])
+  expect((await ask('GET', '/remote')).headers.location).toBe('/');
+  for (const url of ['/', '/settings']) expect((await ask('GET', url)).body).toContain('Flight');
+  const stranger = await ask('GET', '/api/state');
+  expect(stranger.statusCode).toBe(401);
+  expect(stranger.json()).toMatchObject({ pair: true });
+  for (const url of ['/api/flights', '/api/events', '/api/usage', '/api/storage', '/media/x/y.mp4'])
+    expect((await ask('GET', url)).statusCode, url).toBe(401);
+  // However it is spelled: the router reads these as /api/state too.
+  for (const url of ['/%61pi/state', '/api%2fstate', '/api/state?x=/api/pair'])
     expect((await ask('GET', url)).statusCode, url).toBeGreaterThanOrEqual(401);
+  // Not a route: the empty page, without data.
+  expect((await ask('GET', '//api/state')).body).toBe('<title>Flight-Studio</title>');
   expect(
     (await ask('POST', '/%61pi/director/mode', { body: { mode: 'auto' } })).statusCode,
   ).toBeGreaterThanOrEqual(401);
   expect((await ask('POST', '/api/record/stop', { body: {} })).statusCode).toBe(401);
-  expect((await ask('GET', '/remote', { ip: '8.8.8.8' })).statusCode).toBe(403);
-  expect((await ask('GET', '/remote', { headers: { host: 'evil.example' } })).statusCode).toBe(403);
+  expect((await ask('GET', '/', { ip: '8.8.8.8' })).statusCode).toBe(403);
+  expect((await ask('GET', '/', { headers: { host: 'evil.example' } })).statusCode).toBe(403);
   // The key of this computer is worth nothing here.
   expect(
-    (await ask('GET', '/api/live', { cookie: `flight_studio=${s.config.key}` })).statusCode,
+    (await ask('GET', '/api/state', { cookie: `flight_studio=${s.config.key}` })).statusCode,
   ).toBe(401);
 
   expect((await ask('POST', '/api/pair', { body: { code: '123456' } })).statusCode).toBe(409);
@@ -152,24 +157,33 @@ it('lets a phone in by its code only, and shows it nothing but the recording', a
   expect(paired.headers['set-cookie']).toMatch(/HttpOnly; SameSite=Strict/);
   const cookie = String(paired.headers['set-cookie']).split(';')[0] ?? '';
   expect((await ask('POST', '/api/pair', { body: { code: fresh } })).statusCode).toBe(409); // once
-  const live = await ask('GET', '/api/live', { cookie });
-  expect(Object.keys(live.json<LiveState>())).toEqual(['now', 'recording', 'director']);
-  for (const url of [
-    '/api/state',
-    '/api/flights',
-    '/api/flights/next/chats',
-    '/api/settings',
-    '/media/x/y.mp4',
-  ])
-    expect((await ask('GET', url, { cookie })).statusCode, url).toBe(404);
-  expect((await ask('POST', '/api/open', { cookie, body: { path: 'C:/' } })).statusCode).toBe(404);
+  const state = (await ask('GET', '/api/state', { cookie })).json<AppState>();
+  expect(state).toMatchObject({ onPc: false, version: 'test' });
+  expect((await s.call<AppState>('GET', '/api/state')).body.onPc).toBe(true);
+  for (const url of ['/api/flights', '/api/usage', '/api/storage'])
+    expect((await ask('GET', url, { cookie })).statusCode, url).toBe(200);
+  // It can't let others in, open windows on the PC, or move its folders.
+  for (const [method, url] of [
+    ['GET', '/api/remote'],
+    ['POST', '/api/remote/code'],
+    ['DELETE', '/api/remote/:id'],
+    ['POST', '/api/flights/:id/reveal'],
+  ] as const)
+    expect(app.hasRoute({ method, url }), url).toBe(false);
+  const put = async (body: object) =>
+    (await ask('PUT', '/api/settings', { cookie, body })).statusCode;
+  for (const body of [{ library: s.tmp }, { remoteCockpit: s.tmp }, { remote: false }])
+    expect(await put(body)).toBe(403);
+  // The form sends its folders along, unchanged.
+  expect(await put({ library: s.config.settings.library, monitor: 1 })).toBe(200);
+  expect(s.config.settings.monitor).toBe(1);
 
   const kept = readFileSync(join(s.config.data, 'devices.json'), 'utf8');
   expect(kept).not.toContain(cookie.split('=')[1]); // only its digest
   const device = (await s.call<RemoteView>('GET', '/api/remote')).body.devices[0];
   expect(device?.name).toBe('iPad');
   s.remote.forget(device?.id ?? '');
-  expect((await ask('GET', '/api/live', { cookie })).statusCode).toBe(401);
+  expect((await ask('GET', '/api/state', { cookie })).statusCode).toBe(401);
   await settings(false);
   expect(s.remote.view().on).toBe(false);
   // Its port taken by another program: told, and nothing else breaks.

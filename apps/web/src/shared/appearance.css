@@ -85,13 +85,3 @@
   background: var(--key);
   box-shadow: var(--hairline) var(--key-edge);
 }
-
-.appearance-fold {
-  width: min(100% - 2 * var(--gutter), var(--page-narrow));
-  margin-inline: auto;
-  padding-block-end: calc(var(--space-2) + env(safe-area-inset-bottom));
-}
-.appearance-fold summary {
-  justify-content: center;
-  color: var(--quiet);
-}

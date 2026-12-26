@@ -35,14 +35,17 @@ async function openPhone(page: Page): Promise<[Page, string]> {
   await phone.goto(`http://127.0.0.1:${Number(process.env['E2E_PORT'] ?? 4491) + 1}/`);
   await phone.getByLabel('6-digit code').fill(code);
   await phone.getByRole('button', { name: 'Pair' }).click();
-  await expect(phone.getByRole('heading', { name: 'Ready' })).toBeVisible();
-  // The phone has a theme of its own.
-  await phone.getByText('Appearance').click();
+  // The whole app, but for what belongs to the PC. The phone has a theme of its own.
+  await phone.getByRole('link', { name: 'Settings' }).click();
+  await expect(phone.getByRole('heading', { name: 'On the PC' })).toBeVisible();
+  await expect(phone.getByLabel('Flights folder')).toBeDisabled();
+  await expect(phone.getByRole('heading', { name: 'Remote access' })).toBeHidden();
   await phone.getByRole('radio', { name: /^Night/ }).check();
   await expect(phone.locator('html')).toHaveAttribute('data-theme', 'night');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'suite');
   await phone.screenshot({ path: 'test-results/shots/04a-phone-theme.png', fullPage: true });
-  await phone.getByText('Appearance').click();
+  await phone.getByRole('link', { name: 'Record', exact: true }).click();
+  await expect(phone.getByRole('button', { name: 'Start recording' })).toBeVisible();
   return [phone, code];
 }
 
@@ -111,7 +114,7 @@ test('from the first start to the publish kit', async ({ page }) => {
     await phone.screenshot({ path: `test-results/shots/04c-remote-${width}.png` });
   }
   // A phone that lost the PC says so, and keeps its keys on screen.
-  const lost = phone.getByText('Lost the PC');
+  const lost = phone.getByRole('button', { name: 'Connections: Reconnecting' });
   await phone.route('**/api/events', (r) => r.abort());
   await phone.reload();
   await expect(lost).toBeVisible();
@@ -197,12 +200,25 @@ test('from the first start to the publish kit', async ({ page }) => {
   await expect(page.getByRole('img', { name: /Thumbnail/ })).toHaveCount(5);
   await page.waitForTimeout(500);
   await shot(page, '09-publish');
+  // The phone downloads what the PC shows in a folder, and copies as over plain http: without the clipboard.
+  await phone.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined });
+  });
+  await phone.goto(new URL(new URL(page.url()).pathname, phone.url()).href);
+  await expect(phone.getByRole('button', { name: 'Show in its folder' })).toBeHidden();
+  const download = phone.waitForEvent('download');
+  await phone.getByRole('link', { name: 'Download the film' }).click();
+  expect((await download).suggestedFilename()).toMatch(/\.mp4$/);
+  const copy = phone.getByRole('button', { name: /^Copy / }).first();
+  await copy.click();
+  await expect(copy).toHaveText('Copied');
+  await phone.screenshot({ path: 'test-results/shots/09b-phone-publish.png' });
   await page.getByRole('link', { name: 'Flights' }).click();
   await expect(page.getByText('Publish kit ready')).toBeVisible();
   await shot(page, '10-flights');
   await page.getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Phone or tablet' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Remote access' })).toBeVisible();
   await shot(page, '11-settings');
   expect(errors).toEqual([]);
 });

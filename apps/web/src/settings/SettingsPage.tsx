@@ -47,8 +47,10 @@ function Form({ saved }: { saved: Saved }) {
       >
         <div className="stack">
           <Panel title="Folders">
+            {!state?.onPc && <p className="quiet">Folders are changed on the PC itself.</p>}
             <Field label="Flights folder">
               <input
+                disabled={!state?.onPc}
                 value={s.library}
                 onChange={(e) => {
                   put('library', e.target.value);
@@ -62,6 +64,7 @@ function Form({ saved }: { saved: Saved }) {
             </Link>
             <Field label="Remote Cockpit folder" hint="Only needed to film the app too.">
               <input
+                disabled={!state?.onPc}
                 value={s.remoteCockpit}
                 onChange={(e) => {
                   put('remoteCockpit', e.target.value);
@@ -169,8 +172,8 @@ function Form({ saved }: { saved: Saved }) {
         </div>
         <div className="stack">
           <AppearancePanel />
-          <RemotePanel />
-          <Panel title="On this computer">
+          {state?.onPc && <RemotePanel />}
+          <Panel title={state?.onPc ? 'On this computer' : 'On the PC'}>
             <Checks list={state?.tools ?? []} />
             <p className="quiet">Version {state?.version}</p>
           </Panel>
