@@ -234,10 +234,11 @@ export class Sound {
 
   /** Where the user drops files by hand. */
   ownFolder(id: string, kind: OwnFolder): string {
-    const dir = join(this.flights.folder(id), 'music', kind);
-    mkdirSync(dir, { recursive: true });
+    // One of two names of ours, whatever was asked for.
+    const own = join('music', kind === 'effects' ? 'effects' : 'own');
+    mkdirSync(join(this.flights.folder(id), own), { recursive: true });
     // A folder that is a link may lead anywhere.
-    return this.flights.file(id, join('music', kind));
+    return this.flights.file(id, own);
   }
   /** Takes in a file of the user's, whole or not at all, and never over another. */
   async add(id: string, name: string, from: Readable, kind: OwnFolder): Promise<string> {
