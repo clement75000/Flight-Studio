@@ -69,16 +69,8 @@ export function ThemePicker() {
 }
 
 export const AppearancePanel = () => (
-  <Panel title="Appearance" className="appearance">
+  <Panel title="Appearance" id="appearance" className="appearance">
     <p className="quiet">Applies at once, on this device only. The picture stays on black.</p>
     <ThemePicker />
   </Panel>
-);
-
-/** The same, folded away: for the phone or tablet. */
-export const AppearanceFold = () => (
-  <details className="appearance-fold">
-    <summary>Appearance</summary>
-    <ThemePicker />
-  </details>
 );

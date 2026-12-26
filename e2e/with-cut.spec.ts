@@ -1,10 +1,11 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { data, door } from './data.ts';
 import { findFfmpeg } from '../packages/media/src/tools';
 
-const FOLDER = resolve('.data/e2e/2026-12-20-coast-to-coast');
+const FOLDER = join(data, '2026-12-20-coast-to-coast');
 const shot = (page: Page, name: string) =>
   page.screenshot({ path: `test-results/shots/with-cut-${name}.png`, fullPage: true });
 const film = (file: string, seconds: number, colour: string) =>
@@ -80,12 +81,12 @@ test.afterAll(() => {
 test('goes on with a cut made elsewhere', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`/?key=${readFileSync('.data/e2e/key', 'utf8').trim()}`);
+  await page.goto(door());
   const setup = page.getByLabel('Flights folder');
   const openFootage = page.getByRole('button', { name: 'Open footage' }).first();
   await expect(setup.or(openFootage)).toBeVisible();
   if (await setup.isVisible()) {
-    await setup.fill(resolve('.data/e2e/flights'));
+    await setup.fill(join(data, 'flights'));
     await page.getByRole('button', { name: 'Use this folder' }).click();
   }
   await openFootage.click();
@@ -107,7 +108,7 @@ test('goes on with a cut made elsewhere', async ({ page }) => {
   await tick.uncheck();
   await page.getByRole('button', { name: 'Open', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'A cut made elsewhere' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Which film is it?' })).toBeVisible({
+  await expect(page.getByRole('button', { name: 'Make a first cut' })).toBeVisible({
     timeout: 45_000,
   });
   for (const [width, height] of SIZES) {

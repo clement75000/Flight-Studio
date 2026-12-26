@@ -5,107 +5,231 @@
   flex: 0 1 280px;
 }
 
-/* While recording: read at arm's length, in the middle of what is left of the screen. */
+.page.record {
+  flex: 1;
+  padding-block-end: 0;
+}
+.record .foot-bar {
+  margin-block-start: auto;
+}
+.record .foot-bar .key {
+  align-self: stretch;
+}
+.plan-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+/* The last recording, and what the studio does with it: a column for each step, their lines on one height. */
+.after-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+.after-head .grow {
+  flex-basis: 260px;
+}
+.steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--space-3) var(--space-6);
+}
+.steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-block: 0;
+}
+.steps .grow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.steps li:is(.now, .next, .stopped) .sign {
+  background: none;
+  color: var(--ink);
+  box-shadow: var(--hairline) var(--edge);
+}
+.steps .next {
+  color: var(--quiet);
+}
+
+/* While recording: what is read stands above, in the middle of the room there is. What is pressed is the deck: it
+   stays at the bottom of the screen, and every part of it is always as high, so no key moves by itself. */
 .live {
   flex: 1;
   align-items: center;
+  gap: var(--space-4);
+  padding-block: var(--space-4) 0;
+}
+.live-top {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
   gap: var(--space-4);
-  padding-block: var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
+  width: min(100%, 900px);
   text-align: center;
 }
+.live h1 {
+  outline-offset: var(--space-1);
+}
 .elapsed {
-  font-size: clamp(4.5rem, 20cqi, 11rem);
+  font-size: clamp(4.5rem, min(20cqi, 24dvh), 11rem);
   line-height: 0.95;
   font-weight: 600;
   font-stretch: 80%;
 }
 .readouts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-4);
-  width: min(100%, 900px);
+  width: 100%;
 }
 .readouts dt {
   color: var(--quiet);
 }
 .readouts dd {
-  font-size: var(--text-xl);
+  font-size: var(--text-2xl);
+  line-height: 1.2;
   font-weight: 600;
 }
+.live-says {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 4.5rem;
+  color: var(--quiet);
+}
+.live-says.wrong {
+  align-self: stretch;
+  justify-content: center;
+  padding: var(--space-2) var(--space-4);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-m);
+  color: var(--ink);
+}
+.live-says strong {
+  font-size: var(--text-l);
+  line-height: 1.3;
+}
+.live-deck {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: var(--layer-raised);
+  width: min(100%, var(--page-narrow));
+  background: var(--suite);
+}
+/* The two keys are at the two ends, and as wide whatever they say. */
 .live-keys {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-block: var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom));
+}
+.live-keys > .key {
+  flex: 0 0 11em;
+  gap: var(--space-3);
+}
+.live-keys > .key.main {
+  flex: 0 1 360px;
+}
+.live-keys > .key.marked {
+  background: var(--key);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+/* Over the camera, so that nothing makes room for the question. */
+.live-ask {
+  position: absolute;
+  inset-block-end: 100%;
+  inset-inline: 0;
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-4);
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-4);
+  background: var(--well);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-m);
+}
+.live-ask p {
+  flex: 1 1 260px;
+}
+.live-ask .key {
+  flex: 1 0 11em;
 }
 
 /* With the director, the clock makes room for the camera. */
 .directed .elapsed {
-  font-size: clamp(3.5rem, 12cqi, 6rem);
+  font-size: clamp(3.5rem, min(20cqi, 18dvh), 11rem);
 }
 .camera {
-  width: min(100%, var(--page-narrow));
-  text-align: start;
+  gap: var(--space-3);
+  padding: var(--space-4);
 }
 .camera .tabs button[aria-pressed='true'] {
   background: var(--ink);
   color: var(--on-ink);
   font-weight: 600;
 }
+/* A name, a reason and what comes next. A name takes two lines on a phone, and the reason what is left. */
 .camera-says {
-  min-height: 5.5rem;
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  font-size: var(--text-l);
+  justify-content: space-between;
+  height: 6.5rem;
 }
 .camera-says strong {
+  display: block;
   font-size: var(--text-xl);
   line-height: 1.2;
 }
-/* The shots to choose from, each a key of its own. */
-.choosing .camera-says {
-  min-height: 10rem;
+.camera-says [role='status'] > p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
-.shots {
-  flex: 1;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: var(--space-2);
+.camera-says [role='status'] > .alone {
+  -webkit-line-clamp: 3;
 }
-.shots button {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-height: var(--target-big);
-  padding: var(--space-3);
-  text-align: start;
-  background: var(--key);
-  box-shadow: var(--hairline) var(--key-edge);
-  font-size: var(--text-m);
-}
-.shots button:active {
-  background: var(--key-down);
-}
-.shots button.planned {
-  box-shadow: inset 0 0 0 2px var(--pencil-line);
-}
-.shots strong {
+.camera-says .alone,
+.camera-left {
   font-size: var(--text-l);
 }
-.camera-keys .key {
-  flex: 1 1 200px;
+/* Two short lines are no higher than one. */
+:is(.live-keys, .camera-keys) .key {
+  padding-block: var(--space-1);
+  line-height: 1.2;
+}
+.camera-keys {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+/* The one to press has an edge. Only Mark is white: it is the one found without looking. */
+.camera-keys .key:first-child:enabled {
+  box-shadow: inset 0 0 0 2px var(--ink);
 }
 .camera.planned,
+.shot-plan {
+  box-shadow: inset 0 0 0 2px var(--pencil-line);
+}
 .camera.filming {
   background: var(--well);
   box-shadow: inset 0 0 0 2px var(--ink);
 }
 .shot-plan dl {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: var(--space-3) var(--space-5);
 }
 .shot-plan dt {
   font-weight: 600;
@@ -116,49 +240,124 @@
 }
 
 @container page (max-width: 700px) {
-  .live-keys {
-    align-self: stretch;
+  .foot-bar .grow {
+    flex-basis: 100%;
   }
-  .live-keys .key {
-    flex: 1 0 100%;
+  .foot-bar .key {
+    flex: 1 1 0;
+    padding-inline: var(--space-3);
+  }
+  .foot-bar .key.flush {
+    margin-inline-start: calc(-1 * var(--space-3));
+  }
+  .live-keys > .key {
+    flex-basis: 6.5em;
+    padding-inline: var(--space-2);
+  }
+  .live-keys > .key.main {
+    flex: 1;
+  }
+  .readouts dd {
+    font-size: var(--text-xl);
+  }
+  /* The state and the clock are one line, and what is wrong stays in sight above the camera. */
+  .directed .live-top {
+    display: grid;
+    grid-template-columns: auto auto;
+    align-content: center;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+  .directed .live-top > :is(dl, div) {
+    grid-column: 1 / -1;
+  }
+  .directed .live-says.wrong {
+    order: -1;
+  }
+  .directed h1 {
+    font-size: var(--text-xl);
+  }
+  .directed .elapsed {
+    font-size: 3.5rem;
+  }
+  .camera {
+    gap: var(--space-2);
+    padding: var(--space-3);
+  }
+  .camera-says {
+    height: 8rem;
+  }
+  .camera-keys .key {
+    padding-inline: var(--space-2);
   }
 }
+/* A phone on its side: what is read beside the camera, and the two keys under both. */
 @media (max-height: 500px) {
   .live {
-    justify-content: flex-start;
     gap: var(--space-2);
-    padding-block-start: var(--space-3);
+    padding-block-start: var(--space-2);
+  }
+  .live-top {
+    gap: var(--space-1);
   }
   .elapsed {
     font-size: 4.5rem;
   }
-  /* A phone on its side: the clock joins the title, so the camera keys need no scrolling. */
+  .live-keys {
+    padding-block: var(--space-1);
+  }
+  .live-says {
+    min-height: 0;
+  }
+  .live-says.wrong {
+    padding: var(--space-1) var(--space-2);
+  }
   .live.directed {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    align-content: start;
-    justify-items: center;
-    gap: var(--space-2) var(--space-4);
-    padding-block-start: var(--space-2);
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-rows: 1fr auto;
+    gap: 0 var(--space-4);
   }
-  .directed > * {
+  .directed .live-deck {
+    display: contents;
+  }
+  .directed .live-keys {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: var(--layer-raised);
     grid-column: 1 / -1;
+    width: 100%;
+    background: var(--suite);
   }
-  .directed > .rec {
-    grid-column: 1;
-    justify-self: end;
+  .directed .live-top {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-1);
+  }
+  .directed h1 {
     font-size: var(--text-xl);
   }
-  .directed > .elapsed {
-    grid-column: 2;
-    justify-self: start;
-    font-size: var(--text-2xl);
+  .directed .elapsed {
+    font-size: 3.5rem;
   }
-  .camera {
-    padding-block: var(--space-3);
+  .directed .live-says {
+    font-size: var(--text-s);
+  }
+  .directed .live-says strong {
+    font-size: var(--text-m);
+  }
+  .directed .readouts {
     gap: var(--space-2);
   }
+  .directed .readouts dd {
+    font-size: var(--text-l);
+  }
+  .camera {
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+  }
   .camera-says {
-    min-height: 4rem;
+    height: 5.75rem;
   }
 }

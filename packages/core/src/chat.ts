@@ -8,11 +8,12 @@ export const CHAT_KINDS = [
   'critic',
   'publish',
   'question',
-  'ideas',
+  'style',
 ] as const;
 export type ChatKind = (typeof CHAT_KINDS)[number];
 /** Conversations whose replies may propose changes to the film. */
-export const mayPropose = (k: ChatKind): boolean => k === 'cut' || k === 'note';
+export const mayPropose = (k: ChatKind): boolean =>
+  k === 'cut' || k === 'note' || k === 'critic' || k === 'question';
 
 export const CHAT_TEXT = 4000;
 const at = z.number();
@@ -45,8 +46,7 @@ export const chatLineSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('session'), at, session: sessionSchema }),
   z.object({ t: z.literal('say'), at, text: z.string() }),
   z.object({ t: z.literal('step'), at, text: z.string(), detail: z.string().default('') }),
-  /** `ways`: how many sets of changes there are to choose from. */
-  z.object({ t: z.literal('offer'), at, changes: z.number(), ways: z.number().default(1) }),
+  z.object({ t: z.literal('offer'), at, changes: z.number() }),
   z.object({
     t: z.literal('end'),
     at,
@@ -68,7 +68,7 @@ export type ChatItem = { readonly n: number; readonly at: number } & (
     }
   | { readonly t: 'say'; readonly text: string }
   | { readonly t: 'step'; readonly text: string; readonly detail: string }
-  | { readonly t: 'offer'; readonly changes: number; readonly ways: number }
+  | { readonly t: 'offer'; readonly changes: number }
   | {
       readonly t: 'end';
       readonly state: 'done' | 'failed' | 'stopped' | 'lost';

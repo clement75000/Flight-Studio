@@ -1,5 +1,16 @@
 import { z } from 'zod';
-import { clipSchema, insertAfter, nextId, patchClip, removeClip, type Clip, type Cut } from './edl';
+import {
+  checkCut,
+  clipSchema,
+  insertAfter,
+  nextId,
+  patchClip,
+  removeClip,
+  type BestTake,
+  type Clip,
+  type Cut,
+  type Problem,
+} from './edl';
 
 /** What Claude may set on a clip. A closed list: nothing else it writes reaches the cut. */
 const editableSchema = clipSchema
@@ -24,37 +35,39 @@ export const opSchema = z.discriminatedUnion('op', [
   }),
 ]);
 export type Op = z.infer<typeof opSchema>;
-/** One way to do what the note asks: a set of changes that makes sense by itself. */
-export const waySchema = z.object({
-  title: z.string(),
-  gives: z.string(),
-  ops: z.array(opSchema).max(60),
-});
-export type Way = z.infer<typeof waySchema>;
-/** Ways to choose from. None when nothing is to be changed, or it can't be done. */
-export const proposalSchema = z.object({ say: z.string(), ways: z.array(waySchema).max(3) });
+export const proposalSchema = z.object({ say: z.string(), ops: z.array(opSchema).max(60) });
 export type Proposal = z.infer<typeof proposalSchema>;
-/** Reads a kept proposal, also one from before there were several ways. */
-export function readProposal(data: unknown): Proposal | null {
-  const now = proposalSchema.safeParse(data);
-  if (now.success) return now.data;
-  const old = z.object({ say: z.string(), ops: waySchema.shape.ops }).safeParse(data);
-  if (!old.success) return null;
-  const { say, ops } = old.data;
-  return { say, ways: ops.length ? [{ title: '', gives: '', ops }] : [] };
-}
 
 export const findingSchema = z.object({
   clip: z.string().nullable(),
   level: z.enum(['serious', 'worth fixing', 'taste']),
   problem: z.string(),
   fix: z.string(),
+  /** What mends it. Older critiques have none. */
+  ops: z.array(opSchema).max(20).default([]),
 });
 export const critiqueSchema = z.object({
   verdict: z.string(),
   findings: z.array(findingSchema).max(20),
 });
 export type Critique = z.infer<typeof critiqueSchema>;
+
+/** A new wording of the house style, until the user takes it or not. */
+export const styleOfferSchema = z.object({ say: z.string(), style: z.string().max(4000) });
+export type StyleOffer = z.infer<typeof styleOfferSchema>;
+/** What the user asked for, accepted and rejected on one flight: what the house style is learned from. */
+export const choiceSchema = z.object({
+  at: z.number(),
+  did: z.enum(['asked', 'accepted', 'rejected', 'learned']),
+  what: z.string().default(''),
+  why: z.string().default(''),
+});
+export type Choice = z.infer<typeof choiceSchema>;
+/** Those since the house style was last looked at. */
+export const newChoices = (all: readonly Choice[]): Choice[] =>
+  all.slice(all.findLastIndex((c) => c.did === 'learned') + 1);
+export const decided = (all: readonly Choice[]): number =>
+  newChoices(all).filter((c) => c.did === 'accepted' || c.did === 'rejected').length;
 
 /** Applies one step. A step about a clip that is gone changes nothing. */
 export function applyOp(cut: Cut, op: Op): Cut {
@@ -97,6 +110,50 @@ export function applyOps(cut: Cut, ops: readonly Op[]): Cut {
     last.set(anchor, id);
     return next;
   }, cut);
+}
+
+/** Which film shows a step, and at which clip. What is taken out is only in the film as it was. */
+export interface Seen {
+  readonly side: 'before' | 'after';
+  readonly clip: string;
+}
+/** Where to look at each of the steps, when they are all applied. */
+export function seenAt(cut: Cut, ops: readonly Op[]): Seen[] {
+  const after = applyOps(cut, ops);
+  const left = new Set(['intro', 'outro', ...after.clips.map((c) => c.id)]);
+  return ops.map((op, i) => {
+    // An added clip gets the first free name, as in applyOps.
+    const clip = op.op === 'add' ? nextId(applyOps(cut, ops.slice(0, i))) : op.clip;
+    return { side: op.op === 'remove' || !left.has(clip) ? 'before' : 'after', clip };
+  });
+}
+
+/** What a cut shows, whatever the reasons given and the defaults spelled out. */
+const shown = (cut: Cut): string =>
+  JSON.stringify([
+    cut.intro,
+    cut.outro,
+    cut.clips.map(({ why: _why, pip, speed, title, sub, ...c }) => ({
+      ...c,
+      pip: pip ?? 'auto',
+      speed: speed ?? 1,
+      title: title ?? '',
+      sub: sub ?? '',
+    })),
+  ]);
+/** Whether a step would change anything the viewer sees. */
+export const changesFilm = (cut: Cut, op: Op): boolean => shown(applyOp(cut, op)) !== shown(cut);
+
+/** The problems each step would bring into the cut, each taken alone. None is what one hopes for. */
+export function reviewOps(
+  cut: Cut,
+  ops: readonly Op[],
+  takes: Readonly<Record<string, number>>,
+  best: readonly BestTake[],
+): Problem[][] {
+  const key = (p: Problem) => `${p.clip ?? ''} ${p.take ?? ''} ${p.take ? '' : p.text}`;
+  const had = new Set(checkCut(cut, takes, best).map(key));
+  return ops.map((op) => checkCut(applyOp(cut, op), takes, best).filter((p) => !had.has(key(p))));
 }
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

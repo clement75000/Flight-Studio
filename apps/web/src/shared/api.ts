@@ -31,6 +31,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** This device has to be paired first. */
+    readonly pair = false,
   ) {
     super(message);
   }
@@ -56,7 +58,8 @@ export async function call<T>(
       'Flight-Studio is not answering. Start it again from its shortcut; a running recording is safe.',
     );
   }
-  const data = (await r.json().catch(() => null)) as (T & { error?: string }) | null;
+  const data = (await r.json().catch(() => null)) as
+    (T & { error?: string; pair?: boolean }) | null;
   if (!r.ok)
     throw new ApiError(
       r.status,
@@ -64,6 +67,7 @@ export async function call<T>(
         (r.status === 401
           ? 'Start Flight-Studio from its shortcut to sign in.'
           : `The server answered ${r.status}.`),
+      data?.pair,
     );
   return data as T;
 }
@@ -76,12 +80,24 @@ export const flightUrl = (id: string) => `/api/flights/${encodeURIComponent(id)}
 export const media = (id: string, path: string, v?: number | string) =>
   `/media/${encodeURIComponent(id)}/${path.split('/').map(encodeURIComponent).join('/')}${v === undefined ? '' : `?v=${v}`}`;
 
-export const useAppState = () =>
-  useQuery({ queryKey: keys.state, queryFn: () => call<AppState>('GET', '/api/state') });
+/** How far the PC's clock is ahead of this device's: the two are seldom set alike. */
+let ahead = 0;
+async function getState(): Promise<AppState> {
+  const s = await call<AppState>('GET', '/api/state');
+  ahead = s.onPc ? 0 : s.now - Date.now();
+  return s;
+}
+export const useAppState = () => useQuery({ queryKey: keys.state, queryFn: getState });
+/** Whether this page is on the PC itself. A paired device can't open the PC's folders. */
+export const useOnPc = () => useAppState().data?.onPc ?? true;
 export const useFlights = () =>
   useQuery({ queryKey: keys.flights, queryFn: () => call<FlightSummary[]>('GET', '/api/flights') });
-export const useFlight = (id: string) =>
-  useQuery({ queryKey: keys.flight(id), queryFn: () => call<FlightView>('GET', flightUrl(id)) });
+export const useFlight = (id: string, enabled = true) =>
+  useQuery({
+    queryKey: keys.flight(id),
+    queryFn: () => call<FlightView>('GET', flightUrl(id)),
+    enabled,
+  });
 export const useKit = (id: string) =>
   useQuery({ queryKey: keys.kit(id), queryFn: () => call<Kit>('GET', `${flightUrl(id)}/kit`) });
 
@@ -102,12 +118,12 @@ export const useDo = (id: string) =>
     onSettled: () => queries.invalidateQueries({ queryKey: keys.state }),
   });
 
-/** The time, for counters. */
+/** The PC's time, for counters. */
 export function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now() + ahead);
   useEffect(() => {
     const t = setInterval(() => {
-      setNow(Date.now());
+      setNow(Date.now() + ahead);
     }, 500);
     return () => {
       clearInterval(t);
@@ -129,7 +145,6 @@ export function useEvents(onChat?: (e: ChatEvent) => void): void {
       topic: (topic) => {
         if (topic === 'state') {
           void queries.invalidateQueries({ queryKey: keys.state });
-          void queries.invalidateQueries({ queryKey: ['live'] });
           return;
         }
         void queries.invalidateQueries({ queryKey: keys.flight(topic) });

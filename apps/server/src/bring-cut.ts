@@ -237,7 +237,6 @@ export function bringCut(
   // These speak about the clips of the cut before it.
   for (const f of ['proposal.json', 'critique.json'])
     rmSync(join(dir, 'studio', f), { force: true });
-  flights.setIdeas(id, { change: [], publish: [] });
   const kept: Brought = {
     source: from.source,
     revision: saved,
@@ -281,7 +280,6 @@ export function putBack(flights: Flights, id: string, revision: string): string 
   const saved = flights.saveCut(id, withIds(old.data), revision);
   for (const f of ['proposal.json', 'critique.json', 'cut-from.json'])
     rmSync(join(dir, 'studio', f), { force: true });
-  flights.setIdeas(id, { change: [], publish: [] });
   return saved;
 }
 

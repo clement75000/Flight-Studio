@@ -15,8 +15,6 @@ export class Jobs {
   private readonly rows: { job: Job; work: Work; stop: AbortController }[] = [];
   private busy = false;
   private readonly holds = new Set<string>();
-  /** Told of each job that ended well, before the next one starts. */
-  done: (job: Job) => void = () => {};
   constructor(
     private readonly recording: () => boolean,
     /** `turn` is true when a job was added, started or ended, not for its progress. */
@@ -35,10 +33,6 @@ export class Jobs {
     return this.rows.some(
       (r) => same(r.job.flight, flight) && ['waiting', 'running'].includes(r.job.state),
     );
-  }
-  /** Whether work of a flight is in the queue. */
-  waiting(flight: string): boolean {
-    return this.rows.some((r) => same(r.job.flight, flight) && r.job.state === 'waiting');
   }
   /** How many jobs of a flight have ended: its files may have changed when this has. */
   ended(flight: string): number {
@@ -110,12 +104,6 @@ export class Jobs {
     if (row.job.state === 'waiting') this.set(row, { state: 'stopped' });
     row.stop.abort();
   }
-  /** Ends work of one kind that something else takes the place of. */
-  stopKind(flight: string, kind: JobKind): void {
-    for (const { job } of this.rows)
-      if (job.flight === flight && job.kind === kind && ['waiting', 'running'].includes(job.state))
-        this.stop(job.id);
-  }
   stopAll(): void {
     for (const r of this.rows) r.stop.abort();
   }
@@ -142,11 +130,6 @@ export class Jobs {
         },
       });
       this.set(row, { state: 'done', text: '', progress: 1 });
-      try {
-        this.done(row.job);
-      } catch {
-        /* the work itself is done */
-      }
     } catch (e) {
       this.set(
         row,

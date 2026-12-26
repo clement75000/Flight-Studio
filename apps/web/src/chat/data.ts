@@ -3,25 +3,13 @@ import { useLocation } from 'react-router';
 import {
   follow,
   type ChatEvent,
-  type ChatKind,
   type ChatSummary,
   type ChatView,
   type Job,
 } from '@flight-studio/core';
 import { useEditor } from '../flight/editor';
 import { call, flightUrl, isOn, keys, post, queries, useAppState } from '../shared/api';
-
-export const NAMES: Record<ChatKind, string> = {
-  plan: 'Shot plan',
-  cut: 'First cut',
-  note: 'Note to the editor',
-  critic: 'The critic',
-  publish: 'Publish kit',
-  question: 'Question',
-  ideas: 'Ideas',
-};
-/** Before a flight there is only the talk about its shot plan. */
-export const NEXT = 'next';
+import { NEXT } from './names';
 
 /** The flight the page is about; null on pages about none. */
 export function useCurrentFlight(): string | null {
@@ -95,11 +83,15 @@ export const useReply = (flight: string, id: string) =>
     },
     onSettled: settled(flight),
   });
-export const useQuestion = (flight: string) =>
+/** Begins a conversation: a note about the cut, a look by the critic, or a question where there is no cut. */
+export const useBegin = (flight: string) =>
   useMutation({
-    mutationFn: async (text: string) => {
+    mutationFn: async (o: { kind: 'note' | 'critic' | 'question' | 'style'; text?: string }) => {
       await saved(flight);
-      return post<Job>(url(flight), { text });
+      const text = o.text ?? '';
+      return o.kind === 'question'
+        ? post<Job>(url(flight), { text })
+        : post<Job>(`${flightUrl(flight)}/do/${o.kind}`, { text });
     },
     onSettled: settled(flight),
   });

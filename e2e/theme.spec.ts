@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { door } from './data.ts';
 
 // Runs after studio.spec.ts, whose flight it looks at.
-const enter = (page: Page) => page.goto(`/?key=${readFileSync('.data/e2e/key', 'utf8').trim()}`);
+const enter = (page: Page) => page.goto(door());
 const theme = (page: Page) => page.evaluate(() => document.documentElement.dataset['theme']);
 const choose = async (page: Page, name: string) => {
   await page.getByRole('radio', { name: new RegExp(`^${name}`) }).check();

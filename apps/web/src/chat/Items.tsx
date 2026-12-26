@@ -1,11 +1,12 @@
 import { memo, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router';
 import type { ChatItem } from '@flight-studio/core';
-import { useEditor } from '../flight/editor';
+import { useFlight } from '../shared/api';
+import { copyText } from '../shared/copy';
 import { dollars } from '../shared/format';
 import { errorText, Key } from '../shared/ui';
 import { requestText } from './data';
 import { Markdown } from './Markdown';
+import { useClaude } from './state';
 
 type Of<T extends ChatItem['t']> = Extract<ChatItem, { t: T }>;
 type Group = Exclude<ChatItem, { t: 'step' }> | { t: 'steps'; n: number; of: Of<'step'>[] };
@@ -40,7 +41,7 @@ export const Items = memo(function Items({
       case 'steps':
         return <Steps key={x.n} of={x.of} />;
       case 'offer':
-        return <Offer key={x.n} flight={flight} changes={x.changes} ways={x.ways} />;
+        return <Offer key={x.n} flight={flight} changes={x.changes} />;
       case 'end':
         return <End key={x.n} x={x} />;
     }
@@ -96,7 +97,7 @@ function Copy({ text }: { text: string }) {
       look="quiet"
       aria-label={state === 'Copy' ? 'Copy this answer' : state}
       onClick={() => {
-        navigator.clipboard.writeText(text).then(say('Copied'), say('Not copied'));
+        copyText(text).then(say('Copied'), say('Not copied'));
       }}
     >
       {state}
@@ -128,29 +129,26 @@ function Steps({ of }: { of: readonly Of<'step'>[] }) {
   );
 }
 
-/** Changes to the film are looked at and accepted in the cutting room, never here. */
-function Offer({ flight, changes, ways }: { flight: string; changes: number; ways: number }) {
-  const go = useNavigate();
+/** Changes to the film are looked at where they wait, never taken from the conversation. */
+function Offer({ flight, changes }: { flight: string; changes: number }) {
+  const waits = useFlight(flight).data?.proposal;
   return (
     <div className="chat-offer">
       <p>
         <strong>
-          {ways > 1
-            ? `There are ${ways} ways to choose from.`
-            : changes === 1
-              ? '1 change is proposed.'
-              : `${changes} changes are proposed.`}
+          {changes === 1 ? '1 change is proposed.' : `${changes} changes are proposed.`}
         </strong>{' '}
-        Your film stays as it is until you accept.
+        Your film stays as it is until you accept them.
       </p>
-      <Key
-        onClick={() => {
-          useEditor.getState().show('editor');
-          void go(`/flight/${encodeURIComponent(flight)}/cut`);
-        }}
-      >
-        Open your editor
-      </Key>
+      {waits && (
+        <Key
+          onClick={() => {
+            useClaude.setState({ part: null });
+          }}
+        >
+          Look at what waits
+        </Key>
+      )}
     </div>
   );
 }

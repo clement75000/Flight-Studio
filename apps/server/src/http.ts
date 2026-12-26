@@ -10,13 +10,13 @@ import {
   DIRECTOR_MODES,
   PERIODS,
   edlSchema,
+  kitChoicesSchema,
   PING,
+  STYLE_TEXT,
   withIds,
   type AppState,
   type ChatEvent,
-  type LiveState,
 } from '@flight-studio/core';
-import type { Bin } from './bin';
 import { chatRoutes, FIRST_WORDS, type AskedKind } from './chat-routes';
 import { NEXT, type Chats } from './chats';
 import type { Config } from './config';
@@ -24,16 +24,16 @@ import { cutRoutes } from './cut-routes';
 import type { Director } from './director';
 import type { Flights } from './flights';
 import { HELD, type Jobs } from './jobs';
+import type { Landing } from './landing';
 import type { Links } from './links';
 import type { Recordings } from './recording';
 import type { Remote } from './remote';
 import { Refused, said } from './refused';
 import { checkRoom } from './room';
-import { Storage } from './storage';
+import type { Storage } from './storage';
 import { storageRoutes } from './storage-routes';
 import type { Studio } from './studio';
-import { offerRoutes } from './offers';
-import { Usage } from './usage';
+import type { Usage } from './usage';
 import type { Talk } from './claude';
 
 export interface Parts {
@@ -43,10 +43,12 @@ export interface Parts {
   readonly recordings: Recordings;
   readonly studio: Studio;
   readonly chats: Chats;
+  readonly landing: Landing;
+  readonly usage: Usage;
   readonly director: Director;
   readonly remote: Remote;
   readonly links: Links;
-  readonly bin?: Bin;
+  readonly storage: Storage;
   readonly web: string;
   readonly version: string;
   readonly origins: readonly string[];
@@ -76,6 +78,8 @@ export const parse = <T extends z.ZodType>(schema: T, body: unknown): z.infer<T>
   return r.data;
 };
 const at = z.object({ id: z.string() });
+/** Settings a paired device can read and not change. */
+const PC_SETTINGS = ['library', 'remoteCockpit', 'remote'] as const;
 
 const PING_MS = 10_000;
 export class Events {
@@ -133,18 +137,13 @@ export function base(): FastifyInstance {
   return app;
 }
 
-/** The recording while it runs, and its camera. All that a paired phone or tablet can reach. */
-export function liveRoutes(
+/** The recording while it runs, and its camera. */
+function liveRoutes(
   app: FastifyInstance,
   recordings: Recordings,
   director: Director,
   events: Events,
 ): void {
-  app.get('/api/live', (): LiveState => ({
-    now: Date.now(),
-    recording: recordings.now,
-    director: director.view,
-  }));
   app.get('/api/events', (_q, r) => {
     r.hijack();
     r.raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
@@ -199,7 +198,7 @@ export async function webFiles(
 }
 
 export async function makeServer(p: Parts, events: Events): Promise<FastifyInstance> {
-  const { config, flights, jobs, recordings, studio, chats, director, remote, links } = p;
+  const { config } = p;
   const app = base();
   const signedIn = (cookie: string | undefined) =>
     (cookie ?? '')
@@ -230,6 +229,24 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
       return r.code(403).send({ error: 'This request came from another page.' });
   });
 
+  app.get('/health', () => ({ ok: true, app: 'flight-studio' }));
+  await appRoutes(app, p, events, true);
+  return app;
+}
+
+/**
+ * The whole app, the same for this computer's page and for a paired device. The caller has set who may ask.
+ * `onPc` false: what only makes sense in front of the PC, or would let a device in, is not there.
+ */
+export async function appRoutes(
+  app: FastifyInstance,
+  p: Parts,
+  events: Events,
+  onPc: boolean,
+): Promise<void> {
+  const { config, flights, jobs, recordings, studio, chats, director, remote, links, storage } = p;
+  const { landing, usage } = p;
+
   // Nothing is written to a flight whose files are being removed.
   app.addHook('preHandler', (q, _r, done) => {
     const id = (q.params as { id?: string } | null)?.id;
@@ -237,17 +254,18 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
     done(writes && id && jobs.held(id) ? new Refused(409, HELD) : undefined);
   });
 
-  app.get('/health', () => ({ ok: true, app: 'flight-studio' }));
   app.get('/api/state', (): AppState => ({
+    now: Date.now(),
+    onPc,
     version: p.version,
     settings: config.settings,
     tools: config.checks(),
     recording: recordings.now,
+    marks: recordings.marks,
     jobs: jobs.list,
     mock: config.mock,
     director: director.view,
     plan: studio.nextPlan(),
-    plans: studio.plans(),
     connections: links.view,
   }));
   app.post('/api/connections/check', () => {
@@ -256,7 +274,12 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
   });
   liveRoutes(app, recordings, director, events);
   app.put('/api/settings', async (q) => {
-    const next = (q.body as { library?: unknown } | null)?.library;
+    const asked = q.body as Record<string, unknown> | null;
+    if (!onPc)
+      for (const k of PC_SETTINGS)
+        if (asked?.[k] !== undefined && asked[k] !== config.settings[k])
+          throw new Refused(403, 'Folders and remote access are changed on the PC itself.');
+    const next = asked?.['library'];
     if (recordings.on && next !== undefined && next !== config.settings.library)
       throw new Refused(
         409,
@@ -282,7 +305,6 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
   app.post('/api/inspect', (q) =>
     flights.inspect(parse(z.object({ path: z.string().min(1) }), q.body).path),
   );
-  const storage = new Storage(config, flights, jobs, recordings, p.bin);
   storageRoutes(app, storage, events);
   app.post('/api/open', async (q) => {
     const b = parse(
@@ -296,7 +318,7 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
     );
     await storage.mayOpen(b.path, b.takes, b.cut);
     const id = flights.open(flights.inspect(b.path), b.takes, b.title, b.cut);
-    jobs.add(id, 'prepare', (s) => studio.prepare(id, s));
+    jobs.add(id, 'prepare', (s) => landing.prepare(id, s));
     return { id };
   });
 
@@ -306,29 +328,53 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
     const b = parse(z.object({ cut: edlSchema, revision: z.string() }), q.body);
     return { revision: flights.saveCut(id, withIds(b.cut), b.revision) };
   });
-  app.delete('/api/flights/:id/proposal', (q) => {
+  app.post('/api/flights/:id/proposal/decide', (q) => {
     const { id } = parse(at, q.params);
-    rmSync(join(flights.folder(id), 'studio', 'proposal.json'), { force: true });
+    studio.decide(id, parse(z.object({ accepted: z.array(z.number()).max(60) }), q.body).accepted);
+    events.send(id);
+    return { ok: true };
+  });
+  app.post('/api/flights/:id/seen', (q) => {
+    const { id } = parse(at, q.params);
+    if (flights.meta(id).fresh) flights.setMeta(id, { fresh: false });
+    events.send(id);
+    return { ok: true };
+  });
+  /** Takes the new wording of the house style, as the user left it, or drops it. */
+  app.post('/api/flights/:id/style', (q) => {
+    const { id } = parse(at, q.params);
+    const { style } = parse(z.object({ style: z.string().max(STYLE_TEXT).nullable() }), q.body);
+    if (style !== null) config.save({ style });
+    rmSync(join(flights.folder(id), 'studio', 'style.json'), { force: true });
+    events.send('state');
     events.send(id);
     return { ok: true };
   });
   app.get('/api/flights/:id/kit', (q) => studio.kit(parse(at, q.params).id));
+  app.put('/api/flights/:id/kit', (q) => {
+    const { id } = parse(at, q.params);
+    studio.settleKit(id, parse(kitChoicesSchema, q.body));
+    return { ok: true };
+  });
 
   const text = z.object({ text: z.string().max(4000).default('') });
   type S = Parameters<Studio['prepare']>[1];
   const work = {
-    prepare: (id: string, s: S) => studio.prepare(id, s, true),
+    prepare: (id: string, s: S) => landing.prepare(id, s, true),
     render: (id: string, s: S) => studio.render(id, s),
   };
   const asked: Record<AskedKind, (id: string, w: string, s: S, t: Talk) => Promise<void>> = {
     cut: (id, w, s, t) => studio.firstCut(id, w, s, t),
     note: (id, w, s, t) => studio.note(id, w, s, t),
     critic: (id, _w, s, t) => studio.critic(id, s, t),
-    publish: (id, w, s, t) => studio.publish(id, w, s, t),
+    style: (id, _w, s, t) => studio.learnStyle(id, s, t),
+    publish: (id, _w, s, t) => studio.publish(id, s, t),
   };
   app.post('/api/flights/:id/do/:kind', async (q) => {
     const { id, kind } = parse(
-      at.extend({ kind: z.enum(['prepare', 'cut', 'note', 'critic', 'render', 'publish']) }),
+      at.extend({
+        kind: z.enum(['prepare', 'cut', 'note', 'critic', 'render', 'publish', 'style']),
+      }),
       q.params,
     );
     const words = parse(text, q.body).text.trim();
@@ -341,8 +387,11 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
     }
     // Each request to Claude is a conversation, kept from the moment it is asked for.
     jobs.check(id, kind);
-    // The user has decided: nothing waits for ideas that are still being looked for.
-    jobs.stopKind(id, 'ideas');
+    if (kind === 'cut') {
+      // The user starts it: nothing more happens by itself, and what they wrote is what the film is about.
+      landing.forget(id);
+      if (words) flights.setMeta(id, { brief: words.slice(0, 2000) });
+    }
     const first = FIRST_WORDS[kind](words);
     const chat = chats.open(id, kind, first.title, first.text);
     return jobs.add(
@@ -352,11 +401,12 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
       chat,
     );
   });
-  const usage = new Usage(config, flights);
-  offerRoutes(app, p, usage);
   chatRoutes(app, p);
   app.post('/api/jobs/:id/stop', (q) => {
-    jobs.stop(parse(at, q.params).id);
+    const { id } = parse(at, q.params);
+    const flight = jobs.list.find((j) => j.id === id)?.flight;
+    jobs.stop(id);
+    if (flight && flights.ids().includes(flight)) landing.forget(flight);
     return { ok: true };
   });
 
@@ -378,25 +428,31 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
       chat,
     );
   });
-  app.post('/api/plan/choose', (q) => {
-    studio.choosePlan(parse(z.object({ n: z.number().int().min(0) }), q.body).n);
-    events.send('state');
-    return { ok: true };
-  });
   app.delete('/api/plan', () => {
-    studio.choosePlan(null);
+    rmSync(join(config.data, 'next', 'studio', 'shotplan.json'), { force: true });
     events.send('state');
     return { ok: true };
   });
-  app.get('/api/remote', () => remote.view());
-  app.post('/api/remote/code', () => {
-    remote.newCode();
-    return remote.view();
-  });
-  app.delete('/api/remote/:id', (q) => {
-    remote.forget(parse(at, q.params).id);
-    return remote.view();
-  });
+  if (onPc) {
+    app.get('/api/remote', () => remote.view());
+    app.post('/api/remote/code', () => {
+      remote.newCode();
+      return remote.view();
+    });
+    app.delete('/api/remote/:id', (q) => {
+      remote.forget(parse(at, q.params).id);
+      return remote.view();
+    });
+    app.post('/api/flights/:id/reveal', (q) => {
+      const { id } = parse(at, q.params);
+      const file = flights.file(id, parse(z.object({ path: z.string().min(1) }), q.body).path);
+      if (process.platform === 'win32' && !config.mock)
+        spawn('explorer.exe', [`/select,${file}`], { stdio: 'ignore', detached: true })
+          .on('error', () => {})
+          .unref();
+      return { ok: true };
+    });
+  }
 
   app.get('/api/usage', (q) =>
     usage.report(parse(z.object({ period: z.enum(PERIODS).default('month') }), q.query).period),
@@ -419,6 +475,7 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
           test: z.boolean().default(false),
           flight: z.string().nullable().default(null),
           title: z.string().max(80).default(''),
+          brief: z.string().trim().max(2000).default(''),
         }),
         q.body,
       ),
@@ -428,16 +485,6 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
   app.get('/api/record/test', () => ({ health: recordings.testHealth() }));
   app.post('/api/record/pair', async (q) => {
     await recordings.pair(parse(z.object({ code: z.string() }), q.body).code);
-    return { ok: true };
-  });
-
-  app.post('/api/flights/:id/reveal', (q) => {
-    const { id } = parse(at, q.params);
-    const file = flights.file(id, parse(z.object({ path: z.string().min(1) }), q.body).path);
-    if (process.platform === 'win32' && !config.mock)
-      spawn('explorer.exe', [`/select,${file}`], { stdio: 'ignore', detached: true })
-        .on('error', () => {})
-        .unref();
     return { ok: true };
   });
 
@@ -451,5 +498,4 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
     // Range requests, so a two-hour video seeks at once. The version in the address changes with the file.
     return r.type(type).sendFile(path, flights.folder(id), { cacheControl: true, maxAge: 0 });
   });
-  return app;
 }

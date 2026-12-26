@@ -2,17 +2,20 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import type { ChatEvent, FlightView, Job } from '@flight-studio/core';
+import type { ChatEvent, FlightView, Job, LandingChoice } from '@flight-studio/core';
 import { Chats } from './chats';
 import { Config } from './config';
 import { Director } from './director';
 import { Flights } from './flights';
-import { Events, makeServer, type Parts } from './http';
+import { appRoutes, Events, makeServer, type Parts } from './http';
 import { Jobs } from './jobs';
+import { Landing } from './landing';
 import { Links } from './links';
 import { Recordings } from './recording';
 import { Remote } from './remote';
+import { Storage } from './storage';
 import { Studio } from './studio';
+import { Usage } from './usage';
 
 const root = resolve(import.meta.dirname, '../../..');
 const HOST = '127.0.0.1:4480';
@@ -30,6 +33,9 @@ export class TestServer {
   remote!: Remote;
   links!: Links;
   studio!: Studio;
+  landing!: Landing;
+  /** What Claude does by itself after a recording. Off, so a test asks for what it is about. */
+  byItself: LandingChoice = 'nothing';
   /** A second server over the same folders, with other parts. */
   server!: (other: Partial<Parts>) => Promise<FastifyInstance>;
   /** Whether a page is open. */
@@ -52,8 +58,7 @@ export class TestServer {
       FS_TAKES: join(root, 'tests/fakes/takes'),
     });
     this.config = new Config(root);
-    // A test asks for ideas itself: offered unasked, they would come between what it counts.
-    this.config.save({ ideas: false });
+    this.config.save({ landing: this.byItself });
     const flights = (this.flights = new Flights(this.config));
     const studio = (this.studio = new Studio(this.config, flights));
     const chats = new Chats(this.config, flights, (e) => {
@@ -63,28 +68,28 @@ export class TestServer {
       () => this.recordings.on,
       () => {},
     );
+    const usage = new Usage(this.config, flights);
+    this.landing = new Landing({
+      config: this.config,
+      flights,
+      jobs: this.jobs,
+      studio,
+      chats,
+      usage,
+    });
     this.recordings = new Recordings(
       this.config,
       flights,
       [process.execPath, '--import', 'tsx', join(root, 'apps/recorder/src/main.ts')],
       () => {},
       (r) => {
-        if (!r.test)
-          try {
-            this.jobs.add(r.flight, 'prepare', (s) => studio.prepare(r.flight, s));
-          } catch {
-            /* already waiting */
-          }
+        this.landing.ended(r);
         void this.jobs.next();
       },
     );
     this.director = new Director(this.config, flights, this.recordings, () => {});
-    this.remote = new Remote(
-      this.config,
-      this.recordings,
-      this.director,
-      join(this.tmp, 'web'),
-      4481,
+    this.remote = new Remote(this.config, 4481, (app) =>
+      appRoutes(app, parts, new Events(), false),
     );
     this.links = new Links({
       config: this.config,
@@ -101,9 +106,12 @@ export class TestServer {
       recordings: this.recordings,
       studio,
       chats,
+      landing: this.landing,
+      usage,
       director: this.director,
       remote: this.remote,
       links: this.links,
+      storage: new Storage(this.config, flights, this.jobs, this.recordings),
       web: join(this.tmp, 'web'),
       version: 'test',
       origins: [`http://${HOST}`],

@@ -19,6 +19,12 @@ export interface Player {
   readonly show: (w: Where) => void;
   readonly play: (rate?: number) => void;
   readonly pause: () => void;
+  /** Shows a moment of a take while an edge is dragged there. The place in the film stays. */
+  readonly peek: (seg: string, at: number) => void;
+  /** Whether the footage on screen can't be shown. */
+  readonly broken: boolean;
+  /** A video element says that it can, or can't. */
+  readonly loaded: (n: 0 | 1, fine: boolean) => void;
 }
 
 const inTake = (p: Placed, film: number) => p.clip.in + (film - p.from) * speedOf(p);
@@ -35,6 +41,7 @@ export function useCutPlayer(id: string, cut: Cut): Player {
   const [where, setWhere] = useState<Where>({ kind: 'film', at: 0 });
   const [playing, setPlaying] = useState(false);
   const [front, setFront] = useState<0 | 1>(0);
+  const [bad, setBad] = useState<readonly [boolean, boolean]>([false, false]);
   const els = useRef<[HTMLVideoElement | null, HTMLVideoElement | null]>([null, null]);
   const live = useRef({ where, placed, front, rate: 1 });
   useEffect(() => {
@@ -169,5 +176,12 @@ export function useCutPlayer(id: string, cut: Cut): Player {
     show,
     play,
     pause,
+    peek: (seg, at) => {
+      cue(front, seg, at, 1);
+    },
+    broken: bad[front],
+    loaded: (n, fine) => {
+      setBad((b) => (b[n] === !fine ? b : n ? [b[0], !fine] : [!fine, b[1]]));
+    },
   };
 }

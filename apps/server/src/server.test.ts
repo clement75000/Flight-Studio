@@ -10,7 +10,6 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import type { Check } from '@flight-studio/core';
 import { findFfmpeg } from '@flight-studio/media';
 import { argsFor, spentSince } from './claude';
 import { TestServer } from './testing';
@@ -34,28 +33,18 @@ it('lets nobody else in', async () => {
   expect(enter.headers['set-cookie']).toMatch(/HttpOnly; SameSite=Strict/);
 });
 
-it('says in words what is wrong with the flights folder before a recording', async () => {
-  const check = async () =>
-    (await s.call<Check[]>('POST', '/api/record/check', { mode: 'game' })).body;
+it('takes a flights folder as File Explorer copies it, and says when it is gone', async () => {
   const was = s.config.settings.library;
-  const dir = join(s.tmp, 'drive', 'flights');
-  s.config.save({ library: dir });
-  // Deleted: it is made again, and its disk is measured.
+  const put = (library: string) => s.call<{ library: string }>('PUT', '/api/settings', { library });
+  expect((await put('Flights')).status).toBe(422);
+  expect(s.config.settings.library).toBe(was);
+  const dir = join(s.tmp, 'other flights');
+  expect((await put(`"${dir}"`)).body.library).toBe(dir);
+  const check = () => s.config.checks().find((c) => c.id === 'library');
+  expect(check()?.state).toBe('ok');
   rmSync(dir, { recursive: true });
-  expect((await check()).map((c) => c.id)).toContain('disk');
-  expect(existsSync(dir)).toBe(true);
-  // Out of reach, as on a disk that was taken away.
-  rmSync(join(s.tmp, 'drive'), { recursive: true });
-  writeFileSync(join(s.tmp, 'drive'), '');
-  const gone = await check();
-  expect(gone.find((c) => c.id === 'library')).toMatchObject({
-    state: 'bad',
-    text: `${dir} can’t be opened`,
-    fix: expect.stringContaining('Connect the disk') as string,
-  });
-  expect(gone.map((c) => c.id)).not.toContain('disk');
-  expect(JSON.stringify(gone)).not.toMatch(/ENOENT|ENOTDIR|statfs/);
-  s.config.save({ library: was });
+  expect(check()).toMatchObject({ state: 'bad', text: dir });
+  expect((await put(was)).status).toBe(200);
 });
 
 it('opens footage from elsewhere and never changes it', async () => {

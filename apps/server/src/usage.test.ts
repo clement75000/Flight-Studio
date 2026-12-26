@@ -63,7 +63,7 @@ it('warns for the month and never blocks', async () => {
   expect((await report()).month).toEqual({ cost: 30.25, warnAt: 1 });
   const { id } = (await s.call<Job>('POST', '/api/plan', { text: '' })).body;
   await until(() => s.jobs.list.find((j) => j.id === id)?.state === 'done');
-  expect((await s.call<AppState>('GET', '/api/state')).body.plans).not.toEqual([]);
+  expect((await s.call<AppState>('GET', '/api/state')).body.plan).not.toBeNull();
 });
 
 it('keeps the last thing said of each limit, whatever the file holds', () => {
@@ -88,11 +88,7 @@ it('keeps the last thing said of each limit, whatever the file holds', () => {
   }).not.toThrow();
 });
 
-it('refuses a period it does not know, and has no usage on the phone’s server', async () => {
+it('refuses a period it does not know', async () => {
   expect((await s.call('GET', '/api/usage?period=year')).status).toBe(422);
   expect((await s.call('GET', '/api/usage', undefined, { cookie: '' })).status).toBe(401);
-  const phone = await s.remote.make();
-  for (const url of ['/usage', '/api/usage', '/api/usage/usual'])
-    expect(phone.hasRoute({ method: 'GET', url }), url).toBe(false);
-  await phone.close();
 });

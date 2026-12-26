@@ -1,15 +1,22 @@
 import { z } from 'zod';
-import type { Critique, Proposal } from './proposal';
-import type { CopyPiece } from './kit';
-import type { Ideas } from './ideas';
+import type { Critique, Proposal, StyleOffer } from './proposal';
+import type { CopyPiece, KitChoices } from './kit';
 import type { Cut, BestTake } from './edl';
 import type { Moment, ProfilePoint } from './moments';
-import { DIRECTOR_MODES, type DirectorView, type PlanOffer, type ShotPlan } from './director';
+import { DIRECTOR_MODES, type DirectorView, type ShotPlan } from './director';
 import type { Phase } from './telemetry';
 import type { SpentRow } from './usage';
 
 /** What the server and the web app say to each other. */
 export const MODELS = ['', 'opus', 'sonnet', 'haiku', 'fable'] as const;
+/** What Claude does by itself when a recording ends, in this order (ADR 0010). */
+export const LANDING_STEPS = ['cut', 'critic'] as const;
+export type LandingStep = (typeof LANDING_STEPS)[number];
+export const LANDINGS = ['nothing', 'cut', 'critic'] as const;
+export type LandingChoice = (typeof LANDINGS)[number];
+export const landingSteps = (c: LandingChoice): LandingStep[] =>
+  c === 'nothing' ? [] : c === 'cut' ? ['cut'] : ['cut', 'critic'];
+export const STYLE_TEXT = 4000;
 export const settingsSchema = z.object({
   library: z.string().default(''),
   remoteCockpit: z.string().default(''),
@@ -26,12 +33,14 @@ export const settingsSchema = z.object({
   cap: z.number().min(0.05).max(1000).nullable().default(null),
   /** Dollars in a calendar month from which the app warns. It never stops a request. */
   monthly: z.number().min(1).max(100_000).nullable().default(null),
+  /** How far Claude goes by itself after a recording. */
+  landing: z.enum(LANDINGS).default('critic'),
+  /** How the user likes their films, in words. Sent with every cut, note and critique. */
+  style: z.string().max(STYLE_TEXT).default(''),
   /** Who moves the camera during a recording. */
   director: z.enum(DIRECTOR_MODES).default('suggest'),
-  /** Lets paired phones and tablets on this network reach the recording page. */
+  /** Lets paired devices on this network use the app. */
   remote: z.boolean().default(false),
-  /** Claude offers ideas by itself when a step is done. Off: only when asked. */
-  ideas: z.boolean().default(true),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
@@ -85,8 +94,8 @@ export type JobKind =
   | 'critic'
   | 'render'
   | 'publish'
-  | 'chat'
-  | 'ideas';
+  | 'style'
+  | 'chat';
 export interface Job {
   readonly id: string;
   readonly flight: string;
@@ -120,9 +129,22 @@ export interface FlightSummary {
   readonly origin: string | null;
   /** Bytes of editing files that were removed and not made again; 0 is none. */
   readonly freed: number;
+  /** What Claude still does by itself, now that the flight has landed. */
+  readonly landing: readonly LandingStep[];
+  /** Why it does not, in words; empty when nothing held it back. */
+  readonly held: string;
+  /** Claude made this cut by itself, and nobody has looked at it yet. */
+  readonly fresh: boolean;
+  /** Changes to the film that wait for an answer. */
+  readonly changes: number;
 }
 export interface FlightView extends FlightSummary {
   readonly folder: string;
+  /** What the pilot said the film is about. */
+  readonly brief: string;
+  /** Changes accepted or rejected since the house style was last looked at. */
+  readonly choices: number;
+  readonly styleOffer: StyleOffer | null;
   readonly takes: readonly TakeInfo[];
   readonly moments: readonly Moment[];
   readonly profile: readonly ProfilePoint[];
@@ -138,8 +160,6 @@ export interface FlightView extends FlightSummary {
   readonly revision: string;
   readonly proposal: Proposal | null;
   readonly critique: Critique | null;
-  /** What Claude offers for each step, to choose from. */
-  readonly ideas: Ideas;
   readonly films: readonly {
     readonly file: string;
     readonly bytes: number;
@@ -155,22 +175,29 @@ export interface Spent {
   readonly rows: readonly SpentRow[];
 }
 export interface Kit {
+  readonly choices: KitChoices;
   readonly pieces: readonly CopyPiece[];
   readonly index: string;
   readonly problems: string;
+  /** The film was rendered again after the kit was made, so its chapters and pictures may be wrong. */
+  readonly stale: boolean;
 }
 export interface AppState {
+  /** The PC's clock: another device's may be minutes off. */
+  readonly now: number;
+  /** Whether this page is on the PC itself, not on a paired device. */
+  readonly onPc: boolean;
   readonly version: string;
   readonly settings: Settings;
   readonly tools: readonly Check[];
   readonly recording: Recording | null;
+  /** Moments marked in the take that runs. */
+  readonly marks: number;
   readonly jobs: readonly Job[];
   readonly mock: boolean;
   readonly director: DirectorView | null;
   /** Claude's shot plan for the next recording. */
   readonly plan: NextPlan | null;
-  /** The plans to choose from. */
-  readonly plans: readonly PlanOffer[];
   readonly connections: Connections;
 }
 /** What Flight-Studio works with, as last seen. `unknown` is said when nothing looked: never a guess. */
@@ -188,13 +215,6 @@ export interface Connections {
 }
 export interface NextPlan extends ShotPlan {
   readonly cost: number;
-}
-/** What the recording page needs, and all a paired phone or tablet gets to see. */
-export interface LiveState {
-  /** The PC's clock: another device's may be minutes off. */
-  readonly now: number;
-  readonly recording: Recording | null;
-  readonly director: DirectorView | null;
 }
 export interface RemoteView {
   readonly on: boolean;

@@ -1,0 +1,180 @@
+import { useState, type Ref } from 'react';
+import type { CopyPiece, KitChoices } from '@flight-studio/core';
+import { Markdown } from '../chat/Markdown';
+import { media } from '../shared/api';
+import { Field, Key } from '../shared/ui';
+import { around, named, nearLimit, tooLong, type Post, type PostText } from './posting';
+
+/** What only the user knows, and what Claude says to look at. */
+export function Before({
+  ref,
+  holes,
+  fills,
+  notes,
+  onFill,
+  onDone,
+}: {
+  ref: Ref<HTMLDivElement>;
+  holes: readonly string[];
+  fills: KitChoices['fills'];
+  notes: string;
+  onFill: (hole: string, by: string) => void;
+  onDone: () => void;
+}) {
+  if (!holes.length && !notes) return null;
+  const open = holes.filter((h) => !fills[h]?.trim()).length;
+  return (
+    <section className="panel" aria-label="Before you post">
+      <h2>Before you post</h2>
+      {holes.length > 0 && (
+        <>
+          <p role="status">
+            {open
+              ? `Only you know ${open === 1 ? 'this' : 'these'}. What you fill in goes into every text.`
+              : 'All filled in, in every text.'}
+          </p>
+          <div className="blanks" ref={ref}>
+            {holes.map((h) => (
+              <Field key={h} label={named(h)}>
+                <input
+                  value={fills[h] ?? ''}
+                  maxLength={500}
+                  onChange={(e) => {
+                    onFill(h, e.target.value);
+                  }}
+                  onBlur={onDone}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') onDone();
+                  }}
+                />
+              </Field>
+            ))}
+          </div>
+        </>
+      )}
+      {notes && (
+        <details open={holes.length === 0}>
+          <summary>Claude’s notes for posting</summary>
+          <Markdown text={notes} />
+        </details>
+      )}
+    </section>
+  );
+}
+
+const Pick = () => <span className="tag">Claude’s pick</span>;
+
+export function Titles({ post, onChoose }: { post: Post; onChoose: (was: string) => void }) {
+  return (
+    <fieldset className="panel">
+      <legend className="only-spoken">Title</legend>
+      <h2>Title</h2>
+      <div className="titles">
+        {post.titles.map((x, i) => (
+          <label key={x.label} className={x === post.title ? 'on' : ''}>
+            <input
+              type="radio"
+              name="title"
+              checked={x === post.title}
+              onChange={() => {
+                onChoose(x.was);
+              }}
+            />
+            <span className="grow wrap">
+              {x.text} {i === 0 && <Pick />}
+            </span>
+            {nearLimit(x) && <Length text={x} />}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+export function Pictures({
+  id,
+  piece,
+  chosen,
+  onChoose,
+}: {
+  id: string;
+  piece: CopyPiece;
+  chosen: string | null;
+  onChoose: (file: string) => void;
+}) {
+  return (
+    <fieldset className="panel">
+      <legend className="only-spoken">Thumbnail</legend>
+      <h2>Thumbnail</h2>
+      <div className="pictures">
+        {piece.pictures.map((f, i) => (
+          <label key={f} className={f === chosen ? 'on' : ''}>
+            <input
+              type="radio"
+              name="thumbnail"
+              checked={f === chosen}
+              onChange={() => {
+                onChoose(f);
+              }}
+            />
+            <img src={media(id, `publish/${f}`)} alt={`Thumbnail ${i + 1}`} loading="lazy" />
+            {f === chosen && (
+              <span className="sign" aria-hidden="true">
+                ✓
+              </span>
+            )}
+            {f === piece.pick && <span className="picture-pick">Claude’s pick</span>}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/** A long text shows how it begins: it is copied whole, read or not. */
+export function Text({ text }: { text: PostText }) {
+  const long = text.text.length > 500 || text.text.split('\n').length > 9;
+  const [whole, setWhole] = useState(false);
+  return (
+    <section className="panel" aria-label={text.label}>
+      <header className="panel-head">
+        <h2>{text.label}</h2>
+        <Length text={text} />
+      </header>
+      <p className={`lines ${long && !whole ? 'folded' : ''}`}>
+        {around(text.text, text.blanks).map((x, i) =>
+          x.blank ? (
+            <strong key={i} className="blank">
+              {x.text}
+            </strong>
+          ) : (
+            x.text
+          ),
+        )}
+      </p>
+      {long && (
+        <Key
+          look="quiet"
+          className="flush"
+          aria-expanded={whole}
+          onClick={() => {
+            setWhole(!whole);
+          }}
+        >
+          {whole ? 'Show less' : 'Show all of it'}
+        </Key>
+      )}
+    </section>
+  );
+}
+
+function Length({ text }: { text: PostText }) {
+  if (text.limit === null) return null;
+  return (
+    <span className="quiet time">
+      {tooLong(text) && '! '}
+      {text.count} of {text.limit}
+      {tooLong(text) && ', too long'}
+    </span>
+  );
+}

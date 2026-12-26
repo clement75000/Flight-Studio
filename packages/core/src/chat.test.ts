@@ -31,7 +31,7 @@ it('builds a conversation from its lines', () => {
     session,
     { t: 'step', at: 4, text: 'Claude is looking at the footage', detail: '1.jpg' },
     { t: 'say', at: 5, text: 'Done' },
-    { t: 'offer', at: 6, changes: 2, ways: 1 },
+    { t: 'offer', at: 6, changes: 2 },
     end('done'),
     { ...ask, text: 'And the end?' },
     end('lost', 0.25),

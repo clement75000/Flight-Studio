@@ -1,3 +1,5 @@
+import { appendFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { Kit, Recording } from '@flight-studio/core';
 import { TestServer, until } from './testing';
@@ -53,7 +55,8 @@ it('records, cuts, edits, renders and makes the kit', async () => {
     (await s.call('PUT', `/api/flights/${v.id}/cut`, { cut, revision: v.revision })).status,
   ).toBe(409);
   expect((await s.run(v.id, 'note', 'Shorter taxi')).state).toBe('done');
-  expect((await s.view(v.id)).proposal?.ways).toHaveLength(2);
+  // Of its two changes one is about a clip that was just taken out: only the other is offered.
+  expect((await s.view(v.id)).proposal?.ops).toMatchObject([{ clip: 'c1' }]);
   expect((await s.run(v.id, 'critic')).state).toBe('done');
 
   expect((await s.run(v.id, 'render')).error).toBe('');
@@ -66,6 +69,27 @@ it('records, cuts, edits, renders and makes the kit', async () => {
   const kit = (await s.call<Kit>('GET', `/api/flights/${v.id}/kit`)).body;
   expect(kit.pieces[0]?.pictures).toHaveLength(5);
   expect(kit.pieces[0]?.holes).toEqual(['[LIVERY AUTHOR]']);
+  // What is chosen for posting is kept beside the kit, not in it.
+  const choices = {
+    titles: { 'video.md': 'The approach pilots talk about' },
+    pictures: {},
+    fills: { '[LIVERY AUTHOR]': 'Ana' },
+  };
+  expect((await s.call('PUT', `/api/flights/${v.id}/kit`, choices)).status).toBe(200);
+  const again = (await s.call<Kit>('GET', `/api/flights/${v.id}/kit`)).body;
+  expect(again).toEqual({ ...kit, choices });
+  expect(kit).toMatchObject({ stale: false, pieces: [{ pick: 'miniatures/02.jpg' }] });
+
+  // Other posts come after the long film, which the pictures belong to. A new render leaves the kit behind.
+  const posts = join(s.flights.folder(v.id), 'publish');
+  writeFileSync(join(posts, 'social.md'), '# Social\n\n## Discord\n> New film\n');
+  appendFileSync(join(s.flights.folder(v.id), 'final.mp4'), 'x');
+  const later = (await s.call<Kit>('GET', `/api/flights/${v.id}/kit`)).body;
+  expect(later.stale).toBe(true);
+  expect(later.pieces.map((p) => [p.title, p.pictures.length])).toEqual([
+    ['YouTube: Lisbon to Madeira', 5],
+    ['Social', 0],
+  ]);
 }, 90_000);
 
 it('shows only films, pictures and texts from inside a flight', async () => {

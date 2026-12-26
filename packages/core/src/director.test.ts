@@ -281,9 +281,12 @@ describe('Suggest and Off', () => {
   it('offers another one on request, and what fits when the flight moves on', () => {
     const rig = new Rig('suggest');
     rig.sample = PARKED;
-    rig.step();
+    const first = rig.step().offer?.id;
     rig.memory = anotherOffer(rig.memory);
-    expect(rig.step().offer).not.toBeNull(); // all turned down: they come back
+    const second = rig.step().offer?.id;
+    expect(second).not.toBe(first);
+    rig.memory = anotherOffer(rig.memory);
+    expect(rig.step().offer).not.toBeNull(); // both turned down: they come back
     rig.sample = { ...PARKED, brake: false, gs: 12 };
     expect(rig.step().offer?.id).toMatch(/taxi-roadside|nose-gear/);
     rig.sample = { ...PARKED, brake: false, gs: 80 };
@@ -292,20 +295,6 @@ describe('Suggest and Off', () => {
       text: expect.stringMatching(/Fly on/) as string,
     });
     expect(anotherOffer(rig.memory)).toBe(rig.memory);
-  });
-  it('gives shots to choose from, each once, and keeps them in place while they fit', () => {
-    const rig = new Rig('suggest');
-    const { offer, others } = rig.step();
-    const ids = [offer, ...others].map((o) => o?.id);
-    expect(ids.length).toBeGreaterThan(1);
-    expect(new Set(ids).size).toBe(ids.length);
-    const again = rig.step(30);
-    expect([again.offer, ...again.others].map((o) => o?.id)).toEqual(ids);
-    // Any of them can be played, and nothing else.
-    expect(playOffer(rig.memory, rig.now, ids.at(-1))?.order).toMatchObject({ id: ids.at(-1) });
-    expect(playOffer(rig.memory, rig.now, 'gate-orbit')).toBeNull();
-    // Auto has one: what it plays next is never a question.
-    expect(new Rig('auto').step(5).others).toEqual([]);
   });
   it('does nothing when it is off', () => {
     const rig = new Rig('off');

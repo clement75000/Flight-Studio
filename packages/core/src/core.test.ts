@@ -1,17 +1,19 @@
-import { askFor } from './ideas';
 import { describe, expect, it } from 'vitest';
 import {
   applyOps,
+  changesFilm,
   checkCut,
   commit,
   cutSeconds,
   describeOp,
+  decided,
   detectPhases,
   edlSchema,
   history,
   insertAfter,
   layout,
   letGo,
+  landingSteps,
   momentsOf,
   moveBy,
   opSchema,
@@ -20,8 +22,10 @@ import {
   phasesInTake,
   profileOf,
   proposalSchema,
-  readProposal,
   readCopy,
+  fillIn,
+  reviewOps,
+  seenAt,
   redo,
   removeClip,
   split,
@@ -343,19 +347,7 @@ describe('proposals', () => {
       why: '',
     });
     expect(op).toEqual({ op: 'change', clip: 'c1', set: { out: 2 }, why: '' });
-    const way = { title: '', gives: '', ops: [{ op: 'explode' }] };
-    expect(proposalSchema.safeParse({ say: '', ways: [way] }).success).toBe(false);
-  });
-  it('reads a proposal from before there were ways to choose from', () => {
-    const ops = [{ op: 'remove', clip: 'c1', why: '' }];
-    expect(readProposal({ say: 'x', ops })?.ways).toEqual([{ title: '', gives: '', ops }]);
-    expect(readProposal({ say: 'x', ops: [] })?.ways).toEqual([]);
-    expect(readProposal({ say: 'x' })).toBeNull();
-  });
-  it('asks for the idea, the pilot’s own words, or both', () => {
-    const idea = { title: 'One chance', pitch: 'It opens low.' };
-    expect(askFor(idea, ' and short ')).toBe('One chance: It opens low.\n\nand short');
-    expect([askFor(idea, ''), askFor(null, 'Mine')]).toEqual(['One chance: It opens low.', 'Mine']);
+    expect(proposalSchema.safeParse({ say: '', ops: [{ op: 'explode' }] }).success).toBe(false);
   });
   it('undoes and redoes', () => {
     let h = commit(commit(history(1), 2), 3);
@@ -390,6 +382,97 @@ describe('the publish kit', () => {
       ['Reddit', 'one\ntwo', 7, 40000],
     ]);
     expect(tagCount('')).toBe(0);
+    expect(fillIn('By [A B] and [C D]', { '[A B]': ' $& ', '[C D]': ' ' })).toBe('By $& and [C D]');
     expect(readCopy('odd.md', '```\nopen').parts[0]?.text).toBe('open');
+  });
+  it('keeps what is said beside the texts, and the thumbnail Claude would use', () => {
+    const p = readCopy(
+      'youtube-x.md',
+      '# My film\n\n- **Video**: `videos/x.mp4`\n- Thumbnail: `miniatures/b.jpg`, then `miniatures/a.jpg`\n- Made for kids: no\n\n## Titles\n1. One\n\n## Licences\nThe music is original.\n\n## Tags\n```\na\n```\n',
+    );
+    expect(p.pick).toBe('miniatures/b.jpg');
+    expect(p.notes).toBe(
+      '- Thumbnail: `miniatures/b.jpg`, then `miniatures/a.jpg`\n- Made for kids: no\n\n## Licences\nThe music is original.',
+    );
+    expect(readCopy('y.md', '# Y\n\n`miniatures/a.jpg`\n')).toMatchObject({ pick: null });
+    expect(readCopy('z.md', '# Z\n\n## Tags\n```\na\n```\n').notes).toBe('');
+  });
+});
+
+describe('looking at changes before they are taken', () => {
+  const film = (): Cut =>
+    withIds(
+      edlSchema.parse({
+        intro: { seg: 'a', in: 0, out: 6, title: 'Home' },
+        clips: [
+          { seg: 'a', in: 10, out: 20, phase: 'Taxi' },
+          { seg: 'a', in: 30, out: 50, phase: 'Climb', title: 'Up' },
+        ],
+        outro: { seg: 'a', in: 80, out: 90, title: 'There' },
+      }),
+    );
+  const why = 'x';
+  it('knows a change that changes nothing', () => {
+    const says = (op: Op) => changesFilm(film(), op);
+    expect(
+      says({ op: 'change', clip: 'c2', set: { title: 'Up', pip: 'auto', speed: 1 }, why }),
+    ).toBe(false);
+    expect(says({ op: 'remove', clip: 'gone', why })).toBe(false);
+    expect(says({ op: 'move', clip: 'c2', after: 'c1', why })).toBe(false);
+    expect(says({ op: 'change', clip: 'c2', set: { title: 'Higher' }, why })).toBe(true);
+    expect(says({ op: 'change', clip: 'outro', set: { out: 88 }, why })).toBe(true);
+  });
+  it('tells the problems a change would bring, and not those that are there already', () => {
+    const best = [{ id: 'a@30', seg: 'a', t0: 31, t1: 49, title: 'The wing' }];
+    const ops: Op[] = [
+      { op: 'change', clip: 'c1', set: { speed: 4 }, why },
+      { op: 'change', clip: 'c2', set: { speed: 4 }, why },
+      { op: 'change', clip: 'c2', set: { out: 40 }, why },
+      { op: 'change', clip: 'c1', set: { out: 200 }, why },
+    ];
+    const found = reviewOps(film(), ops, { a: 100 }, best).map((p) => p.length);
+    expect(found).toEqual([0, 2, 1, 1]);
+    // The film has already lost that shot.
+    const without = { ...film(), clips: film().clips.slice(0, 1) };
+    expect(reviewOps(without, [ops[0]!], { a: 100 }, best)).toEqual([[]]);
+  });
+  it('knows which film shows a change, and where', () => {
+    const add = (out: number): Op => ({
+      op: 'add',
+      after: 'c1',
+      set: { seg: 'a', in: 60, out },
+      why,
+    });
+    const seen = seenAt(film(), [
+      { op: 'change', clip: 'intro', set: { out: 5 }, why },
+      { op: 'change', clip: 'c1', set: { out: 15 }, why },
+      { op: 'remove', clip: 'c1', why },
+      add(65),
+      add(70),
+    ]);
+    expect(seen.map((x) => `${x.side} ${x.clip}`)).toEqual([
+      'after intro',
+      'before c1', // a later step takes it out
+      'before c1',
+      'after c3',
+      'after c4',
+    ]);
+  });
+  it('counts the choices made since the house style was last looked at', () => {
+    const row = (did: 'asked' | 'accepted' | 'rejected' | 'learned') => ({
+      at: 1,
+      did,
+      what: '',
+      why: '',
+    });
+    expect(decided([row('accepted'), row('learned'), row('asked'), row('rejected')])).toBe(1);
+    expect(decided([row('accepted'), row('asked'), row('rejected')])).toBe(2);
+  });
+  it('goes as far after landing as was chosen', () => {
+    expect((['nothing', 'cut', 'critic'] as const).map(landingSteps)).toEqual([
+      [],
+      ['cut'],
+      ['cut', 'critic'],
+    ]);
   });
 });

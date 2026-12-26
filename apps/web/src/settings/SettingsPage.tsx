@@ -1,198 +1,152 @@
 import { useMutation } from '@tanstack/react-query';
-import { useState } from 'react';
-import { Link } from 'react-router';
-import { MODELS, type Settings } from '@flight-studio/core';
+import { useEffect } from 'react';
+import type { AppState } from '@flight-studio/core';
 import { call, queries, useAppState } from '../shared/api';
 import { AppearancePanel } from '../shared/Appearance';
+import { Checks, errorText, Fine, Key, Panel, Trouble } from '../shared/ui';
+import { change, changes, clashes, NOTHING, settle, useDraft, type Saved } from './draft';
+import { ClaudePart, FoldersPart, RecordingPart } from './parts';
 import { RemotePanel } from './RemotePanel';
-import { Checks, errorText, Field, Key, Panel, Trouble } from '../shared/ui';
 
-const MODEL: Record<(typeof MODELS)[number], string> = {
-  '': 'Claude Code’s own choice',
-  opus: 'Opus',
-  sonnet: 'Sonnet (costs less)',
-  haiku: 'Haiku (costs least)',
-  fable: 'Fable (most capable, costs most)',
+/** What each setting is called on this page. */
+const NAME: Partial<Record<keyof Saved, string>> = {
+  landing: 'When you land',
+  style: 'Your house style',
+  model: 'Model',
+  cap: 'Most one request may cost',
+  monthly: 'Tell me when a month passes',
+  library: 'Flights folder',
+  remoteCockpit: 'Remote Cockpit folder',
+  monitor: 'Monitor the game is on',
+  audioDevice: 'Sound device',
+  capture: 'Capture method',
+  appWindow: 'Position of the Remote Cockpit window',
 };
+
+/** How long "Settings saved" stays. */
+const SAID_MS = 5000;
 
 export function SettingsPage() {
   const state = useAppState().data;
-  if (!state) return null;
-  // Set elsewhere, at once: saving this form must not put them back.
-  const { remote: _remote, director: _director, ...saved } = state.settings;
-  return <Form saved={saved} key={JSON.stringify(saved)} />;
+  return state ? <Form state={state} /> : null;
 }
-type Saved = Omit<Settings, 'remote' | 'director'>;
 
-function Form({ saved }: { saved: Saved }) {
-  const state = useAppState().data;
-  const [s, setS] = useState(saved);
-  const put = <K extends keyof Saved>(k: K, v: Saved[K]) => {
-    setS({ ...s, [k]: v });
-  };
+function Form({ state }: { state: AppState }) {
+  const { onPc, tools, settings: saved } = state;
+  const [draft, edit] = useDraft();
+  const mine = changes(draft, saved);
+  const changed = Object.keys(mine).length > 0;
   const save = useMutation({
-    mutationFn: () => call('PUT', '/api/settings', s),
-    onSuccess: () => queries.invalidateQueries(),
+    mutationFn: (sent: Partial<Saved>) => call('PUT', '/api/settings', sent),
+    onSuccess: async (_, sent) => {
+      await queries.invalidateQueries();
+      edit((d) => settle(d, sent));
+    },
   });
-  const changed = JSON.stringify(s) !== JSON.stringify(saved);
+  const twice = save.isPending ? [] : clashes(draft, saved);
+  const part = {
+    s: { ...saved, ...mine },
+    put: <K extends keyof Saved>(k: K, v: Saved[K]) => {
+      if (!save.isPending) save.reset();
+      edit((d) => change(d, saved, k, v));
+    },
+  };
+  useLeaving(changed);
+  useEffect(() => {
+    // A link from another page may lead to one part of this one.
+    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  }, []);
+  const done = save.isSuccess && !changed;
+  const { reset } = save;
+  useEffect(() => {
+    if (!done) return;
+    const t = setTimeout(reset, SAID_MS);
+    return () => {
+      clearTimeout(t);
+    };
+  }, [done, reset]);
   return (
     <main className="page">
-      <h1>Settings</h1>
+      <div className="head">
+        <h1>Settings</h1>
+        <nav className="on-page" aria-label="Parts of this page">
+          <a href="#claude">Claude</a>
+          <a href="#folders">Folders</a>
+          <a href="#recording">Recording</a>
+          <a href="#appearance">Appearance</a>
+          {onPc && <a href="#remote">Remote access</a>}
+          <a href="#computer">{onPc ? 'This computer' : 'The PC'}</a>
+        </nav>
+      </div>
       <form
-        className="two"
+        className="settings"
         onSubmit={(e) => {
           e.preventDefault();
-          save.mutate();
+          if (changed) save.mutate(mine);
         }}
       >
-        <div className="stack">
-          <Panel title="Folders">
-            <Field label="Flights folder">
-              <input
-                value={s.library}
-                onChange={(e) => {
-                  put('library', e.target.value);
-                }}
-                required
-                spellCheck={false}
-              />
-            </Field>
-            <Link className="key" to="/storage">
-              See what your flights take
-            </Link>
-            <Field label="Remote Cockpit folder" hint="Only needed to film the app too.">
-              <input
-                value={s.remoteCockpit}
-                onChange={(e) => {
-                  put('remoteCockpit', e.target.value);
-                }}
-                spellCheck={false}
-              />
-            </Field>
-          </Panel>
-          <Panel title="Recording">
-            <Field label="Monitor the game is on" hint="0 is the first monitor.">
-              <input
-                type="number"
-                min={0}
-                max={8}
-                value={s.monitor}
-                onChange={(e) => {
-                  put('monitor', Number(e.target.value));
-                }}
-              />
-            </Field>
-            <Field label="Sound device" hint="Part of the name of the device you hear the game on.">
-              <input
-                value={s.audioDevice}
-                onChange={(e) => {
-                  put('audioDevice', e.target.value);
-                }}
-              />
-            </Field>
-            <Field label="Capture method">
-              <select
-                value={s.capture}
-                onChange={(e) => {
-                  put('capture', e.target.value === 'gfxcapture' ? 'gfxcapture' : 'ddagrab');
-                }}
-              >
-                <option value="ddagrab">Whole screen (recommended)</option>
-                <option value="gfxcapture">Game window only (new)</option>
-              </select>
-            </Field>
-            <Field
-              label="Position of the Remote Cockpit window"
-              hint="Left and top in pixels, such as 1920,0. Empty: placed for you."
-            >
-              <input
-                value={s.appWindow}
-                pattern="(-?\d+,-?\d+)?"
-                onChange={(e) => {
-                  put('appWindow', e.target.value);
-                }}
-              />
-            </Field>
-          </Panel>
-          <Panel title="Claude">
-            <Field label="Model">
-              <select
-                value={s.model}
-                onChange={(e) => {
-                  const m = MODELS.find((x) => x === e.target.value);
-                  if (m !== undefined) put('model', m);
-                }}
-              >
-                {MODELS.map((m) => (
-                  <option key={m} value={m}>
-                    {MODEL[m]}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <label className="tick">
-              <input
-                type="checkbox"
-                checked={s.ideas}
-                onChange={(e) => {
-                  put('ideas', e.target.checked);
-                }}
-              />
-              <span>
-                Offer ideas by itself
-                <span className="quiet">
-                  When footage is ready, after a cut and after a render. Each is one small request.
-                  Off: only when you ask. It also waits when a month costs more than the amount
-                  below.
-                </span>
-              </span>
-            </label>
-            <Field
-              label="Most one request may cost, in dollars"
-              hint="Empty: no limit. A request that reaches it stops, and what it used still counts."
-            >
-              <input
-                type="number"
-                min={0.05}
-                step={0.05}
-                value={s.cap ?? ''}
-                onChange={(e) => {
-                  put('cap', e.target.value === '' ? null : Number(e.target.value));
-                }}
-              />
-            </Field>
-            <Field
-              label="Tell me when a month costs more than, in dollars"
-              hint="Empty: never. It only tells you, and stops nothing."
-            >
-              <input
-                type="number"
-                min={1}
-                step={1}
-                value={s.monthly ?? ''}
-                onChange={(e) => {
-                  put('monthly', e.target.value === '' ? null : Number(e.target.value));
-                }}
-              />
-            </Field>
-            <Link className="key" to="/usage">
-              See what Claude used
-            </Link>
-          </Panel>
-          {save.error && <Trouble>{errorText(save.error)}</Trouble>}
-          <Key type="submit" look="main" disabled={!changed || save.isPending}>
-            Save settings
-          </Key>
+        <div className="two">
+          <div className="stack">
+            <ClaudePart {...part} />
+            <FoldersPart {...part} onPc={onPc} />
+            <RecordingPart {...part} />
+          </div>
+          <div className="stack">
+            <AppearancePanel />
+            {onPc && <RemotePanel />}
+            <Panel title={onPc ? 'On this computer' : 'On the PC'} id="computer">
+              <Checks list={tools.filter((c) => c.state !== 'ok')} />
+              <Fine list={tools.filter((c) => c.state === 'ok')} />
+              <p className="quiet">Version {state.version}</p>
+            </Panel>
+          </div>
         </div>
-        <div className="stack">
-          <AppearancePanel />
-          <RemotePanel />
-          <Panel title="On this computer">
-            <Checks list={state?.tools ?? []} />
-            <p className="quiet">Version {state?.version}</p>
-          </Panel>
-        </div>
+        <p className="only-spoken" role="status">
+          {changed ? 'Not saved yet' : done ? 'Settings saved' : ''}
+        </p>
+        {(changed || done) && (
+          <div className="foot-bar">
+            {save.error && <Trouble>{errorText(save.error)}</Trouble>}
+            {twice.length > 0 && (
+              <p className="clash">
+                Also changed somewhere else since: {twice.map((k) => NAME[k] ?? k).join(', ')}. Save
+                keeps yours, Undo takes the other.
+              </p>
+            )}
+            <strong className="grow">{changed ? 'Not saved yet' : 'Settings saved'}</strong>
+            {changed && (
+              <>
+                <Key
+                  disabled={save.isPending}
+                  onClick={() => {
+                    edit(() => NOTHING);
+                    save.reset();
+                  }}
+                >
+                  Undo the changes
+                </Key>
+                <Key type="submit" look="main" disabled={save.isPending}>
+                  Save settings
+                </Key>
+              </>
+            )}
+          </div>
+        )}
       </form>
     </main>
   );
+}
+
+/** The browser asks before the page is closed with something unsaved. */
+function useLeaving(unsaved: boolean) {
+  useEffect(() => {
+    if (!unsaved) return;
+    const ask = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+    };
+    addEventListener('beforeunload', ask);
+    return () => {
+      removeEventListener('beforeunload', ask);
+    };
+  }, [unsaved]);
 }

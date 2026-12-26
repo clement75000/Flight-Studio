@@ -15,16 +15,22 @@ const newest = (paths: string[]) =>
   paths.filter((p) => existsSync(p)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0] ??
   null;
 
+/** Asked for again and again while a page is open, and each search stops the server until it is done. */
+const known = new Map<string, string>();
 function onPath(name: string): string | null {
+  const before = known.get(name);
+  if (before && existsSync(before)) return before;
+  known.delete(name);
   try {
-    return (
+    const found =
       execFileSync(windows ? 'where' : 'which', [name], {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'ignore'],
       })
         .split(/\r?\n/)[0]
-        ?.trim() || null
-    );
+        ?.trim() || null;
+    if (found) known.set(name, found);
+    return found;
   } catch {
     return null;
   }

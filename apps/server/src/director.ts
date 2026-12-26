@@ -82,16 +82,17 @@ export class Director {
     if (f) {
       // Leaving Auto ends the shot it is playing.
       if (mode !== 'auto' && f.memory.shot?.by === 'auto') f.camera.stop();
-      f.memory = { ...f.memory, mode, offer: null, others: [] };
+      f.memory = { ...f.memory, mode, offer: null };
       this.look();
     }
     this.changed();
   }
   play(id: string): void {
     const f = this.on();
-    if (f.memory.shot) throw new Refused(409, 'A shot is already playing.');
-    const go = playOffer(f.memory, Date.now(), id);
-    if (!go) throw new Refused(409, 'That shot no longer fits. Look at the new ones.');
+    if (f.memory.offer?.id !== id)
+      throw new Refused(409, 'That shot no longer fits. Look at the new one.');
+    const go = playOffer(f.memory, Date.now());
+    if (!go) throw new Refused(409, 'A shot is already playing.');
     f.memory = go.memory;
     this.carryOut(f, go.order);
     this.changed();

@@ -1,37 +1,33 @@
 import { useState } from 'react';
 import {
-  clipSeconds,
   isDrawn,
   letGo,
-  moveBy,
   patchClip,
   PHASES,
-  removeClip,
-  trim,
   type Bookend,
   type Clip,
   type Cut,
   type FlightView,
   type Problem,
 } from '@flight-studio/core';
-import { clock, readClock } from '../shared/format';
 import { Field, Key, Panel } from '../shared/ui';
+import type { Edits } from './edits';
 import { useEditor } from './editor';
-import { clipName } from './names';
-import type { Player } from './player';
+import { nameIn } from './names';
 
+/** Everything about the selected clip but its edges, which are in the row under the picture. */
 export function Inspector({
   v,
   cut,
-  p,
   problems,
+  move,
+  remove,
 }: {
   v: FlightView;
   cut: Cut;
-  p: Player;
   problems: readonly Problem[];
-}) {
-  const { selected, edit, select } = useEditor();
+} & Pick<Edits, 'move' | 'remove'>) {
+  const { selected, edit } = useEditor();
   const clip = cut.clips.find((c) => c.id === selected);
   const name = selected === 'outro' ? 'outro' : 'intro';
   const mine = problems.filter((x) => (clip ? x.clip === clip.id : x.clip === null));
@@ -75,18 +71,6 @@ export function Inspector({
             }}
           />
         )}
-        <Edges
-          key={name}
-          c={end}
-          length={v.takes.find((t) => t.seg === end.seg)?.seconds ?? Infinity}
-          set={(edge, at, max) => {
-            set(
-              edge === 'in'
-                ? { in: Math.max(0, Math.min(at, end.out - 1)) }
-                : { out: Math.min(max, Math.max(at, end.in + 1)) },
-            );
-          }}
-        />
       </Panel>
     );
   }
@@ -94,9 +78,12 @@ export function Inspector({
     edit((c) => patchClip(c, clip.id, patch as Partial<Clip>));
   };
   const at = cut.clips.indexOf(clip);
-  const taxi = /taxi/i.test(cut.clips.slice(0, at + 1).findLast((c) => c.phase)?.phase ?? '');
+  // Only taxi may be played faster. A clip that is anyway can be put right here.
+  const speeds =
+    /taxi/i.test(cut.clips.slice(0, at + 1).findLast((c) => c.phase)?.phase ?? '') ||
+    (clip.speed ?? 1) > 1;
   return (
-    <Panel title={clipName(v, clip)} className="inspector">
+    <Panel title={nameIn(v, cut, clip.id)} className="inspector">
       {clip.why && <p>{clip.why}</p>}
       {notes}
       <Text
@@ -113,15 +100,6 @@ export function Inspector({
           set({ sub: t || undefined });
         }}
       />
-      <Edges
-        key={clip.id}
-        c={clip}
-        length={v.takes.find((t) => t.seg === clip.seg)?.seconds ?? Infinity}
-        set={(edge, to, max) => {
-          edit((c) => trim(c, clip.id, edge, to, max));
-          p.show({ kind: 'film', at: p.placed.find((x) => x.id === clip.id)?.from ?? 0 });
-        }}
-      />
       <div className="pair">
         <Field label="Phase starts here">
           <select
@@ -136,7 +114,7 @@ export function Inspector({
             ))}
           </select>
         </Field>
-        {taxi && (
+        {speeds && (
           <Field label="Speed">
             <select
               value={clip.speed ?? 1}
@@ -173,29 +151,31 @@ export function Inspector({
           </Field>
         )}
       </div>
-      <div className="row wrap">
+      <div className="inspector-keys">
         <Key
+          aria-label="Move earlier"
+          title="Move earlier (Alt + ←)"
           disabled={at === 0}
           onClick={() => {
-            edit((c) => moveBy(c, clip.id, -1));
+            move(-1, clip.id);
           }}
         >
-          Move earlier
+          ← Move
         </Key>
         <Key
+          aria-label="Move later"
+          title="Move later (Alt + →)"
           disabled={at === cut.clips.length - 1}
           onClick={() => {
-            edit((c) => moveBy(c, clip.id, 1));
+            move(1, clip.id);
           }}
         >
-          Move later
+          Move →
         </Key>
-        <span className="grow" />
         <Key
-          look="quiet"
+          title="Remove (Delete)"
           onClick={() => {
-            edit((c) => removeClip(c, clip.id));
-            select(cut.clips[at + 1]?.id ?? cut.clips[at - 1]?.id ?? 'intro');
+            remove(clip.id);
           }}
         >
           Remove
@@ -227,74 +207,5 @@ function Text({ label, value, save }: { label: string; value: string; save: (v: 
         }}
       />
     </Field>
-  );
-}
-
-function Edges({
-  c,
-  length,
-  set,
-}: {
-  c: { in: number; out: number; speed?: number | undefined };
-  length: number;
-  set: (edge: 'in' | 'out', at: number, max: number) => void;
-}) {
-  return (
-    <div className="edges">
-      {(['in', 'out'] as const).map((edge) => (
-        <Edge
-          key={edge}
-          name={edge === 'in' ? 'Starts at' : 'Ends at'}
-          value={c[edge]}
-          set={(at) => {
-            set(edge, at, length);
-          }}
-        />
-      ))}
-      <p className="quiet">
-        Lasts <span className="time">{clock(clipSeconds(c), true)}</span>
-      </p>
-    </div>
-  );
-}
-function Edge({ name, value, set }: { name: string; value: number; set: (at: number) => void }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const done = () => {
-    const t = draft === null ? null : readClock(draft);
-    if (t !== null) set(t);
-    setDraft(null);
-  };
-  return (
-    <div className="edge" role="group" aria-label={name}>
-      <Key
-        aria-label={`${name}: one second earlier`}
-        onClick={() => {
-          set(value - 1);
-        }}
-      >
-        −1 s
-      </Key>
-      <Field label={name}>
-        <input
-          className="time"
-          value={draft ?? clock(value, true)}
-          onChange={(e) => {
-            setDraft(e.target.value);
-          }}
-          onBlur={done}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') done();
-          }}
-        />
-      </Field>
-      <Key
-        aria-label={`${name}: one second later`}
-        onClick={() => {
-          set(value + 1);
-        }}
-      >
-        +1 s
-      </Key>
-    </div>
   );
 }

@@ -92,9 +92,9 @@ it('answers in the same session, and only proposes changes to the film', async (
   expect((await s.view(id)).proposal).toBeNull();
   expect((await reply(c.id, 'Then a shorter taxi')).state).toBe('done');
   const v = await s.view(id);
-  expect(v.proposal?.ways.map((w) => w.ops.length)).toEqual([2, 1]);
+  expect(v.proposal?.ops).toHaveLength(2);
   expect(readFileSync(join(folder, 'edl.json'), 'utf8')).toBe(cut);
-  expect((await read(c.id)).items.at(-2)).toMatchObject({ t: 'offer', changes: 2, ways: 2 });
+  expect((await read(c.id)).items.at(-2)).toMatchObject({ t: 'offer', changes: 2 });
   // Running totals are taken off: each request cost the same.
   expect(v.spent.rows.map((r) => r.cost)).toEqual([0.25, 0.25, 0.25, 0.25]);
   const [cutAsk, , , last] = asked();

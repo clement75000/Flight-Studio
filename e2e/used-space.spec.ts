@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { data, door } from './data.ts';
 
-const data = resolve('.data/e2e');
 const library = join(data, 'flights');
 const shot = (page: Page, name: string) =>
   page.screenshot({ path: `test-results/shots/${name}.png`, fullPage: true });
@@ -24,7 +24,7 @@ test('shows what flights take, frees it, and deletes one', async ({ page, baseUR
     'yuv420p',
   ];
   execFileSync(ffmpeg, ['-v', 'error', '-y', ...film, source]);
-  await page.goto(`/?key=${readFileSync(join(data, 'key'), 'utf8').trim()}`);
+  await page.goto(door());
   const settings = await page.request.put('/api/settings', {
     data: { library },
     headers: { origin: baseURL ?? '' },
@@ -61,15 +61,14 @@ test('shows what flights take, frees it, and deletes one', async ({ page, baseUR
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.unroute('**/api/storage/opening');
   await page.getByRole('button', { name: 'Open', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Which film is it?' })).toBeVisible({
-    timeout: 60_000,
-  });
+  await expect(page.getByRole('heading', { name: 'First cut' })).toBeVisible({ timeout: 60_000 });
 
   await page.goto('/');
-  await expect(page.locator('.flights li').filter({ hasText: title })).toContainText('3 MB');
   await shot(page, '14-flights');
   await page.getByRole('link', { name: 'See what takes space' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: title })).toContainText('3 MB');
   const fjords = page.getByRole('listitem').filter({ hasText: 'Fjords' });
+  await page.getByRole('button', { name: 'What takes the space in Fjords' }).click();
   await expect(fjords.getByText('shared with the original, no extra space')).toBeVisible();
   await page.getByRole('button', { name: 'Free up space in Fjords' }).click();
   const ask = page.getByRole('region', { name: 'Free up space in Fjords' });
@@ -112,7 +111,7 @@ test('shows what flights take, frees it, and deletes one', async ({ page, baseUR
   await page.keyboard.press('Enter');
   await expect(page.getByText(/freed in Fjords/)).toBeVisible();
   await expect(fjords.getByText('Its editing files were removed.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Free up space in Fjords' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Free up space in Fjords' })).toHaveCount(0);
   expect(existsSync(source)).toBe(true);
   await shot(page, '14-storage-freed');
   await fjords.getByRole('link', { name: 'Fjords' }).click();
@@ -121,9 +120,7 @@ test('shows what flights take, frees it, and deletes one', async ({ page, baseUR
   await expect(page.getByText('It opens again once')).toBeVisible();
   await page.getByRole('link', { name: 'Log', exact: true }).click();
   await page.getByRole('button', { name: 'Make them again' }).click();
-  await expect(page.getByRole('heading', { name: 'Which film is it?' })).toBeVisible({
-    timeout: 60_000,
-  });
+  await expect(page.getByRole('heading', { name: 'First cut' })).toBeVisible({ timeout: 60_000 });
 
   await page.goto('/storage');
   await page.getByRole('button', { name: `Delete ${title}` }).click();

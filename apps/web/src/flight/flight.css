@@ -1,4 +1,4 @@
-/* The frame of one flight, its log and its publish kit. */
+/* The frame of one flight, and its log. */
 .flight {
   flex: 1;
   display: flex;
@@ -27,16 +27,17 @@ input.title:not([type]) {
   border-color: transparent;
   font-size: var(--text-xl);
   font-weight: 650;
+  border-block-end-color: var(--line); /* it can be written in */
   padding-inline-start: 0;
   text-overflow: ellipsis;
 }
 input.title:not([type]):focus {
   background: var(--well);
+  border-color: var(--edge);
   padding-inline-start: var(--space-3);
 }
 .cost {
   position: relative;
-  min-width: 100px;
 }
 .cost summary {
   justify-content: flex-end;
@@ -54,6 +55,73 @@ input.title:not([type]):focus {
   background: var(--screen);
   color-scheme: dark; /* the video's own controls lie on the picture */
 }
+/* The picture and how good it is, and beside it what to do next, with the moments in a scroll of their own under
+   it. The moments take the height that is left, so choosing one never moves the picture away. */
+.log {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(300px, 30cqi, 400px);
+  gap: var(--space-4) var(--space-6);
+}
+.log-main,
+.log-side,
+.log-moments {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.log-main {
+  position: sticky;
+  inset-block-start: var(--space-2);
+  align-self: start;
+}
+.log-side {
+  gap: var(--space-4);
+}
+.log-moments {
+  flex: 1;
+}
+.log-moments select {
+  width: auto;
+}
+.log:has(> .log-side:empty) {
+  display: block;
+}
+.log-place {
+  aspect-ratio: 16 / 9;
+  max-height: 68dvh;
+  justify-content: center;
+}
+.log-side:empty,
+.log:has(> .log-side:empty) .log-place {
+  aspect-ratio: auto;
+}
+.log-quality {
+  gap: var(--space-2) var(--space-4);
+}
+.log-quality > .grow {
+  flex: 1 1 240px;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.sign.ok {
+  background: none;
+  color: var(--ink);
+  box-shadow: var(--hairline) var(--edge);
+}
+.sign.warn {
+  background: var(--key);
+  color: var(--ink);
+}
+.moments {
+  flex: 1 1 0;
+  min-height: 240px;
+  overflow: auto;
+}
+.moments:empty {
+  display: none;
+}
 .moments button {
   display: flex;
   gap: var(--space-4);
@@ -61,6 +129,14 @@ input.title:not([type]):focus {
   min-height: var(--target);
   padding: var(--space-2) var(--space-3);
   text-align: start;
+  overflow-wrap: anywhere;
+}
+.moments button > :not(.time, .sign) {
+  flex: 1;
+  min-width: 0;
+}
+.moments button:focus-visible {
+  outline-offset: -3px;
 }
 .moments button[aria-current='true'] {
   background: var(--picked);
@@ -92,6 +168,33 @@ input.title:not([type]):focus {
   border-radius: var(--radius-s);
   overflow: hidden;
 }
+/* Its phases above it, and the moments of the list on it. */
+.flight-strip.marked .profile {
+  position: absolute;
+  inset-block: 22px 0;
+  height: calc(100% - 22px);
+}
+/* A name that has no room goes to a second line, which is out of sight. */
+.phase.fits {
+  display: flex;
+  flex-wrap: wrap;
+  height: 1.5em;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.phase.fits::before {
+  content: '';
+  width: 1px;
+  height: 100%;
+}
+.spot {
+  position: absolute;
+  bottom: 0;
+  width: 2px;
+  height: 10px;
+  translate: -1px;
+  background: var(--edge);
+}
 .flight-strip input {
   position: absolute;
   inset: 0;
@@ -114,30 +217,49 @@ input.title:not([type]):focus {
   pointer-events: none;
 }
 
-.pictures {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr));
-  gap: var(--space-2);
+/* One column: the picture stays in sight above the moments. */
+@container page (max-width: 840px) {
+  .log {
+    display: flex;
+    flex-direction: column;
+  }
+  .log-main {
+    display: contents;
+  }
+  .log .screen {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: var(--layer-raised);
+    max-height: 40dvh;
+    box-shadow: 0 0 0 var(--space-2) var(--suite);
+  }
+  .log-moments,
+  .moments {
+    flex: none;
+    min-height: 0;
+    overflow: visible;
+  }
+  .moments button {
+    scroll-margin-block: 44dvh var(--space-4);
+  }
 }
-.pictures button {
-  display: block;
-  width: 100%;
-  border-radius: 0;
-  background: var(--well);
+/* A phone on its side has room for the picture beside them, but not above. */
+@media (max-height: 500px) {
+  @container page not (max-width: 700px) {
+    .log {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .log-main {
+      display: flex;
+    }
+    .log .screen {
+      position: static;
+      max-height: 68dvh;
+      box-shadow: none;
+    }
+  }
 }
-.pictures img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-}
-.part {
-  align-items: flex-start;
-}
-.part .sign {
-  margin-inline-end: var(--space-1);
-}
-
 @container page (max-width: 700px) {
   .flight-bar {
     flex-wrap: wrap;

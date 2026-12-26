@@ -1,8 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import type { DirectorMode, DirectorView } from '@flight-studio/core';
 import { post, queries, useNow } from '../shared/api';
 import { clock } from '../shared/format';
-import { errorText, Key, Trouble } from '../shared/ui';
+import { Key } from '../shared/ui';
+import { refused } from './wrong';
 
 const NAMES: Record<DirectorMode, string> = { off: 'Off', suggest: 'Suggest', auto: 'Auto' };
 
@@ -14,16 +16,30 @@ export function Camera({ d }: { d: DirectorView }) {
       post(`/api/director/${what}`, body),
     onSettled: () => queries.invalidateQueries(),
   });
+  const { error, reset } = tell;
+  // It was about a shot that is gone by then.
+  useEffect(() => {
+    if (!error) return;
+    const t = setTimeout(reset, 8000);
+    return () => {
+      clearTimeout(t);
+    };
+  }, [error, reset]);
+  // Pressed twice, it is asked once. The key isn't taken away for that: it would flicker and lose the focus.
+  const ask = (what: string, body?: object) => {
+    if (!tell.isPending) tell.mutate({ what, ...(body ? { body } : {}) });
+  };
   const { playing, offer } = d;
-  // The pilot chooses, or Auto tells what it will play.
-  const choosing = d.mode === 'suggest' && !playing;
-  const planned = d.mode === 'auto' && offer?.planned;
-  const card = playing ? 'filming' : planned ? 'planned' : '';
+  const auto = d.mode === 'auto';
+  const card = playing ? 'filming' : offer?.planned ? 'planned' : '';
+  const next =
+    auto && offer && !playing
+      ? [d.text, d.next !== null && `Plays in ${clock(Math.max(0, d.next - now) / 1000)}`]
+          .filter(Boolean)
+          .join(' ')
+      : '';
   return (
-    <section
-      className={`panel camera ${card} ${d.mode === 'suggest' ? 'choosing' : ''}`}
-      aria-label="Camera"
-    >
+    <section className={`panel camera ${card}`} aria-label="Camera">
       <header className="panel-head">
         <h2>Camera</h2>
         <div className="tabs" role="group" aria-label="Who moves the camera">
@@ -33,7 +49,7 @@ export function Camera({ d }: { d: DirectorView }) {
               type="button"
               aria-pressed={d.mode === mode}
               onClick={() => {
-                tell.mutate({ what: 'mode', body: { mode } });
+                ask('mode', { mode });
               }}
             >
               {NAMES[mode]}
@@ -41,84 +57,74 @@ export function Camera({ d }: { d: DirectorView }) {
           ))}
         </div>
       </header>
-      <div className="camera-says" role="status">
-        {choosing && offer ? (
-          <div className="shots" role="group" aria-label="Choose a shot">
-            {[offer, ...d.others].map((o) => (
-              <button
-                key={o.id}
-                type="button"
-                className={o.planned ? 'planned' : ''}
-                disabled={tell.isPending}
+      {d.mode === 'off' && !playing ? (
+        <p role="status">{error ? refused(error) : 'The camera is yours for the whole flight.'}</p>
+      ) : (
+        <>
+          <div className="camera-says">
+            <div role="status">
+              {error ? (
+                <p className="alone">{refused(error)}</p>
+              ) : playing ? (
+                <strong>{playing.title}</strong>
+              ) : offer ? (
+                <>
+                  <strong>
+                    {offer.title} <span className="quiet time">{Math.round(offer.seconds)} s</span>
+                  </strong>
+                  <p>{offer.why}</p>
+                </>
+              ) : (
+                <p className="alone">{d.text}</p>
+              )}
+            </div>
+            {/* The seconds are not read out one by one. */}
+            {playing ? (
+              <p className="camera-left">
+                Your view comes back in{' '}
+                <span className="time" role="timer">
+                  {clock(Math.ceil(playing.left))}
+                </span>
+              </p>
+            ) : (
+              <p className="quiet time">{next}</p>
+            )}
+          </div>
+          <div className="camera-keys">
+            {playing || auto ? (
+              <Key
+                big
+                disabled={!d.linked}
                 onClick={() => {
-                  tell.mutate({ what: 'play', body: { id: o.id } });
+                  ask('give-back');
                 }}
               >
-                <strong>
-                  <span className="only-spoken">Play </span>
-                  {o.title} <span className="quiet time">{Math.round(o.seconds)} s</span>
-                </strong>
-                <span className="quiet">{o.why}</span>
-              </button>
-            ))}
-          </div>
-        ) : playing ? (
-          <>
-            <strong>{playing.title}</strong>
-            <p>
-              Your view comes back in{' '}
-              <span className="time" role="timer">
-                {clock(Math.ceil(playing.left))}
-              </span>
-            </p>
-          </>
-        ) : offer ? (
-          <>
-            <strong>
-              {offer.title} <span className="quiet time">{Math.round(offer.seconds)} s</span>
-            </strong>
-            <p>{offer.why}</p>
-          </>
-        ) : (
-          <p>{d.mode === 'off' ? 'The camera is yours for the whole flight.' : d.text}</p>
-        )}
-      </div>
-      {d.mode === 'auto' && offer && !playing && (
-        <p className="quiet">
-          {d.text}{' '}
-          {d.next !== null && (
-            <>
-              Plays in <span className="time">{clock(Math.max(0, d.next - now) / 1000)}</span>
-            </>
-          )}
-        </p>
-      )}
-      {(d.mode !== 'off' || playing) && (
-        <div className="row camera-keys">
-          {(playing || d.mode === 'auto') && (
+                {playing ? 'Give the view back' : 'Leave me the view'}
+              </Key>
+            ) : (
+              <Key
+                big
+                {...(offer?.planned ? { look: 'pencil' as const } : {})}
+                disabled={!offer}
+                onClick={() => {
+                  if (offer) ask('play', { id: offer.id });
+                }}
+              >
+                Play this shot
+              </Key>
+            )}
             <Key
               big
-              look="main"
-              disabled={!d.linked}
+              disabled={!offer || playing !== null}
               onClick={() => {
-                tell.mutate({ what: 'give-back' });
+                ask('another');
               }}
             >
-              {playing ? 'Give the view back' : 'Leave me the view'}
+              Another one
             </Key>
-          )}
-          <Key
-            big
-            disabled={!offer || playing !== null || tell.isPending}
-            onClick={() => {
-              tell.mutate({ what: 'another' });
-            }}
-          >
-            {d.mode === 'suggest' ? 'Other shots' : 'Another one'}
-          </Key>
-        </div>
+          </div>
+        </>
       )}
-      {tell.error && <Trouble>{errorText(tell.error)}</Trouble>}
     </section>
   );
 }

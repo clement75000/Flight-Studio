@@ -1,7 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
-  layout,
   notShown,
   type Cut,
   type FlightView,
@@ -13,9 +12,9 @@ import { clock } from '../shared/format';
 import { errorText, Key, Panel, Trouble } from '../shared/ui';
 import { useEditor } from './editor';
 import { clipName } from './names';
-import type { Player } from './player';
+import { showClip } from './review';
 
-const useOrigin = (v: FlightView) =>
+export const useOrigin = (v: FlightView) =>
   useQuery({
     queryKey: [...keys.flight(v.id), 'origin-cut'],
     queryFn: () => call<OriginCut>('GET', `${flightUrl(v.id)}/origin-cut`),
@@ -40,6 +39,9 @@ const useAct = (v: FlightView) =>
         ),
       ),
   });
+
+/** The key that asked is gone: the keyboard goes on from the answer that changes nothing. */
+const toFocus = (key: HTMLButtonElement | null) => key?.focus();
 
 /** The folder this flight came from holds a cut: offers it. */
 export function OriginOffer({ v }: { v: FlightView }) {
@@ -71,10 +73,11 @@ export function OriginOffer({ v }: { v: FlightView }) {
             It takes the place of the cut you have here. Yours is kept, and you can put it back.
           </p>
           <div className="row wrap">
-            <Key look="main" disabled={act.isPending} onClick={bring}>
+            <Key disabled={act.isPending} onClick={bring}>
               Replace my cut
             </Key>
             <Key
+              ref={toFocus}
               onClick={() => {
                 setAsking(false);
               }}
@@ -85,6 +88,7 @@ export function OriginOffer({ v }: { v: FlightView }) {
         </>
       ) : (
         <Key
+          {...(v.cut ? {} : { look: 'main' as const })}
           disabled={act.isPending}
           onClick={() => {
             if (v.cut) setAsking(true);
@@ -103,16 +107,13 @@ export function BroughtNote({
   v,
   cut,
   problems,
-  p,
 }: {
   v: FlightView;
   cut: Cut;
   problems: readonly Problem[];
-  p: Player;
 }) {
   const origin = useOrigin(v);
   const act = useAct(v);
-  const { select, show } = useEditor();
   const b = origin?.brought;
   if (!b || b.seen) return null;
   const refused = b.engine && b.revision === v.revision ? b.engine : '';
@@ -151,13 +152,7 @@ export function BroughtNote({
                         look="quiet"
                         aria-label={`Show the clip: ${x.text}`}
                         onClick={() => {
-                          select(id);
-                          show('clip');
-                          p.pause();
-                          p.show({
-                            kind: 'film',
-                            at: layout(cut).find((c) => c.id === id)?.from ?? 0,
-                          });
+                          showClip(id);
                         }}
                       >
                         Show

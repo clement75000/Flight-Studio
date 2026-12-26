@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { OpeningRoom as Room } from '@flight-studio/core';
 import { keys, post } from '../shared/api';
-import { Trouble } from '../shared/ui';
+import { errorText, Trouble } from '../shared/ui';
 import { space } from './words';
 
 /** Before footage is opened: whether it is copied, and what editing it will take. */
@@ -15,14 +15,22 @@ export function OpeningRoom({
   /** Its cut comes too, with the opening, ending and pictures that needs. */
   cut: boolean;
 }) {
-  const { data: r } = useQuery({
+  const { data: r, error } = useQuery({
     queryKey: [...keys.storage, 'opening', path, takes, cut],
     queryFn: () => post<Room>('/api/storage/opening', { path, takes, cut }),
     enabled: takes.length > 0,
     placeholderData: (old) => old,
     retry: false,
   });
-  if (!r || !takes.length) return null;
+  if (!takes.length) return null;
+  if (error)
+    return (
+      <Trouble>
+        <strong>The room it needs is not known.</strong>
+        <p>{errorText(error)}</p>
+      </Trouble>
+    );
+  if (!r) return <p role="status">Looking whether it fits on the disk.</p>;
   const left = r.free === null ? '' : ` ${space(r.free)} are free on ${r.disk}.`;
   const words = (
     <>

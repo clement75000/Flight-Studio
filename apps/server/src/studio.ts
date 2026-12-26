@@ -5,39 +5,45 @@ import {
   readdirSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import {
+  changesFilm,
   checkCut,
   clipSchema,
   critiqueSchema,
+  describeOp,
   edlSchema,
+  FILM_SHEET,
+  findingSchema,
   forEngine,
-  ideasAnswerSchema,
   mayPropose,
   movesFor,
   nameChapters,
+  newChoices,
   PHASES,
-  planOfferSchema,
   proposalSchema,
   readCopy,
   shotPlanSchema,
+  styleOfferSchema,
   transcript,
   withIds,
   type Cut,
   type FlightView,
-  type IdeaStep,
-  type Phase,
-  type PlanOffer,
   type TakeInfo,
+  kitChoicesSchema,
   type Kit,
+  type KitChoices,
   type Move,
   type NextPlan,
+  type Proposal,
 } from '@flight-studio/core';
 import {
   contactSheets,
+  filmSheets,
   findCuts,
   findSpeech,
   makePreviews,
@@ -60,12 +66,13 @@ import {
   criticPrompt,
   firstCutPrompt,
   flightFacts,
-  ideasPrompt,
   notePrompt,
   publishPrompt,
   replyPrompt,
   shotPlanPrompt,
+  stylePrompt,
   talkPrompt,
+  type Around,
 } from './prompts';
 import { Refused, said } from './refused';
 import { checkRoom } from './room';
@@ -73,23 +80,6 @@ import { freeable, removeFiles } from './storage';
 
 const TRIES = 3;
 const SHEETS = 8;
-/** Three plans to choose from, made only of moves and phases there are. */
-const planAnswer = (phases: readonly Phase[], moves: readonly string[]) =>
-  z.object({
-    plans: z
-      .array(
-        z.object({
-          title: z.string().min(1),
-          say: z.string(),
-          beats: z
-            .array(z.object({ phase: z.enum(phases), move: z.enum(moves), why: z.string() }))
-            .min(1)
-            .max(40),
-        }),
-      )
-      .min(3)
-      .max(4),
-  });
 const plainClip = clipSchema
   .pick({
     seg: true,
@@ -117,6 +107,11 @@ const firstCutSchema = z.object({
   intro: end,
   clips: z.array(plainClip).min(1).max(120),
   outro: end,
+});
+
+/** What is asked of the critic now: every finding says what would mend it, even if nothing can. */
+const criticSchema = critiqueSchema.extend({
+  findings: z.array(findingSchema.required({ ops: true })).max(20),
 });
 
 /** A cut in words, for the conversation. */
@@ -292,12 +287,23 @@ export class Studio {
       );
     if (v.takes.length === 0 || v.takes.some((t) => !t.ready))
       throw new Refused(409, 'The footage is not ready yet.');
-    return { dir: v.folder, v, facts: flightFacts(v, this.cameraCuts(v.folder, v)) };
+    return {
+      dir: v.folder,
+      v,
+      facts: flightFacts(v, this.cameraCuts(v.folder, v), this.flights.plan(id)),
+    };
   }
   private withCut(id: string) {
     const r = this.ready(id);
     if (!r.v.cut) throw new Refused(409, 'Make a first cut before this.');
-    return { ...r, cut: r.v.cut };
+    const around: Around = {
+      facts: r.facts,
+      cut: r.v.cut,
+      style: this.config.settings.style,
+      brief: r.v.brief,
+      sheets: this.sheets(r.dir),
+    };
+    return { ...r, cut: r.v.cut, around };
   }
 
   /** Claude's first cut, checked by the edit engine and sent back until it passes. */
@@ -306,7 +312,7 @@ export class Studio {
     const t = this.config.tools;
     const sheets = await this.makeSheets(dir, v.takes, step);
     const lengths = Object.fromEntries(v.takes.map((x) => [x.seg, x.seconds]));
-    let text = firstCutPrompt(facts, sheets, wish.slice(0, 4000));
+    let text = firstCutPrompt(facts, sheets, wish.slice(0, 2000), this.config.settings.style);
     let session: Session | undefined;
     let problems = '';
     for (let n = 1; n <= TRIES; n++) {
@@ -350,11 +356,9 @@ export class Studio {
         }
         if (!problems) {
           this.flights.saveCut(id, cut, null);
-          this.flights.setMeta(id, { story });
+          this.flights.setMeta(id, { story, held: '', fresh: false });
           for (const f of ['proposal.json', 'critique.json', 'candidate.json'])
             rmSync(join(dir, 'studio', f), { force: true });
-          // The other films stay on offer: starting over with one of them is one press.
-          this.flights.setIdeas(id, { change: [], publish: [] });
           return;
         }
       }
@@ -366,37 +370,7 @@ export class Studio {
     );
   }
 
-  /** Ideas for a step, to choose from. Nothing is made until the user picks one, or brings their own. */
-  async ideas(id: string, of: IdeaStep, words: string, step: Step, talk: Talk): Promise<void> {
-    const { dir, v, facts } = of === 'story' ? this.ready(id) : this.withCut(id);
-    // The log says enough. Footage without flight data has only its pictures.
-    const blind = of === 'story' && !v.moments.some((m) => m.kind === 'flight');
-    const sheets = blind ? await this.makeSheets(dir, v.takes, step) : [];
-    step.say('Claude is looking for ideas', null);
-    const a = await ask(this.config, dir, {
-      flight: id,
-      what: 'Ideas',
-      text: ideasPrompt(of, {
-        facts,
-        cut: of === 'story' ? null : v.cut,
-        story: v.story,
-        sheets: sheets.flatMap((s) => s.files),
-        words,
-        before: v.ideas[of] ?? [],
-      }),
-      may: sheets.length ? 'look' : 'none',
-      schema: ideasAnswerSchema,
-      step,
-      talk,
-    });
-    const got = ideasAnswerSchema.safeParse(a.data);
-    if (!got.success) throw new Error('Claude answered without three ideas. Ask again.');
-    const { ideas } = got.data;
-    talk.say(ideas.map((i) => `1. **${i.title}.** ${i.pitch}`).join('\n'));
-    this.flights.setIdeas(id, { [of]: ideas });
-  }
-
-  /** Plans for the shots of the coming flight. The live director follows the one that is chosen. */
+  /** The shots Claude would film on the coming flight, for the live director to follow. */
   async planShots(words: string, moves: readonly Move[], step: Step, talk: Talk): Promise<void> {
     const dir = join(this.config.data, NEXT);
     mkdirSync(join(dir, 'studio'), { recursive: true });
@@ -406,7 +380,13 @@ export class Studio {
     ];
     if (!first)
       throw new Refused(409, 'No camera moves were found. Install Shot Director in the simulator.');
-    const answer = planAnswer(phases, [first, ...rest]);
+    const answer = z.object({
+      say: z.string(),
+      beats: z
+        .array(z.object({ phase: z.enum(phases), move: z.enum([first, ...rest]), why: z.string() }))
+        .min(1)
+        .max(40),
+    });
     const a = await ask(this.config, dir, {
       flight: 'next',
       what: 'Shot plan',
@@ -418,49 +398,22 @@ export class Studio {
     });
     const got = answer.safeParse(a.data);
     if (!got.success)
-      throw new Error('Claude answered with plans the studio can’t use. Try again.');
+      throw new Error('Claude answered with a plan the studio can’t use. Try again.');
     // A move in a phase where it can't be played would only be waited for in vain.
-    const plans: PlanOffer[] = got.data.plans
-      .map((p) => ({
-        ...p,
-        beats: p.beats.flatMap((b) => {
-          const m = movesFor(moves, b.phase).find((x) => x.id === b.move);
-          return m ? [{ ...b, title: m.title }] : [];
-        }),
-      }))
-      .filter((p) => p.beats.length);
-    if (!plans.length) throw new Error('None of the planned shots fits its phase. Try again.');
+    const beats = got.data.beats.flatMap((b) => {
+      const m = movesFor(moves, b.phase).find((x) => x.id === b.move);
+      return m ? [{ ...b, title: m.title }] : [];
+    });
+    if (!beats.length) throw new Error('None of the planned shots fits its phase. Try again.');
     talk.say(
-      plans
-        .map((p) =>
-          [
-            `### ${p.title}`,
-            p.say,
-            p.beats.map((b) => `- **${b.phase}: ${b.title}.** ${b.why}`).join('\n'),
-          ].join('\n\n'),
-        )
-        .join('\n\n'),
+      [got.data.say, beats.map((b) => `- **${b.phase}: ${b.title}.** ${b.why}`).join('\n')].join(
+        '\n\n',
+      ),
     );
-    writeWhole(join(dir, 'studio', 'plans.json'), JSON.stringify(plans, null, 2));
-    rmSync(join(dir, 'studio', 'shotplan.json'), { force: true });
-  }
-  /** The plans to choose from, until a recording starts. */
-  plans(): PlanOffer[] {
-    const r = z
-      .array(planOfferSchema)
-      .safeParse(readJson(join(this.config.data, NEXT, 'studio', 'plans.json')));
-    return r.success ? r.data : [];
-  }
-  /** The live director will follow this one; null is none of them. */
-  choosePlan(n: number | null): void {
-    const file = join(this.config.data, NEXT, 'studio', 'shotplan.json');
-    if (n === null) {
-      rmSync(file, { force: true });
-      return;
-    }
-    const plan = this.plans()[n];
-    if (!plan) throw new Refused(404, 'That plan is no longer there. Look at the new ones.');
-    writeWhole(file, JSON.stringify(shotPlanSchema.parse(plan), null, 2));
+    writeWhole(
+      join(dir, 'studio', 'shotplan.json'),
+      JSON.stringify({ say: got.data.say, beats }, null, 2),
+    );
   }
   /** That plan, until a recording takes it. */
   nextPlan(): NextPlan | null {
@@ -478,34 +431,75 @@ export class Studio {
   }
 
   async note(id: string, note: string, step: Step, talk: Talk): Promise<void> {
-    const { dir, facts, cut } = this.withCut(id);
+    const { dir, around } = this.withCut(id);
+    this.flights.addChoices(id, [{ did: 'asked', what: note.slice(0, 1000), why: '' }]);
     const a = await ask(this.config, dir, {
       flight: id,
       what: 'Note to the editor',
-      text: notePrompt(facts, cut, note.slice(0, 4000)),
-      may: 'none',
+      text: notePrompt(note.slice(0, 4000), around),
+      may: around.sheets.length ? 'look' : 'none',
       schema: proposalSchema,
       step,
       talk,
     });
-    this.propose(dir, a.data, talk);
+    this.propose(id, a.data, talk);
   }
   /** Changes to the film: kept for the user to accept, one by one. Nothing is changed here. */
-  private propose(dir: string, data: unknown, talk: Talk): void {
+  private propose(id: string, data: unknown, talk: Talk): void {
     const got = proposalSchema.safeParse(data);
     if (!got.success)
       throw new Error(
         'Claude proposed something the editor can’t do. Say it another way and try again.',
       );
-    const { say } = got.data;
-    const ways = got.data.ways.filter((w) => w.ops.length);
-    talk.say(
-      [say, ways.map((w) => `1. **${w.title}.** ${w.gives}`).join('\n')]
-        .filter(Boolean)
-        .join('\n\n'),
+    talk.say(got.data.say);
+    this.offer(id, got.data, talk);
+  }
+  /** An answer without changes leaves what already waits where it is. */
+  private offer(id: string, p: Proposal, talk: Talk): void {
+    const cut = this.flights.cut(id);
+    const ops = p.ops.filter((o) => cut && changesFilm(cut, o));
+    if (!ops.length) return;
+    writeWhole(
+      join(this.flights.folder(id), 'studio', 'proposal.json'),
+      JSON.stringify({ say: p.say, ops }, null, 2),
     );
-    writeWhole(join(dir, 'studio', 'proposal.json'), JSON.stringify({ say, ways }, null, 2));
-    if (ways.length) talk.offer(ways[0]?.ops.length ?? 0, ways.length);
+    talk.offer(ops.length);
+  }
+  /** What the user took and left of a proposal. The page changes the cut itself, as one step to undo. */
+  decide(id: string, accepted: readonly number[]): void {
+    const p = this.flights.proposal(id);
+    const cut = this.flights.cut(id);
+    if (!p || !cut) return;
+    this.flights.addChoices(
+      id,
+      p.ops.map((o, i) => ({
+        did: accepted.includes(i) ? 'accepted' : 'rejected',
+        what: describeOp(cut, o),
+        why: o.why,
+      })),
+    );
+    rmSync(join(this.flights.folder(id), 'studio', 'proposal.json'), { force: true });
+  }
+
+  /** What this flight says about the user's taste, as a new wording to take or leave. */
+  async learnStyle(id: string, step: Step, talk: Talk): Promise<void> {
+    const dir = this.flights.folder(id);
+    const choices = newChoices(this.flights.choices(id));
+    if (!choices.length) throw new Refused(409, 'There is nothing new to learn from here.');
+    const a = await ask(this.config, dir, {
+      flight: id,
+      what: 'House style',
+      text: stylePrompt(this.config.settings.style, choices),
+      may: 'none',
+      schema: styleOfferSchema,
+      step,
+      talk,
+    });
+    const got = styleOfferSchema.safeParse(a.data);
+    if (!got.success) throw new Error('Claude answered in a form the studio can’t use. Try again.');
+    talk.say(got.data.say);
+    writeWhole(join(dir, 'studio', 'style.json'), JSON.stringify(got.data, null, 2));
+    this.flights.addChoices(id, [{ did: 'learned', what: '', why: '' }]);
   }
 
   /**
@@ -529,7 +523,14 @@ export class Studio {
       what: kind === 'question' && !before ? 'Question' : 'Reply in a chat',
       text: on
         ? replyPrompt(kind, words, cut)
-        : talkPrompt(kind, words, { facts: flight?.facts ?? '', cut, sheets, before }),
+        : talkPrompt(kind, words, {
+            facts: flight?.facts ?? '',
+            cut,
+            sheets,
+            before,
+            style: this.config.settings.style,
+            brief: flight?.v.brief ?? '',
+          }),
       may: sheets.length ? 'look' : 'none',
       book: dir,
       step,
@@ -539,27 +540,29 @@ export class Studio {
     });
     if (!schema) return;
     const got = schema.safeParse(a.data);
-    if (got.success && !got.data.ways.some((w) => w.ops.length)) talk.say(got.data.say);
-    else this.propose(dir, a.data, talk);
+    if (got.success && got.data.ops.length)
+      this.flights.addChoices(id, [{ did: 'asked', what: words.slice(0, 1000), why: '' }]);
+    this.propose(id, a.data, talk);
   }
   private sheets(dir: string): string[] {
     const sheets = join(dir, 'studio', 'sheets');
     return existsSync(sheets)
       ? readdirSync(sheets)
-          .filter((n) => /^[\w.-]+\.jpg$/.test(n))
+          .filter((n) => /^[\w.-]+\.jpg$/.test(n) && !n.startsWith(FILM_SHEET))
           .slice(0, SHEETS * 2)
           .map((n) => `studio/sheets/${n}`)
       : [];
   }
 
   async critic(id: string, step: Step, talk: Talk): Promise<void> {
-    const { dir, facts, cut } = this.withCut(id);
+    const { dir, cut, around } = this.withCut(id);
+    const film = await filmSheets(this.config.tools, dir, cut, step);
     const a = await ask(this.config, dir, {
       flight: id,
       what: 'Critic',
-      text: criticPrompt(facts, cut),
-      may: 'none',
-      schema: critiqueSchema,
+      text: criticPrompt(around, film),
+      may: film.length ? 'look' : 'none',
+      schema: criticSchema,
       step,
       talk,
     });
@@ -571,6 +574,7 @@ export class Studio {
       ].join('\n\n'),
     );
     writeWhole(join(dir, 'studio', 'critique.json'), JSON.stringify(said, null, 2));
+    this.offer(id, { say: said.verdict, ops: said.findings.flatMap((f) => f.ops) }, talk);
   }
 
   async render(id: string, step: Step): Promise<void> {
@@ -601,10 +605,9 @@ export class Studio {
     writeWhole(join(dir, 'studio', 'rendered.json'), JSON.stringify({ revision }));
   }
 
-  /** The kit for the cut as it is now. A film that is missing or older than the cut is rendered first. */
-  async publish(id: string, angle: string, step: Step, talk: Talk): Promise<void> {
-    if (!this.flights.view(id).films.some((f) => f.current)) await this.render(id, step);
+  async publish(id: string, step: Step, talk: Talk): Promise<void> {
     const v = this.flights.view(id);
+    if (!v.films.length) throw new Refused(409, 'Render the film first.');
     const slug =
       v.title
         .normalize('NFKD')
@@ -619,7 +622,6 @@ export class Studio {
         v,
         slug,
         v.takes.some((t) => t.hasApp) ? 'remote-cockpit' : 'shot-director',
-        angle,
       ),
       may: 'publish',
       product: v.takes.some((t) => t.hasApp) ? 'remote-cockpit' : 'shot-director',
@@ -630,26 +632,46 @@ export class Studio {
       throw new Error('Claude ended without writing the texts. Try again.');
   }
 
+  /** What the user chose for posting. `publish/` stays as Claude made it. */
+  settleKit(id: string, choices: KitChoices): void {
+    writeWhole(this.choicesFile(id), JSON.stringify(choices, null, 2));
+  }
+  private choicesFile = (id: string) => join(this.flights.folder(id), 'studio', 'kit.json');
+
   kit(id: string): Kit {
     const dir = join(this.flights.folder(id), 'publish');
     const read = (n: string) => readFileSync(join(dir, n), 'utf8');
-    const files = existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.md')) : [];
+    // The long film first: it is what the pictures and the film belong to.
+    const long = (n: string) => Number(!n.startsWith('youtube-'));
+    const files = (existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.md')) : []).sort(
+      (a, b) => long(a) - long(b) || a.localeCompare(b),
+    );
     const pictures = existsSync(join(dir, 'miniatures'))
       ? readdirSync(join(dir, 'miniatures'))
           .filter((n) => /\.(jpe?g|png)$/i.test(n))
           .sort()
       : [];
-    const pieces = files.filter((n) => n !== 'README.md').map((n) => readCopy(n, read(n)));
-    return {
-      // Every miniature is shown, named in the text or not.
-      pieces: pieces.map((p, i) => ({
+    const kept = kitChoicesSchema.safeParse(readJson(this.choicesFile(id)) ?? {});
+    const there = (f: string | null) => (f && existsSync(join(dir, f)) ? f : null);
+    const pieces = files
+      .filter((n) => n !== 'README.md')
+      .map((n) => readCopy(n, read(n)))
+      .map((p, i) => ({
         ...p,
-        pictures:
-          i === 0
-            ? pictures.map((n) => `miniatures/${n}`)
-            : p.pictures.filter((f) => existsSync(join(dir, f))),
-        video: p.video && existsSync(join(dir, p.video)) ? p.video : null,
-      })),
+        // Every miniature is shown, named in the text or not.
+        pictures: i === 0 ? pictures.map((n) => `miniatures/${n}`) : p.pictures.filter(there),
+        pick: there(p.pick),
+        video: there(p.video),
+      }));
+    // The kit has its own copy of the film it was made for.
+    const film = join(this.flights.folder(id), 'final.mp4');
+    const copy = pieces[0]?.video;
+    return {
+      pieces,
+      stale: Boolean(
+        copy && existsSync(film) && statSync(film).size !== statSync(join(dir, copy)).size,
+      ),
+      choices: kept.success ? kept.data : kitChoicesSchema.parse({}),
       index: files.includes('README.md') ? read('README.md') : '',
       problems: '',
     };

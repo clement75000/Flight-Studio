@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { settingsSchema, type Check, type Settings } from '@flight-studio/core';
 import { moveFolders, readMoves, type Found } from '@flight-studio/sim';
 import {
@@ -74,7 +74,11 @@ export class Config {
         `This setting can't be used: ${next.error.issues[0]?.path.join('.') ?? ''}`,
       );
     if (next.data.library) {
-      const dir = resolve(next.data.library);
+      // As File Explorer copies it, with quotes. Half a path would land inside the app's own folder.
+      const asked = next.data.library.trim().replace(/^"|"$/g, '');
+      if (!isAbsolute(asked))
+        throw new Refused(422, 'Give the whole path of the flights folder, such as D:\\Flights.');
+      const dir = resolve(asked);
       try {
         mkdirSync(dir, { recursive: true });
       } catch {
@@ -167,37 +171,10 @@ export class Config {
     if (!this.current.library) throw new Refused(409, 'Choose a folder for your flights first.');
     return this.current.library;
   }
-  /** Whether the flights folder can be used. One that was deleted is made again; a disk that is gone can't be. */
-  get libraryThere(): boolean {
-    const dir = this.current.library;
-    if (!dir) return false;
-    try {
-      mkdirSync(dir, { recursive: true });
-      return true;
-    } catch {
-      return false;
-    }
-  }
-  private libraryCheck(): Check {
-    const dir = this.current.library;
-    const name = 'Flights folder';
-    if (!dir)
-      return {
-        id: 'library',
-        name,
-        state: 'bad',
-        text: 'Not chosen yet',
-        fix: 'Choose a folder on a disk with room: a two-hour flight takes about 15 GB.',
-      };
-    return this.libraryThere
-      ? { id: 'library', name, state: 'ok', text: dir }
-      : {
-          id: 'library',
-          name,
-          state: 'bad',
-          text: `${dir} can’t be opened`,
-          fix: 'Connect the disk it is on, or choose another folder under Settings.',
-        };
+
+  /** The chosen flights folder is there: its disk may be unplugged. */
+  private get folder(): boolean {
+    return this.current.library !== '' && existsSync(this.current.library);
   }
 
   checks(): Check[] {
@@ -205,7 +182,19 @@ export class Config {
     const rc = isRemoteCockpit(this.current.remoteCockpit);
     const sound = this.mock || this.python !== null;
     return [
-      this.libraryCheck(),
+      {
+        id: 'library',
+        name: 'Flights folder',
+        state: this.folder ? 'ok' : 'bad',
+        text: this.current.library || 'Not chosen yet',
+        ...(this.folder
+          ? {}
+          : {
+              fix: this.current.library
+                ? 'This folder can’t be found. Connect its disk, or choose another folder under Settings.'
+                : 'Choose a folder on a disk with room: a two-hour flight takes about 15 GB.',
+            }),
+      },
       {
         id: 'ffmpeg',
         name: 'ffmpeg',
@@ -269,7 +258,7 @@ export class Config {
         text: rc ? this.current.remoteCockpit : 'Not found: you can still record the game alone',
         ...(rc
           ? {}
-          : { fix: 'Give the folder of a Remote-Cockpit checkout where pnpm install was run.' }),
+          : { fix: 'Give the folder where Remote Cockpit is installed and has run before.' }),
       },
     ];
   }
