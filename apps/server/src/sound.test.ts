@@ -1,5 +1,15 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { type Job, type Kit, type SoundView } from '@flight-studio/core';
@@ -158,6 +168,19 @@ it('takes in the user’s own files, by the page or by the folder', async () => 
   const fit = ran().findLast((r) => r.cmd === 'fit')!;
   expect(fit.rest.slice(-4)).toEqual(['--licence', 'cc-by', '--credit', 'Song by Ana']);
 }, 60_000);
+
+it('never adds a file through a folder that leads out of the flight', async () => {
+  const own = join(dir, 'music', 'own');
+  const away = join(s.tmp, 'away');
+  const wav = readFileSync(join(own, 'By hand.wav'));
+  mkdirSync(away);
+  renameSync(own, `${own}-kept`);
+  symlinkSync(away, own, 'junction');
+  expect((await send('x.wav', wav)).status).toBe(404);
+  expect(readdirSync(away)).toEqual([]);
+  unlinkSync(own);
+  renameSync(`${own}-kept`, own);
+});
 
 it('goes back to a film without music', async () => {
   await choose({ music: null });

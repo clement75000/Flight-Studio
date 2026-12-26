@@ -154,7 +154,11 @@ export class Flights {
 
   folder(id: string): string {
     if (!NAME.test(id)) throw new Refused(404, 'There is no such flight.');
-    const dir = join(this.config.library, id);
+    const library = resolve(this.config.library);
+    const dir = resolve(library, id);
+    // The name allows no way out; this holds even if that rule changes. A disk's root ends with its separator.
+    if (!dir.startsWith(library.endsWith(sep) ? library : library + sep))
+      throw new Refused(404, 'There is no such flight.');
     if (!existsSync(join(dir, 'studio', 'flight.json')))
       throw new Refused(404, 'There is no such flight.');
     return dir;

@@ -8,7 +8,7 @@ import {
   rmSync,
   statSync,
 } from 'node:fs';
-import { basename, extname, join } from 'node:path';
+import { basename, extname, join, resolve, sep } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { z } from 'zod';
@@ -231,7 +231,8 @@ export class Sound {
   ownFolder(id: string): string {
     const dir = join(this.flights.folder(id), 'music', 'own');
     mkdirSync(dir, { recursive: true });
-    return dir;
+    // A folder that is a link may lead anywhere.
+    return this.flights.file(id, join('music', 'own'));
   }
   /** Takes in a file of the user's, whole or not at all, and never over another. */
   async add(id: string, name: string, from: Readable): Promise<string> {
@@ -272,7 +273,9 @@ export class Sound {
       const base = clean.slice(0, -ext.length).trim().slice(0, 100);
       let to = `${base}${ext}`;
       for (let n = 2; existsSync(join(home, to)); n++) to = `${base} ${n}${ext}`;
-      renameSync(part, join(home, to));
+      const target = resolve(home, to);
+      if (!target.startsWith(home + sep)) throw new Refused(422, 'That file name can’t be used.');
+      renameSync(part, target);
       return `own/${to}`;
     } finally {
       this.arriving.delete(partName);
