@@ -28,6 +28,10 @@ export const FIRST_WORDS: Record<AskedKind, (words: string) => { title: string; 
     title: 'Narration',
     text: `Write what a voice says over this film.${w ? `\n\n${w}` : ''}`,
   }),
+  charts: () => ({
+    title: 'Charts',
+    text: 'Find the charts of this flight, and draw the route on them.',
+  }),
   publish: () => ({ title: 'Publish kit', text: 'Make the publish kit for the finished film.' }),
 };
 

@@ -30,6 +30,7 @@ const COSTS: Partial<Record<JobKind, string>> = {
   effects: 'Sound effects',
   shorts: 'Shorts',
   highlight: 'Highlight',
+  charts: 'Charts',
   publish: 'Publish kit',
   style: 'House style',
 };
@@ -144,6 +145,7 @@ function Head({ v }: { v: FlightView }) {
           <NavLink to={to} end>
             Log
           </NavLink>
+          <NavLink to={`${to}/charts`}>Charts</NavLink>
           <NavLink to={`${to}/cut`}>Cut</NavLink>
           <NavLink to={`${to}/sound`}>Sound</NavLink>
           <NavLink to={`${to}/shorts`}>Shorts</NavLink>
@@ -196,6 +198,7 @@ function Failure({ job, v }: { job: Job; v: FlightView }) {
       'shorts',
       'highlight',
       'short',
+      'charts',
     ].includes(job.kind) && !(footage && there);
   const now = whatNow(job, v);
   const costs = COSTS[job.kind];

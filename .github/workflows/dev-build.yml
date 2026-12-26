@@ -17,6 +17,7 @@ jobs:
         with: { node-version-file: .nvmrc }
       - run: pnpm install --frozen-lockfile
       - run: pnpm run package --name dev
+        env: { CHARTFOX_CLIENT_ID: '${{ vars.CHARTFOX_CLIENT_ID }}' }
       - shell: powershell
         run: ./tests/hangar.ps1 -Zip release/flight-studio-dev-hangar.zip
       - shell: bash

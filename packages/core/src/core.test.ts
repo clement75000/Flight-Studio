@@ -457,10 +457,12 @@ describe('looking at changes before they are taken', () => {
     expect(decided([row('accepted'), row('asked'), row('rejected')])).toBe(2);
   });
   it('goes as far after landing as was chosen', () => {
-    expect((['nothing', 'cut', 'critic'] as const).map(landingSteps)).toEqual([
+    expect((['nothing', 'cut', 'critic'] as const).map((c) => landingSteps(c))).toEqual([
       [],
       ['cut'],
       ['cut', 'critic'],
     ]);
+    expect(landingSteps('nothing', true)).toEqual([]);
+    expect(landingSteps('cut', true)).toEqual(['charts', 'cut']);
   });
 });

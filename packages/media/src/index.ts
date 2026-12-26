@@ -6,4 +6,5 @@ export * from './prepare';
 export * from './music';
 export * from './voice';
 export * from './shorts';
+export * from './charts';
 export type * from './recorder-config';

@@ -520,6 +520,7 @@ for (const [name, width, height] of [
       '/record',
       '/settings',
       flight,
+      `${flight}/charts`,
       `${flight}/cut`,
       `${flight}/sound`,
       `${flight}/sound?part=effects`,
@@ -567,3 +568,48 @@ for (const [name, width, height] of [
       ).toEqual([]);
     }
   });
+
+test('the charts were found after landing, and are the user’s to change', async ({ page }) => {
+  await enter(page);
+  await page.getByRole('link', { name: /Lisbon to Madeira/ }).click();
+  await page.getByRole('link', { name: 'Charts', exact: true }).click();
+  const charts = page.getByRole('region', { name: 'Charts of this flight' });
+  const row = (name: string) =>
+    charts.getByRole('listitem').filter({ has: page.getByRole('heading', { name, exact: true }) });
+  await expect(charts.getByRole('article')).toHaveCount(4);
+  await expect(row('Approach')).toContainText('The list has no approach chart for this runway.');
+  // This flight is a few seconds long, so no clip has room for one. That is said, and nothing changes.
+  await charts.getByRole('button', { name: 'Put all 4 in the film' }).click();
+  await expect(charts.getByRole('status')).toContainText('A chart needs a clip of six seconds');
+  await shot(page, 'charts');
+
+  // The user has a better one.
+  const own = {
+    name: 'Funchal parking.png',
+    mimeType: 'image/png',
+    buffer: await page.screenshot(),
+  };
+  await page.getByLabel('File for Replace: Arrival airport').setInputFiles(own);
+  await expect(row('Arrival airport')).toContainText('Your file');
+  await expect(row('Arrival airport').getByRole('article')).toHaveCount(1);
+  await page.getByLabel('File for Add a file: Approach').setInputFiles(own);
+  await expect(row('Approach')).toContainText('The route is not drawn on it yet.');
+
+  // Another runway: what was found for the old one goes, the user's files stay.
+  const flown = page.locator('.panel').filter({ hasText: 'What was flown' });
+  await flown.getByRole('group', { name: 'To' }).getByLabel('Runway').fill('99');
+  await expect(flown).toContainText('A runway has a number up to 36');
+  await flown.getByRole('group', { name: 'To' }).getByLabel('Runway').fill('23');
+  await flown.getByRole('button', { name: 'Only save' }).click();
+  await expect(row('Arrival route (STAR)')).toContainText('It was not looked for yet.');
+  await expect(row('Arrival airport')).toContainText('Your file');
+  await charts.getByRole('button', { name: 'Look for the missing charts' }).click();
+  await expect(row('Arrival route (STAR)').getByRole('article')).toHaveCount(1, {
+    timeout: 30_000,
+  });
+  await expect(row('Approach')).toContainText('The route is drawn on it.', { timeout: 30_000 });
+
+  await row('Approach').getByRole('button', { name: 'Remove: Approach' }).click();
+  await expect(row('Approach').getByRole('article')).toHaveCount(0);
+  await shot(page, 'charts-changed');
+});

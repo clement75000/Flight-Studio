@@ -1,0 +1,60 @@
+/* A chart beside what is known about it, in the order of the flight. */
+.charts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.chart {
+  flex-flow: row wrap;
+}
+.chart > a {
+  flex: 0 1 240px;
+}
+.chart > .stack {
+  flex: 1 1 280px;
+}
+.chart .published {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+}
+.chart img,
+.chart-on img {
+  display: block;
+  width: 100%;
+  object-fit: contain;
+  background: var(--screen);
+  border-radius: var(--radius-s);
+}
+.chart img {
+  aspect-ratio: 4 / 3;
+}
+.flown {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.flown > legend {
+  font-weight: 600;
+  margin-block-end: var(--space-2);
+}
+.fox-charts a {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: var(--target);
+}
+/* The chart over a clip, in the cutting room. */
+.chart-on {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.chart-on img {
+  flex: 0 1 120px;
+  width: 120px;
+  aspect-ratio: 1;
+}
+.chart-on > .grow {
+  flex-basis: 160px;
+}

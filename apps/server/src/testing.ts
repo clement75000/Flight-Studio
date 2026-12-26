@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import type { ChatEvent, FlightView, Job, LandingChoice } from '@flight-studio/core';
+import { ChartFox } from './chartfox';
 import { Chats } from './chats';
 import { Config } from './config';
 import { Director } from './director';
@@ -34,8 +35,11 @@ export class TestServer {
   links!: Links;
   studio!: Studio;
   landing!: Landing;
+  chartFox!: ChartFox;
   /** What Claude does by itself after a recording. Off, so a test asks for what it is about. */
   byItself: LandingChoice = 'nothing';
+  /** Whether it looks for the charts first. */
+  findsCharts = false;
   /** A second server over the same folders, with other parts. */
   server!: (other: Partial<Parts>) => Promise<FastifyInstance>;
   /** Whether a page is open. */
@@ -59,9 +63,12 @@ export class TestServer {
       FS_PYTHON: join(root, 'tests/fakes/python.mjs'),
     });
     this.config = new Config(root);
-    this.config.save({ landing: this.byItself });
+    this.config.save({ landing: this.byItself, charts: this.findsCharts });
     const flights = (this.flights = new Flights(this.config));
-    const studio = (this.studio = new Studio(this.config, flights));
+    const chartFox = (this.chartFox = new ChartFox(this.config, () => {}));
+    const studio = (this.studio = new Studio(this.config, flights, (f, kinds, signal) =>
+      chartFox.official(f, kinds, signal),
+    ));
     const chats = new Chats(this.config, flights, (e) => {
       this.told.push(e);
     });
@@ -113,6 +120,7 @@ export class TestServer {
       remote: this.remote,
       links: this.links,
       storage: new Storage(this.config, flights, this.jobs, this.recordings),
+      chartFox,
       web: join(this.tmp, 'web'),
       version: 'test',
       origins: [`http://${HOST}`],
@@ -124,6 +132,7 @@ export class TestServer {
   async stop() {
     this.recordings.close();
     this.links.close();
+    this.chartFox.end();
     this.director.close();
     await this.remote.close();
     await this.app.close();

@@ -1,4 +1,5 @@
 import {
+  CHART_NAMES,
   FITS,
   HIGHLIGHT,
   filmSeconds,
@@ -7,6 +8,7 @@ import {
   movesFor,
   MUSIC_STYLES,
   type CameraChanges,
+  type ChartKind,
   type ChatKind,
   type Choice,
   type Cut,
@@ -123,6 +125,7 @@ export function firstCutPrompt(
   sheets: readonly { seg: string; files: readonly string[]; every: number }[],
   wish: string,
   style = '',
+  charts: readonly ChartKind[] = [],
 ): string {
   return `You are the editor of a flight film made in Microsoft Flight Simulator. The pilot has landed and wants to watch a first cut they would be proud of.
 
@@ -130,7 +133,7 @@ First look at every contact sheet with Read: ${sheets.flatMap((s) => s.files).jo
 
 Then find the story: a question at the start, something at stake, a payoff. Choose moments that serve it and leave out the rest. A short flight makes 2 to 5 minutes, a long one up to 15.
 ${wish ? `\nThe pilot asks: ${wish}\n` : ''}
-${wants(style, '')}${RULES}
+${wants(style, '')}${RULES}${charts.length ? `\n12. The studio lays charts of the flight over the dimmed picture, 8 s each: ${charts.map((k) => CHART_NAMES[k]).join(', ')}. Leave each a calm clip of 9 to 12 s without a title or sub, from one camera, in its part: airport and departure charts in Taxi (or Climb), the arrival route in Descent, the approach chart in Approach, the arrival airport in Taxi in. Give those parts a phase.` : ''}
 
 ${facts}
 
@@ -367,7 +370,13 @@ ${choices
 "style" is the whole new house style. "say" tells the pilot in one or two sentences what you learned.`;
 }
 
-export function publishPrompt(v: FlightView, slug: string, product: string, credit = ''): string {
+export function publishPrompt(
+  v: FlightView,
+  slug: string,
+  product: string,
+  credit = '',
+  charts: readonly string[] = [],
+): string {
   return `/media:studio publish
 
 Make the publish kit for the finished film \`final.mp4\` in this folder (the project folder is the current folder, \`.\`; the edit is \`edl.json\`, its chapters are in \`final.chapters.txt\`). The slug is \`${slug}\`. Product profile: ${product}.
@@ -376,7 +385,7 @@ Make the publish kit for the finished film \`final.mp4\` in this folder (the pro
 - youtube-${slug}.md has the headings "Titles" (a numbered list of ten, the best first), "Description" (between --- lines, with the chapters) and "Tags" (in a code block).
 - Above those headings, name the thumbnail you would use, as \`Thumbnail: miniatures/<file>\`, then in a few short lines what to know before posting: YouTube's settings, licences, what you could not check.
 - ${product === 'remote-cockpit' ? 'The app on screen is Remote Cockpit.' : 'This film shows a flight, not a product: no product name, logo or download link in the thumbnails or the copy.'}
-${credit ? `- The film has music or sounds by somebody else. Their licences ask for this credit: put it in the description, word for word, each part on a line of its own: ${JSON.stringify(credit)}\n` : ''}- Nobody can answer you: decide, and leave what only the pilot knows (livery author, scenery) as a placeholder in capitals between brackets.
+${credit ? `- The film has music or sounds by somebody else. Their licences ask for this credit: put it in the description, word for word, each part on a line of its own: ${JSON.stringify(credit)}\n` : ''}${charts.length ? `- The film shows aeronautical charts. Credit who publishes them, in one line at the end of the description: ${JSON.stringify(`Charts: ${charts.join(', ')}. For simulation only.`)}\n` : ''}- Nobody can answer you: decide, and leave what only the pilot knows (livery author, scenery) as a placeholder in capitals between brackets.
 - State only what the edit, the log and the frames show. Never upload anything, and change nothing outside publish/ and package/.
 - Finish by running the skill's publish.mjs on this folder and fixing its faults.
 
