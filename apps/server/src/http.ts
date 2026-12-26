@@ -11,6 +11,7 @@ import {
   PERIODS,
   edlSchema,
   PING,
+  STYLE_TEXT,
   withIds,
   type AppState,
   type ChatEvent,
@@ -22,6 +23,7 @@ import { cutRoutes } from './cut-routes';
 import type { Director } from './director';
 import type { Flights } from './flights';
 import { HELD, type Jobs } from './jobs';
+import type { Landing } from './landing';
 import type { Links } from './links';
 import type { Recordings } from './recording';
 import type { Remote } from './remote';
@@ -30,7 +32,7 @@ import { checkRoom } from './room';
 import type { Storage } from './storage';
 import { storageRoutes } from './storage-routes';
 import type { Studio } from './studio';
-import { Usage } from './usage';
+import type { Usage } from './usage';
 import type { Talk } from './claude';
 
 export interface Parts {
@@ -40,6 +42,8 @@ export interface Parts {
   readonly recordings: Recordings;
   readonly studio: Studio;
   readonly chats: Chats;
+  readonly landing: Landing;
+  readonly usage: Usage;
   readonly director: Director;
   readonly remote: Remote;
   readonly links: Links;
@@ -240,6 +244,7 @@ export async function appRoutes(
   onPc: boolean,
 ): Promise<void> {
   const { config, flights, jobs, recordings, studio, chats, director, remote, links, storage } = p;
+  const { landing, usage } = p;
 
   // Nothing is written to a flight whose files are being removed.
   app.addHook('preHandler', (q, _r, done) => {
@@ -311,7 +316,7 @@ export async function appRoutes(
     );
     await storage.mayOpen(b.path, b.takes, b.cut);
     const id = flights.open(flights.inspect(b.path), b.takes, b.title, b.cut);
-    jobs.add(id, 'prepare', (s) => studio.prepare(id, s));
+    jobs.add(id, 'prepare', (s) => landing.prepare(id, s));
     return { id };
   });
 
@@ -321,9 +326,25 @@ export async function appRoutes(
     const b = parse(z.object({ cut: edlSchema, revision: z.string() }), q.body);
     return { revision: flights.saveCut(id, withIds(b.cut), b.revision) };
   });
-  app.delete('/api/flights/:id/proposal', (q) => {
+  app.post('/api/flights/:id/proposal/decide', (q) => {
     const { id } = parse(at, q.params);
-    rmSync(join(flights.folder(id), 'studio', 'proposal.json'), { force: true });
+    studio.decide(id, parse(z.object({ accepted: z.array(z.number()).max(60) }), q.body).accepted);
+    events.send(id);
+    return { ok: true };
+  });
+  app.post('/api/flights/:id/seen', (q) => {
+    const { id } = parse(at, q.params);
+    if (flights.meta(id).fresh) flights.setMeta(id, { fresh: false });
+    events.send(id);
+    return { ok: true };
+  });
+  /** Takes the new wording of the house style, as the user left it, or drops it. */
+  app.post('/api/flights/:id/style', (q) => {
+    const { id } = parse(at, q.params);
+    const { style } = parse(z.object({ style: z.string().max(STYLE_TEXT).nullable() }), q.body);
+    if (style !== null) config.save({ style });
+    rmSync(join(flights.folder(id), 'studio', 'style.json'), { force: true });
+    events.send('state');
     events.send(id);
     return { ok: true };
   });
@@ -332,18 +353,21 @@ export async function appRoutes(
   const text = z.object({ text: z.string().max(4000).default('') });
   type S = Parameters<Studio['prepare']>[1];
   const work = {
-    prepare: (id: string, s: S) => studio.prepare(id, s, true),
+    prepare: (id: string, s: S) => landing.prepare(id, s, true),
     render: (id: string, s: S) => studio.render(id, s),
   };
   const asked: Record<AskedKind, (id: string, w: string, s: S, t: Talk) => Promise<void>> = {
     cut: (id, w, s, t) => studio.firstCut(id, w, s, t),
     note: (id, w, s, t) => studio.note(id, w, s, t),
     critic: (id, _w, s, t) => studio.critic(id, s, t),
+    style: (id, _w, s, t) => studio.learnStyle(id, s, t),
     publish: (id, _w, s, t) => studio.publish(id, s, t),
   };
   app.post('/api/flights/:id/do/:kind', async (q) => {
     const { id, kind } = parse(
-      at.extend({ kind: z.enum(['prepare', 'cut', 'note', 'critic', 'render', 'publish']) }),
+      at.extend({
+        kind: z.enum(['prepare', 'cut', 'note', 'critic', 'render', 'publish', 'style']),
+      }),
       q.params,
     );
     const words = parse(text, q.body).text.trim();
@@ -356,6 +380,11 @@ export async function appRoutes(
     }
     // Each request to Claude is a conversation, kept from the moment it is asked for.
     jobs.check(id, kind);
+    if (kind === 'cut') {
+      // The user starts it: nothing more happens by itself, and what they wrote is what the film is about.
+      landing.forget(id);
+      if (words) flights.setMeta(id, { brief: words.slice(0, 2000) });
+    }
     const first = FIRST_WORDS[kind](words);
     const chat = chats.open(id, kind, first.title, first.text);
     return jobs.add(
@@ -367,7 +396,10 @@ export async function appRoutes(
   });
   chatRoutes(app, p);
   app.post('/api/jobs/:id/stop', (q) => {
-    jobs.stop(parse(at, q.params).id);
+    const { id } = parse(at, q.params);
+    const flight = jobs.list.find((j) => j.id === id)?.flight;
+    jobs.stop(id);
+    if (flight && flights.ids().includes(flight)) landing.forget(flight);
     return { ok: true };
   });
 
@@ -415,7 +447,6 @@ export async function appRoutes(
     });
   }
 
-  const usage = new Usage(config, flights);
   app.get('/api/usage', (q) =>
     usage.report(parse(z.object({ period: z.enum(PERIODS).default('month') }), q.query).period),
   );
@@ -437,6 +468,7 @@ export async function appRoutes(
           test: z.boolean().default(false),
           flight: z.string().nullable().default(null),
           title: z.string().max(80).default(''),
+          brief: z.string().trim().max(2000).default(''),
         }),
         q.body,
       ),

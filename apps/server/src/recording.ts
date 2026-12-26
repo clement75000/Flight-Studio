@@ -157,7 +157,7 @@ export class Recordings {
   }
 
   start(
-    o: { flight: string | null; title: string; mode: RecordMode; test: boolean },
+    o: { flight: string | null; title: string; brief?: string; mode: RecordMode; test: boolean },
     jobs: Jobs,
   ): Recording {
     if (this.on) throw new Refused(409, 'A recording is already running.');
@@ -173,7 +173,10 @@ export class Recordings {
     const flight = o.test ? 'test' : (o.flight ?? this.flights.create(o.title || 'Flight'));
     const folder = o.test ? join(this.config.data, 'test') : this.flights.folder(flight);
     if (o.test) rmSync(folder, { recursive: true, force: true });
-    else this.flights.adoptPlan(flight);
+    else {
+      this.flights.adoptPlan(flight);
+      if (o.brief) this.flights.setMeta(flight, { brief: o.brief });
+    }
     mkdirSync(folder, { recursive: true });
     rmSync(join(folder, 'STOP'), { force: true }); // here, not in the recorder: Stop may be pressed while it starts
     const n = o.test ? 1 : this.flights.marks(flight).length + 1;

@@ -48,6 +48,8 @@ export const AGAIN = ['copies', 'previews', 'sheets', 'work', 'leftovers'] as co
 export type Again = (typeof AGAIN)[number];
 const LEFTOVER = /^studio\/((preview|render)\.mp4|[\w.-]+\.join\.mkv)$/;
 const PART = /^(studio\/source\/[\w.-]+|video\/[\w.-]+\/(game|game-fixed|app)\.\w+)\.part$/;
+/** The contact sheets of a cut. No take's name can start like this. */
+export const FILM_SHEET = '_film-';
 /** What says that a take was prepared. Removed first: a take must never look ready without its files. */
 export const preparedMarks = (take: string): string[] => [
   `studio/takes/${take}.json`,
@@ -68,7 +70,9 @@ export function madeAgain(path: string, takes: ReadonlySet<string>): Again | nul
       // The poster and the spoken lines stay: they are small, and the Flights page and the log show them.
       return of(['.proxy.mp4', '.thumbs.jpg', '.wave.png', '.json', '.copied']) ? 'previews' : null;
     case 'studio/sheets':
-      return takes.has(/^(.+)-\d+\.jpg$/.exec(name)?.[1] ?? '') ? 'sheets' : null;
+      return /^_film-\d+\.jpg$/.test(name) || takes.has(/^(.+)-\d+\.jpg$/.exec(name)?.[1] ?? '')
+        ? 'sheets'
+        : null;
     case 'edit':
       return /^((clip|join)-\d{2,}\.mp4|join\.wav)$/.test(name) ? 'work' : null;
     case 'studio':

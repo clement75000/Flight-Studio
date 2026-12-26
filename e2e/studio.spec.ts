@@ -1,11 +1,11 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { data, door } from './data.ts';
 
 const shot = (page: Page, name: string) =>
   page.screenshot({ path: `test-results/shots/${name}.png`, fullPage: true });
 const enter = async (page: Page) => {
-  await page.goto(`/?key=${readFileSync('.data/e2e/key', 'utf8').trim()}`);
+  await page.goto(door());
 };
 
 /** Pictures of what only this flight shows, yellow and red, in the other themes. */
@@ -60,7 +60,7 @@ test('from the first start to the publish kit', async ({ page }) => {
     page.getByRole('heading', { name: 'Where should your flights be kept?' }),
   ).toBeVisible();
   await shot(page, '01-setup');
-  await page.getByLabel('Flights folder').fill(resolve('.data/e2e/flights'));
+  await page.getByLabel('Flights folder').fill(join(data, 'flights'));
   await page.getByRole('button', { name: 'Use this folder' }).click();
   await expect(
     page.getByRole('heading', { name: 'Land, and a first cut is waiting' }),
@@ -130,13 +130,12 @@ test('from the first start to the publish kit', async ({ page }) => {
   await page.getByRole('link', { name: 'Open the flight' }).click();
 
   // The footage is really encoded here, which a busy build machine does slowly.
-  await expect(page.getByRole('button', { name: 'Make a first cut' })).toBeVisible({
-    timeout: 45_000,
-  });
+  // Nobody asks for the cut: it is there, and the critic's changes wait.
+  await expect(page.getByRole('link', { name: 'Open the cut' })).toBeVisible({ timeout: 45_000 });
   await expect(page.getByRole('button', { name: /You marked this|Marked/ }).first()).toBeVisible();
   await page.waitForTimeout(800);
   await shot(page, '05-log');
-  await page.getByRole('button', { name: 'Make a first cut' }).click();
+  await page.getByRole('link', { name: 'Open the cut' }).click();
   await expect(page.getByRole('heading', { name: 'The film' })).toBeVisible();
 
   // Editing by hand, and taking it back.

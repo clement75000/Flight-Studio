@@ -8,11 +8,13 @@ import { Director } from './director';
 import { Flights } from './flights';
 import { appRoutes, Events, makeServer, type Parts } from './http';
 import { Jobs } from './jobs';
+import { Landing } from './landing';
 import { Links } from './links';
 import { Recordings } from './recording';
 import { Remote } from './remote';
 import { Storage } from './storage';
 import { Studio } from './studio';
+import { Usage } from './usage';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env['FS_PORT'] ?? 4480);
@@ -69,13 +71,10 @@ const jobs: Jobs = new Jobs(
     if (turn) events.send(flight);
   },
 );
+const usage = new Usage(config, flights);
+const landing = new Landing({ config, flights, jobs, studio, chats, usage });
 const recordings: Recordings = new Recordings(config, flights, recorder, changed, (r) => {
-  if (!r.test && r.state !== 'starting')
-    try {
-      jobs.add(r.flight, 'prepare', (s) => studio.prepare(r.flight, s));
-    } catch {
-      /* already waiting */
-    }
+  landing.ended(r);
   void jobs.next();
   events.send(r.flight);
 });
@@ -106,6 +105,8 @@ const parts: Parts = {
   recordings,
   studio,
   chats,
+  landing,
+  usage,
   director,
   remote,
   links,
@@ -118,7 +119,7 @@ const app = await makeServer(parts, events);
 await app.listen({ host: '127.0.0.1', port });
 await remote.apply();
 // Work cut short by closing the app goes on.
-for (const id of flights.unprepared()) jobs.add(id, 'prepare', (s) => studio.prepare(id, s));
+landing.resume();
 console.log(`Flight-Studio ${version} is running. Open ${address}`);
 open(address);
 

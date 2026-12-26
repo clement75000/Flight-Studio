@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyOps,
+  changesFilm,
   checkCut,
   commit,
   cutSeconds,
   describeOp,
+  decided,
   detectPhases,
   edlSchema,
   history,
   insertAfter,
   layout,
   letGo,
+  landingSteps,
   momentsOf,
   moveBy,
   opSchema,
@@ -20,6 +23,7 @@ import {
   profileOf,
   proposalSchema,
   readCopy,
+  reviewOps,
   redo,
   removeClip,
   split,
@@ -377,5 +381,61 @@ describe('the publish kit', () => {
     ]);
     expect(tagCount('')).toBe(0);
     expect(readCopy('odd.md', '```\nopen').parts[0]?.text).toBe('open');
+  });
+});
+
+describe('looking at changes before they are taken', () => {
+  const film = (): Cut =>
+    withIds(
+      edlSchema.parse({
+        intro: { seg: 'a', in: 0, out: 6, title: 'Home' },
+        clips: [
+          { seg: 'a', in: 10, out: 20, phase: 'Taxi' },
+          { seg: 'a', in: 30, out: 50, phase: 'Climb', title: 'Up' },
+        ],
+        outro: { seg: 'a', in: 80, out: 90, title: 'There' },
+      }),
+    );
+  const why = 'x';
+  it('knows a change that changes nothing', () => {
+    const says = (op: Op) => changesFilm(film(), op);
+    expect(
+      says({ op: 'change', clip: 'c2', set: { title: 'Up', pip: 'auto', speed: 1 }, why }),
+    ).toBe(false);
+    expect(says({ op: 'remove', clip: 'gone', why })).toBe(false);
+    expect(says({ op: 'move', clip: 'c2', after: 'c1', why })).toBe(false);
+    expect(says({ op: 'change', clip: 'c2', set: { title: 'Higher' }, why })).toBe(true);
+    expect(says({ op: 'change', clip: 'outro', set: { out: 88 }, why })).toBe(true);
+  });
+  it('tells the problems a change would bring, and not those that are there already', () => {
+    const best = [{ id: 'a@30', seg: 'a', t0: 31, t1: 49, title: 'The wing' }];
+    const ops: Op[] = [
+      { op: 'change', clip: 'c1', set: { speed: 4 }, why },
+      { op: 'change', clip: 'c2', set: { speed: 4 }, why },
+      { op: 'change', clip: 'c2', set: { out: 40 }, why },
+      { op: 'change', clip: 'c1', set: { out: 200 }, why },
+    ];
+    const found = reviewOps(film(), ops, { a: 100 }, best).map((p) => p.length);
+    expect(found).toEqual([0, 2, 1, 1]);
+    // The film has already lost that shot.
+    const without = { ...film(), clips: film().clips.slice(0, 1) };
+    expect(reviewOps(without, [ops[0]!], { a: 100 }, best)).toEqual([[]]);
+  });
+  it('counts the choices made since the house style was last looked at', () => {
+    const row = (did: 'asked' | 'accepted' | 'rejected' | 'learned') => ({
+      at: 1,
+      did,
+      what: '',
+      why: '',
+    });
+    expect(decided([row('accepted'), row('learned'), row('asked'), row('rejected')])).toBe(1);
+    expect(decided([row('accepted'), row('asked'), row('rejected')])).toBe(2);
+  });
+  it('goes as far after landing as was chosen', () => {
+    expect((['nothing', 'cut', 'critic'] as const).map(landingSteps)).toEqual([
+      [],
+      ['cut'],
+      ['cut', 'critic'],
+    ]);
   });
 });

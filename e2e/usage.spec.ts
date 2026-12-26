@@ -1,8 +1,8 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { data, door } from './data.ts';
 
-const data = resolve('.data/e2e');
 const shot = (page: Page, name: string) =>
   page.screenshot({ path: `test-results/shots/${name}.png`, fullPage: true });
 
@@ -50,7 +50,7 @@ test('shows what Claude used', async ({ page, baseURL }) => {
   page.on('pageerror', (e) => errors.push(e.message));
   const library = join(data, 'flights');
   mkdirSync(library, { recursive: true });
-  await page.goto(`/?key=${readFileSync(join(data, 'key'), 'utf8').trim()}`);
+  await page.goto(door());
   const settings = (monthly: number | null) =>
     page.request.put('/api/settings', {
       data: { library, monthly },

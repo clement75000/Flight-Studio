@@ -53,7 +53,8 @@ it('records, cuts, edits, renders and makes the kit', async () => {
     (await s.call('PUT', `/api/flights/${v.id}/cut`, { cut, revision: v.revision })).status,
   ).toBe(409);
   expect((await s.run(v.id, 'note', 'Shorter taxi')).state).toBe('done');
-  expect((await s.view(v.id)).proposal?.ops).toHaveLength(2);
+  // Of its two changes one is about a clip that was just taken out: only the other is offered.
+  expect((await s.view(v.id)).proposal?.ops).toMatchObject([{ clip: 'c1' }]);
   expect((await s.run(v.id, 'critic')).state).toBe('done');
 
   expect((await s.run(v.id, 'render')).error).toBe('');

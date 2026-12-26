@@ -1,13 +1,13 @@
-import { readFileSync } from 'node:fs';
 import { createServer, request, type Server } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
 import { expect, test, type Page } from '@playwright/test';
+import { door } from './data.ts';
 
 const HOST = `127.0.0.1:${process.env['E2E_PORT'] ?? 4491}`;
 const shot = (page: Page, name: string) =>
   page.screenshot({ path: `test-results/shots/topbar-${name}.png` });
 const enter = async (page: Page, base = '') => {
-  await page.goto(`${base}/?key=${readFileSync('.data/e2e/key', 'utf8').trim()}`);
+  await page.goto(`${base}${door()}`);
 };
 const button = (page: Page) => page.getByRole('button', { name: /^Connections:/ });
 const panel = (page: Page) => page.getByRole('region', { name: 'Connections' });

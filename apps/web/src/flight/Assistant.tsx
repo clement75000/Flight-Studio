@@ -8,7 +8,7 @@ import {
   type Proposal,
 } from '@flight-studio/core';
 import { Markdown } from '../chat/Markdown';
-import { call, flightUrl, isOn, keys, queries, useDo, useJob } from '../shared/api';
+import { flightUrl, isOn, keys, post, queries, useDo, useJob } from '../shared/api';
 import { errorText, Key, Trouble } from '../shared/ui';
 import { Usual } from '../usage/Usual';
 import { useEditor } from './editor';
@@ -127,8 +127,8 @@ function Proposed({
   const [off, setOff] = useState<number[]>([]);
   const { edit, select } = useEditor();
   const chosen = proposal.ops.filter((_, i) => !off.includes(i));
-  const close = async () => {
-    await call('DELETE', `${flightUrl(v.id)}/proposal`);
+  const close = async (accepted: number[] = []) => {
+    await post(`${flightUrl(v.id)}/proposal/decide`, { accepted });
     await queries.invalidateQueries({ queryKey: keys.flight(v.id) });
   };
   const look = (o: Op) => {
@@ -177,8 +177,9 @@ function Proposed({
             look="pencil"
             disabled={chosen.length === 0}
             onClick={() => {
-              edit((c) => applyOps(c, chosen));
-              void close();
+              void close(proposal.ops.flatMap((_, i) => (off.includes(i) ? [] : [i]))).then(() => {
+                edit((c) => applyOps(c, chosen));
+              });
             }}
           >
             {chosen.length === 1 ? 'Accept this change' : `Accept ${chosen.length} changes`}

@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { data, door } from './data.ts';
 
-const data = resolve('.data/e2e');
 const library = join(data, 'flights');
 const shot = (page: Page, name: string) =>
   page.screenshot({ path: `test-results/shots/${name}.png`, fullPage: true });
@@ -24,7 +24,7 @@ test('shows what flights take, frees it, and deletes one', async ({ page, baseUR
     'yuv420p',
   ];
   execFileSync(ffmpeg, ['-v', 'error', '-y', ...film, source]);
-  await page.goto(`/?key=${readFileSync(join(data, 'key'), 'utf8').trim()}`);
+  await page.goto(door());
   const settings = await page.request.put('/api/settings', {
     data: { library },
     headers: { origin: baseURL ?? '' },

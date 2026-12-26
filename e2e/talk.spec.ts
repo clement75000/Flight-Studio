@@ -1,11 +1,11 @@
-import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { door } from './data.ts';
 
 // Runs after studio.spec.ts, on the flight it recorded.
 const shot = (page: Page, name: string) =>
   page.screenshot({ path: `test-results/shots/chat-${name}.png` });
 const open = async (page: Page, path = '/cut') => {
-  await page.goto(`/?key=${readFileSync('.data/e2e/key', 'utf8').trim()}`);
+  await page.goto(door());
   const link = await page.getByRole('link', { name: /Lisbon to Madeira/ }).getAttribute('href');
   await page.goto(`${link?.replace(/\/publish$/, '') ?? ''}${path}`);
 };
@@ -31,9 +31,10 @@ test('shows what Claude did, and goes on with it', async ({ page }) => {
   page.on('pageerror', (e) => errors.push(e.message));
   await open(page);
   await chats(page).click();
-  // Every request made so far is there, the shot plan of before the flight too.
+  // Every request made so far is there, the shot plan of before the flight too. The critic came twice:
+  // by itself after landing, and when asked.
   for (const name of [/^First cut/, /^Shorter taxi/, /^The critic/, /^Publish kit/, /^Shot plan/])
-    await expect(list(page).getByRole('button', { name })).toBeVisible();
+    await expect(list(page).getByRole('button', { name }).first()).toBeVisible();
   await shot(page, '01-list');
   await list(page)
     .getByRole('button', { name: /^First cut/ })
@@ -58,12 +59,13 @@ test('shows what Claude did, and goes on with it', async ({ page }) => {
   // A reply proposes. The film changes only in the cutting room.
   await cut.getByLabel('Your reply').fill('A shorter taxi please');
   await cut.getByLabel('Your reply').press('Control+Enter');
-  await expect(cut.getByText('2 changes are proposed.')).toBeVisible();
+  // The title it would write is the one accepted before: only what changes the film is proposed.
+  await expect(cut.getByText('1 change is proposed.')).toBeVisible();
   await expect(cut.getByRole('status')).toHaveText('Claude has answered');
   await cut.getByRole('button', { name: 'Open your editor' }).click();
   const proposal = page.getByRole('region', { name: 'Claude’s proposal' });
   await expect(proposal).toBeVisible();
-  expect(await free(page, 'Accept 2 changes')).toBe(true);
+  expect(await free(page, 'Accept this change')).toBe(true);
   expect(await free(page, 'Play')).toBe(true);
   await shot(page, '03-proposal');
   await proposal.getByRole('button', { name: 'Reject all' }).click();

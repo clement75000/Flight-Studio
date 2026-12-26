@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Critique, Proposal } from './proposal';
+import type { Critique, Proposal, StyleOffer } from './proposal';
 import type { CopyPiece } from './kit';
 import type { Cut, BestTake } from './edl';
 import type { Moment, ProfilePoint } from './moments';
@@ -9,6 +9,14 @@ import type { SpentRow } from './usage';
 
 /** What the server and the web app say to each other. */
 export const MODELS = ['', 'opus', 'sonnet', 'haiku', 'fable'] as const;
+/** What Claude does by itself when a recording ends, in this order (ADR 0010). */
+export const LANDING_STEPS = ['cut', 'critic'] as const;
+export type LandingStep = (typeof LANDING_STEPS)[number];
+export const LANDINGS = ['nothing', 'cut', 'critic'] as const;
+export type LandingChoice = (typeof LANDINGS)[number];
+export const landingSteps = (c: LandingChoice): LandingStep[] =>
+  c === 'nothing' ? [] : c === 'cut' ? ['cut'] : ['cut', 'critic'];
+export const STYLE_TEXT = 4000;
 export const settingsSchema = z.object({
   library: z.string().default(''),
   remoteCockpit: z.string().default(''),
@@ -25,6 +33,10 @@ export const settingsSchema = z.object({
   cap: z.number().min(0.05).max(1000).nullable().default(null),
   /** Dollars in a calendar month from which the app warns. It never stops a request. */
   monthly: z.number().min(1).max(100_000).nullable().default(null),
+  /** How far Claude goes by itself after a recording. */
+  landing: z.enum(LANDINGS).default('critic'),
+  /** How the user likes their films, in words. Sent with every cut, note and critique. */
+  style: z.string().max(STYLE_TEXT).default(''),
   /** Who moves the camera during a recording. */
   director: z.enum(DIRECTOR_MODES).default('suggest'),
   /** Lets paired devices on this network use the app. */
@@ -74,7 +86,16 @@ export const recordingSchema = z.object({
 export type Recording = z.infer<typeof recordingSchema>;
 
 export type JobKind =
-  'plan' | 'import' | 'prepare' | 'cut' | 'note' | 'critic' | 'render' | 'publish' | 'chat';
+  | 'plan'
+  | 'import'
+  | 'prepare'
+  | 'cut'
+  | 'note'
+  | 'critic'
+  | 'render'
+  | 'publish'
+  | 'style'
+  | 'chat';
 export interface Job {
   readonly id: string;
   readonly flight: string;
@@ -108,9 +129,22 @@ export interface FlightSummary {
   readonly origin: string | null;
   /** Bytes of editing files that were removed and not made again; 0 is none. */
   readonly freed: number;
+  /** What Claude still does by itself, now that the flight has landed. */
+  readonly landing: readonly LandingStep[];
+  /** Why it does not, in words; empty when nothing held it back. */
+  readonly held: string;
+  /** Claude made this cut by itself, and nobody has looked at it yet. */
+  readonly fresh: boolean;
+  /** Changes to the film that wait for an answer. */
+  readonly changes: number;
 }
 export interface FlightView extends FlightSummary {
   readonly folder: string;
+  /** What the pilot said the film is about. */
+  readonly brief: string;
+  /** Changes accepted or rejected since the house style was last looked at. */
+  readonly choices: number;
+  readonly styleOffer: StyleOffer | null;
   readonly takes: readonly TakeInfo[];
   readonly moments: readonly Moment[];
   readonly profile: readonly ProfilePoint[];
