@@ -19,7 +19,11 @@ export function voiceTrouble(message: string, text: string): string | null {
   if (/WSServerHandshakeError|SkewAdjustmentError/.test(message))
     return 'Microsoft’s voices refused the request. Check that the clock of this PC is right, and try again later.';
   // Python's own names, and Windows' numbers for a network that is not there.
-  if (/aiohttp|getaddrinfo|Connection\w*Error|TimeoutError|WinError (121|10\d{3})\b/.test(message))
+  if (
+    /aiohttp|getaddrinfo|Connection(Reset|Refused|Aborted)?Error|TimeoutError|WinError (121|10\d{3})\b/.test(
+      message,
+    )
+  )
     return 'Microsoft’s voices can’t be reached. Check your internet connection and try again. Lines that have their voice are kept.';
   return null;
 }
