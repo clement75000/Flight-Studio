@@ -14,7 +14,8 @@ export function useScript(id: string, saved: NarrationView): Editing {
   const [mine, setMine] = useState<Narration | null>(null);
   const save = useMutation({
     scope: { id: `narration-${id}` },
-    mutationFn: (script: Narration) => call('PUT', `${flightUrl(id)}/narration`, script),
+    // The page may be closed right after a change: the browser still sends it.
+    mutationFn: (script: Narration) => call('PUT', `${flightUrl(id)}/narration`, script, true),
     onSuccess: async (_, script) => {
       await queries.invalidateQueries({ queryKey: keys.flight(id) });
       setMine((now) => (now === script ? null : now));
