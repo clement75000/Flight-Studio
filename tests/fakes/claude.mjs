@@ -121,7 +121,7 @@ send({
   },
 });
 // What the pilot wrote in a conversation, new or continued.
-const said = /^(?:The pilot answers|THE PILOT SAYS): (".*")$/m.exec(text)?.[1];
+const said = /^(?:The pilot answers|THE PILOT SAYS|THE NOTE): (".*")$/m.exec(text)?.[1];
 const words = said && !schema.includes('"beats"') ? JSON.parse(said) : null;
 // "slowly" gives a test the time to stop it, hide it or watch it.
 const reply = `## What the flight shows

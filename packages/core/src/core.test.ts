@@ -24,6 +24,7 @@ import {
   proposalSchema,
   readCopy,
   reviewOps,
+  seenAt,
   redo,
   removeClip,
   split,
@@ -420,6 +421,28 @@ describe('looking at changes before they are taken', () => {
     // The film has already lost that shot.
     const without = { ...film(), clips: film().clips.slice(0, 1) };
     expect(reviewOps(without, [ops[0]!], { a: 100 }, best)).toEqual([[]]);
+  });
+  it('knows which film shows a change, and where', () => {
+    const add = (out: number): Op => ({
+      op: 'add',
+      after: 'c1',
+      set: { seg: 'a', in: 60, out },
+      why,
+    });
+    const seen = seenAt(film(), [
+      { op: 'change', clip: 'intro', set: { out: 5 }, why },
+      { op: 'change', clip: 'c1', set: { out: 15 }, why },
+      { op: 'remove', clip: 'c1', why },
+      add(65),
+      add(70),
+    ]);
+    expect(seen.map((x) => `${x.side} ${x.clip}`)).toEqual([
+      'after intro',
+      'before c1', // a later step takes it out
+      'before c1',
+      'after c3',
+      'after c4',
+    ]);
   });
   it('counts the choices made since the house style was last looked at', () => {
     const row = (did: 'asked' | 'accepted' | 'rejected' | 'learned') => ({

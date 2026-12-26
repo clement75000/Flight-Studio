@@ -112,6 +112,22 @@ export function applyOps(cut: Cut, ops: readonly Op[]): Cut {
   }, cut);
 }
 
+/** Which film shows a step, and at which clip. What is taken out is only in the film as it was. */
+export interface Seen {
+  readonly side: 'before' | 'after';
+  readonly clip: string;
+}
+/** Where to look at each of the steps, when they are all applied. */
+export function seenAt(cut: Cut, ops: readonly Op[]): Seen[] {
+  const after = applyOps(cut, ops);
+  const left = new Set(['intro', 'outro', ...after.clips.map((c) => c.id)]);
+  return ops.map((op, i) => {
+    // An added clip gets the first free name, as in applyOps.
+    const clip = op.op === 'add' ? nextId(applyOps(cut, ops.slice(0, i))) : op.clip;
+    return { side: op.op === 'remove' || !left.has(clip) ? 'before' : 'after', clip };
+  });
+}
+
 /** What a cut shows, whatever the reasons given and the defaults spelled out. */
 const shown = (cut: Cut): string =>
   JSON.stringify([

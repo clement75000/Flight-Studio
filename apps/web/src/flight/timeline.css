@@ -1,13 +1,17 @@
 .timeline {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 .timeline-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: 0 var(--space-3);
+  font-size: var(--text-s);
+}
+.timeline-head .small {
+  font-size: var(--text-s);
 }
 .track {
   overflow-x: auto;
@@ -30,7 +34,7 @@
 .clip button {
   display: grid;
   align-content: start;
-  height: 124px;
+  height: clamp(98px, 14dvh, 124px); /* the altitude goes first in a low window */
   width: 100%;
   background: var(--panel);
   box-shadow: var(--hairline) var(--panel-edge);
@@ -125,13 +129,21 @@
   box-shadow: 0 0 0 1px var(--halo);
   z-index: var(--layer-raised);
 }
+.scrub-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
 .scrub {
-  width: 100%;
-  height: 28px;
+  flex: 1;
+  min-width: 0;
+  height: var(--target);
   accent-color: var(--ink);
 }
 
-.whole {
+/* As high as the window can spare. */
+.flight-strip.whole {
+  height: clamp(48px, 7dvh, 72px);
   background: var(--unlit);
 }
 .whole .one-take {

@@ -9,16 +9,18 @@ import {
   type Cut,
   type FlightView,
 } from '@flight-studio/core';
-import { isOn, useJob } from '../shared/api';
+import { usePanel } from '../chat/state';
+import { flightUrl, isOn, post, useJob } from '../shared/api';
 import { clock } from '../shared/format';
 import { Key, Trouble } from '../shared/ui';
-import { AddClip } from './AddClip';
-import { Assistant } from './Assistant';
+import { useMedia } from '../shared/use-media';
+import { AddRow, ClipRow } from './ClipRow';
 import { FirstCut } from './FirstCut';
 import { useView } from './FlightFrame';
 import { Inspector } from './Inspector';
 import { BroughtNote, OriginOffer } from './OriginCut';
 import { useCutPlayer, type Player } from './player';
+import { reached, useReview, type Side } from './review';
 import { Screen } from './Screen';
 import { Timeline } from './Timeline';
 import { useEditor } from './editor';
@@ -42,6 +44,10 @@ export function CutPage() {
       void flush();
     };
   }, [flush]);
+  const { id, fresh } = v;
+  useEffect(() => {
+    if (fresh && cut) void post(`${flightUrl(id)}/seen`).catch(() => {});
+  }, [id, fresh, cut]);
   if (!v.takes.length || v.takes.some((t) => !t.ready))
     return (
       <div className="empty">
@@ -73,13 +79,13 @@ export function CutPage() {
 }
 
 /** Keys that work anywhere in the cutting room, except while typing. */
-function useKeys(v: FlightView, cut: Cut, p: Player) {
+function useKeys(v: FlightView, cut: Cut, p: Player, locked: boolean) {
   const { edit, undo, redo, select, selected } = useEditor.getState();
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (
-        el.closest('input:not([type=range]), textarea, select, summary, .chat-dock, .chat-menu') ||
+        el.closest('input:not([type=range]), textarea, select, summary, .claude') ||
         (e.key === ' ' && el.closest('button, a'))
       )
         return;
@@ -91,7 +97,7 @@ function useKeys(v: FlightView, cut: Cut, p: Player) {
         p.pause();
         p.show({ ...p.where, at: Math.max(0, p.where.at + d) });
       };
-      const act: Record<string, () => void> = {
+      const play: Record<string, () => void> = {
         ' ': () => {
           if (p.playing) p.pause();
           else p.play();
@@ -104,13 +110,15 @@ function useKeys(v: FlightView, cut: Cut, p: Player) {
           jump(-5);
         },
         ArrowLeft: () => {
-          if (e.altKey) edit((c) => moveBy(c, chosen, -1));
-          else jump(e.shiftKey ? -5 : -1);
+          if (!e.altKey) jump(e.shiftKey ? -5 : -1);
+          else if (!locked) edit((c) => moveBy(c, chosen, -1));
         },
         ArrowRight: () => {
-          if (e.altKey) edit((c) => moveBy(c, chosen, 1));
-          else jump(e.shiftKey ? 5 : 1);
+          if (!e.altKey) jump(e.shiftKey ? 5 : 1);
+          else if (!locked) edit((c) => moveBy(c, chosen, 1));
         },
+      };
+      const change: Record<string, () => void> = {
         i: () => {
           if (clip && here !== null) edit((c) => trim(c, clip.id, 'in', here, length));
         },
@@ -137,7 +145,8 @@ function useKeys(v: FlightView, cut: Cut, p: Player) {
         },
       };
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-      const f = act[key];
+      // The film with Claude's changes is only for watching.
+      const f = play[key] ?? (locked ? undefined : change[key]);
       if (!f || ((e.ctrlKey || e.metaKey) && !['z', 'y'].includes(key))) return;
       e.preventDefault();
       f();
@@ -151,14 +160,39 @@ function useKeys(v: FlightView, cut: Cut, p: Player) {
 }
 
 function Room({ v, cut }: { v: FlightView; cut: Cut }) {
-  const p = useCutPlayer(v.id, cut);
-  useKeys(v, cut, p);
-  const { cut: past, save, error, undo, redo, takeTheirs, pane, show } = useEditor();
+  const { side, goal, waiting, turn } = useReview(v);
+  const after = side === 'after' && waiting !== null;
+  const film = after ? waiting.after : cut;
+  const p = useCutPlayer(v.id, film);
+  useKeys(v, cut, p, after);
+  const { cut: past, save, error, undo, redo, takeTheirs, more, select } = useEditor();
+  const claude = usePanel(v.id);
+  // Beside a picture held back by the window's height there is room to spare: unasked, it opens only there.
+  const spare = useMedia(claude.on ? '(min-width: 1400px)' : '(min-width: 1024px)');
   const problems = checkCut(
     cut,
     Object.fromEntries(v.takes.map((t) => [t.seg, t.seconds])),
     v.best,
   );
+  // The panel asks for a clip, or the other film is chosen: the room goes there once it plays that film.
+  useEffect(() => {
+    if (!goal) return;
+    const at = p.placed.find((c) => c.id === goal.clip);
+    if (at) {
+      select(goal.clip);
+      p.pause();
+      p.show({ kind: 'film', at: Math.min(at.to - 0.05, at.from + goal.into) });
+    }
+    reached();
+  });
+  const change = (to: Side) => {
+    if (to === side) return;
+    const here = p.current;
+    turn(to, here && { clip: here.id, into: p.where.at - here.from });
+  };
+  const raw = p.where.kind === 'raw' ? p.where : null;
+  const open = (more ?? spare) && !after && !raw;
+  const count = waiting?.proposal.ops.length ?? 0;
   return (
     <div className="room">
       {save === 'conflict' && (
@@ -191,8 +225,8 @@ function Room({ v, cut }: { v: FlightView; cut: Cut }) {
           Your last change is not saved. {error}
         </Trouble>
       )}
-      <BroughtNote v={v} cut={cut} problems={problems} p={p} />
-      <div className="room-top">
+      <BroughtNote v={v} cut={cut} problems={problems} />
+      <div className={`room-top ${open ? 'open' : ''}`}>
         <div className="viewer">
           <Screen v={v} p={p} />
           <div className="transport">
@@ -206,28 +240,61 @@ function Room({ v, cut }: { v: FlightView; cut: Cut }) {
               {p.playing ? 'Pause' : 'Play'}
             </Key>
             <span className="time">
-              {p.where.kind === 'film' ? (
-                <>
-                  {clock(p.where.at)} of {clock(cutSeconds(cut))}
-                </>
+              {raw ? (
+                <>Raw footage {clock(raw.at)}</>
               ) : (
-                <>Raw footage {clock(p.where.at)}</>
+                <>
+                  {clock(p.where.at)} of {clock(cutSeconds(film))}
+                </>
               )}
             </span>
+            {raw && (
+              <Key
+                look="quiet"
+                onClick={() => {
+                  p.show({ kind: 'film', at: 0 });
+                }}
+              >
+                Back to the film
+              </Key>
+            )}
+            {waiting && !raw && (
+              <div className="tabs sides" role="group" aria-label="Which film plays">
+                <button
+                  type="button"
+                  aria-pressed={!after}
+                  onClick={() => {
+                    change('before');
+                  }}
+                >
+                  Before
+                </button>
+                <button
+                  type="button"
+                  className="yellow"
+                  aria-pressed={after}
+                  onClick={() => {
+                    change('after');
+                  }}
+                >
+                  After
+                </button>
+              </div>
+            )}
             <span className="grow" />
             <Key
               className="edit"
-              disabled={!p.current}
+              disabled={!p.current || after}
               onClick={() => {
                 useEditor.getState().edit((c) => split(c, p.current?.id ?? '', p.take.at));
               }}
             >
-              Split here
+              Split
             </Key>
-            <Key className="edit" disabled={!past?.past.length} onClick={undo}>
+            <Key className="edit" disabled={!past?.past.length || after} onClick={undo}>
               Undo
             </Key>
-            <Key className="edit" disabled={!past?.future.length} onClick={redo}>
+            <Key className="edit" disabled={!past?.future.length || after} onClick={redo}>
               Redo
             </Key>
             <span className="quiet saved" role="status">
@@ -239,38 +306,48 @@ function Room({ v, cut }: { v: FlightView; cut: Cut }) {
             </span>
           </div>
         </div>
-        <div className="side" data-pane={pane}>
-          <div className="tabs" role="group" aria-label="Side panel">
-            <button
-              type="button"
-              aria-pressed={pane === 'clip'}
-              onClick={() => {
-                show('clip');
-              }}
-            >
-              This clip
-            </button>
-            <button
-              type="button"
-              aria-pressed={pane === 'editor'}
-              onClick={() => {
-                show('editor');
-              }}
-            >
-              Your editor
-            </button>
+        {after ? (
+          <div className="clip-row">
+            <p className="clip-what">
+              <strong>With Claude’s changes, in yellow.</strong>
+              <span className="quiet">To edit, go back to Before.</span>
+            </p>
           </div>
-          <div className="pane">
-            {p.where.kind === 'raw' ? (
-              <AddClip key={p.where.seg} v={v} p={p} at={p.where} />
-            ) : (
-              <Inspector v={v} cut={cut} p={p} problems={problems} />
-            )}
-            <Assistant v={v} cut={cut} p={p} />
+        ) : raw ? (
+          <AddRow key={raw.seg} v={v} p={p} at={raw} />
+        ) : (
+          <ClipRow v={v} cut={cut} p={p} problems={problems} more={open} />
+        )}
+        {open && (
+          <div className="side" id="clip-more">
+            <Inspector v={v} cut={cut} problems={problems} />
           </div>
-        </div>
+        )}
       </div>
-      <Timeline v={v} cut={cut} p={p} problems={problems} />
+      <Timeline
+        v={v}
+        cut={film}
+        p={p}
+        problems={after ? [] : problems}
+        changed={waiting?.changed[after ? 'after' : 'before'] ?? NONE}
+        locked={after}
+      />
+      {count > 0 && !claude.on && (
+        <div className="waiting">
+          <strong className="grow">
+            {count === 1 ? '1 change waits' : `${count} changes wait`}
+          </strong>
+          <Key
+            look="pencil"
+            onClick={() => {
+              claude.show(true);
+            }}
+          >
+            Look
+          </Key>
+        </div>
+      )}
     </div>
   );
 }
+const NONE: ReadonlySet<string> = new Set();

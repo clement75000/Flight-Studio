@@ -23,16 +23,22 @@ export function Timeline({
   cut,
   p,
   problems,
+  changed,
+  locked: watching,
 }: {
   v: FlightView;
   cut: Cut;
   p: Player;
   problems: readonly Problem[];
+  /** The clips Claude's changes touch. */
+  changed: ReadonlySet<string>;
+  /** The film with those changes plays: it is only for watching. */
+  locked: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(900);
   const [zoom, setZoom] = useState(1);
-  const { selected, select, show } = useEditor();
+  const { selected, select } = useEditor();
   useEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -47,15 +53,53 @@ export function Timeline({
   const total = cutSeconds(cut);
   const pps = (Math.max(200, width - 4) / Math.max(1, total)) * zoom;
   const top = useMemo(() => Math.max(1, ...v.profile.map((x) => x.alt)), [v.profile]);
-  const pencil = new Set((v.proposal?.ops ?? []).flatMap((o) => ('clip' in o ? [o.clip] : [])));
   return (
     <section className="timeline" aria-label="Timeline">
-      <div className="timeline-head">
-        <h2>The film</h2>
-        <span className="quiet time">{clock(total)}</span>
-        <span className="grow" />
+      <h2 className="only-spoken">The film</h2>
+      <div className="track" ref={box}>
+        <div className="track-in" style={{ width: total * pps }}>
+          <ol>
+            {p.placed.map((c) => (
+              <ClipBlock
+                key={c.id}
+                v={v}
+                c={c}
+                pps={pps}
+                top={top}
+                selected={selected === c.id}
+                pencil={changed.has(c.id)}
+                watching={watching}
+                problem={problems.some((x) => x.clip === c.id)}
+                choose={() => {
+                  select(c.id);
+                  p.pause();
+                  p.show({ kind: 'film', at: c.from });
+                }}
+              />
+            ))}
+          </ol>
+          {p.where.kind === 'film' && (
+            <span className="needle" style={{ left: p.where.at * pps }} />
+          )}
+        </div>
+      </div>
+      <div className="scrub-row">
+        <input
+          className="scrub"
+          type="range"
+          min={0}
+          max={total}
+          step={0.1}
+          value={p.where.kind === 'film' ? p.where.at : 0}
+          aria-label="Place in the film"
+          aria-valuetext={clock(p.where.at)}
+          onChange={(e) => {
+            p.pause();
+            p.show({ kind: 'film', at: Number(e.target.value) });
+          }}
+        />
         <Key
-          aria-label="Show less of the film, larger"
+          aria-label="Zoom in on the film"
           disabled={zoom >= 16}
           onClick={() => {
             setZoom(zoom * 2);
@@ -72,47 +116,6 @@ export function Timeline({
           Fit
         </Key>
       </div>
-      <div className="track" ref={box}>
-        <div className="track-in" style={{ width: total * pps }}>
-          <ol>
-            {p.placed.map((c) => (
-              <ClipBlock
-                key={c.id}
-                v={v}
-                c={c}
-                pps={pps}
-                top={top}
-                selected={selected === c.id}
-                pencil={pencil.has(c.id)}
-                problem={problems.some((x) => x.clip === c.id)}
-                choose={() => {
-                  select(c.id);
-                  show('clip');
-                  p.pause();
-                  p.show({ kind: 'film', at: c.from });
-                }}
-              />
-            ))}
-          </ol>
-          {p.where.kind === 'film' && (
-            <span className="needle" style={{ left: p.where.at * pps }} />
-          )}
-        </div>
-      </div>
-      <input
-        className="scrub"
-        type="range"
-        min={0}
-        max={total}
-        step={0.1}
-        value={p.where.kind === 'film' ? p.where.at : 0}
-        aria-label="Place in the film"
-        aria-valuetext={clock(p.where.at)}
-        onChange={(e) => {
-          p.pause();
-          p.show({ kind: 'film', at: Number(e.target.value) });
-        }}
-      />
       <WholeFlight v={v} cut={cut} p={p} top={top} />
     </section>
   );
@@ -125,6 +128,7 @@ function ClipBlock({
   top,
   selected,
   pencil,
+  watching,
   problem,
   choose,
 }: {
@@ -134,6 +138,7 @@ function ClipBlock({
   top: number;
   selected: boolean;
   pencil: boolean;
+  watching: boolean;
   problem: boolean;
   choose: () => void;
 }) {
@@ -188,7 +193,7 @@ function ClipBlock({
         type="button"
         aria-pressed={selected}
         onClick={choose}
-        aria-label={`${name}, ${clock(c.from)} to ${clock(c.to)}${locked ? ', holds a shot you set up' : ''}${problem ? ', has a problem' : ''}${pencil ? ', Claude proposes a change' : ''}`}
+        aria-label={`${name}, ${clock(c.from)} to ${clock(c.to)}${locked ? ', holds a shot you set up' : ''}${problem ? ', has a problem' : ''}${pencil ? (watching ? ', changed by Claude' : ', Claude proposes a change') : ''}`}
       >
         <span className="clip-name">
           {problem && <b className="sign">!</b>}
@@ -219,7 +224,7 @@ function ClipBlock({
         />
         <Profile points={points} from={c.clip.in} to={c.clip.out} top={top} />
       </button>
-      {selected && !end && (
+      {selected && !end && !watching && (
         <>
           <span {...handle('in')} />
           <span {...handle('out')} />
@@ -257,7 +262,6 @@ function WholeFlight({ v, cut, p, top }: { v: FlightView; cut: Cut; p: Player; t
   const wide = (s: number) => `${(s / total) * 100}%`;
   const here = (starts[p.take.seg] ?? 0) + p.take.at;
   const find = (at: number) => {
-    useEditor.getState().show('clip');
     const t = v.takes.findLast((k) => (starts[k.seg] ?? 0) <= at) ?? v.takes[0];
     if (t) {
       p.pause();
@@ -267,7 +271,7 @@ function WholeFlight({ v, cut, p, top }: { v: FlightView; cut: Cut; p: Player; t
   return (
     <>
       <div className="timeline-head">
-        <h2>The whole flight</h2>
+        <h2 className="small">The whole flight</h2>
         <span className="quiet">Lit parts are in the film. Slide to look at the rest.</span>
       </div>
       <div className="flight-strip whole">

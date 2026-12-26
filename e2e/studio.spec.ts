@@ -136,13 +136,42 @@ test('from the first start to the publish kit', async ({ page }) => {
   await page.waitForTimeout(800);
   await shot(page, '05-log');
   await page.getByRole('link', { name: 'Open the cut' }).click();
-  await expect(page.getByRole('heading', { name: 'The film' })).toBeVisible();
+  const clips = page.getByLabel('Timeline').getByRole('listitem');
+  await expect(clips).toHaveCount(5);
+
+  // The critic came by itself. Its change is watched in the film before anything is taken.
+  const proposal = page.getByRole('region', { name: 'Claude’s proposal' });
+  await expect(proposal.getByText('The climb is seen from one angle only.')).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText('The ending is quiet.')).toBeAttached();
+  await proposal.getByRole('button', { name: /^Show: / }).click();
+  const after = page.getByRole('button', { name: 'After', exact: true });
+  await expect(after).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.card')).toContainText('Up through the haze');
+  await expect(
+    page.getByRole('button', { name: /Up through the haze.*changed by Claude/ }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Split' })).toBeDisabled();
+  // The picture keeps its size with the panel open, and the whole room is in sight.
+  const picture = await page.locator('.frame').boundingBox();
+  expect(picture?.height).toBeGreaterThanOrEqual(390);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollHeight - innerHeight),
+  ).toBeLessThanOrEqual(0);
+  await shot(page, '05b-critic');
+  await page.getByRole('button', { name: 'Before', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^Rotation/ })).toBeVisible();
+  await proposal.getByRole('button', { name: 'Accept this change' }).click();
+  await expect(proposal).toBeHidden();
+  await expect(page.getByRole('button', { name: /^Up through the haze/ })).toBeVisible();
+  // Taken in one step, so it is undone in one.
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('button', { name: /^Rotation/ })).toBeVisible();
 
   // Editing by hand, and taking it back.
   await page.getByRole('button', { name: /^Rotation/ }).click();
   await expect(page.getByText('The first big moment of the flight.')).toBeVisible();
-  const clips = page.getByLabel('Timeline').getByRole('listitem');
-  await expect(clips).toHaveCount(5);
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('s');
   await expect(clips).toHaveCount(6);
@@ -151,6 +180,9 @@ test('from the first start to the publish kit', async ({ page }) => {
   await page.getByRole('button', { name: 'Ends at: one second earlier' }).click();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   await shot(page, '06-cut');
+  await page.getByRole('button', { name: 'Edit clip' }).click();
+  await expect(page.getByText('The first big moment of the flight.')).toBeHidden();
+  await page.getByRole('button', { name: 'Edit clip' }).click();
 
   // It plays across clips.
   await page.getByRole('button', { name: /^Opening/ }).click();
@@ -160,27 +192,35 @@ test('from the first start to the publish kit', async ({ page }) => {
   expect(at).toBeGreaterThan(1.7);
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
 
-  // Claude's answer changes nothing until it is accepted, one change at a time.
-  await page.getByRole('button', { name: 'Your editor' }).click();
-  await page.getByLabel('Tell your editor what to change').fill('Shorter taxi');
-  await page.getByRole('button', { name: 'Send the note' }).click();
-  const proposal = page.getByRole('region', { name: 'Claude’s proposal' });
+  // A note, as a new conversation. The answer changes nothing until it is accepted, one change at a time.
+  await page.getByRole('button', { name: 'Earlier', exact: true }).click();
+  await page.getByRole('button', { name: 'Start a new conversation' }).click();
+  await page.getByLabel('Tell Claude what to change').fill('Shorter taxi');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(proposal).toBeVisible();
   await expect(page.getByRole('button', { name: /^Over the water/ })).toBeVisible();
-  // Its keys are in sight, and the whole room is, without scrolling anything.
+  // Its keys are in sight without scrolling anything.
   await expect(proposal.getByRole('button', { name: /^Accept/ })).toBeInViewport({ ratio: 1 });
   await expect(proposal.getByRole('button', { name: 'Reject all' })).toBeInViewport({ ratio: 1 });
-  expect(
-    await page.evaluate(() => document.documentElement.scrollHeight - innerHeight),
-  ).toBeLessThanOrEqual(0);
+  await after.click();
   await shot(page, '07-proposal');
   await inThemes(page, '07-proposal');
   await proposal.getByRole('checkbox').first().uncheck();
   await proposal.getByRole('button', { name: 'Accept this change' }).click();
   await expect(page.getByRole('button', { name: /^One chance to land/ })).toBeVisible();
   await expect(proposal).toBeHidden();
+
+  // Three choices are enough to learn a house style from, which is taken or not.
+  await page.getByRole('button', { name: 'Suggest a house style' }).click();
+  const style = page.getByRole('region', { name: 'Your house style' });
+  await expect(style.getByRole('textbox')).toHaveValue(/Keep the taxi short/);
+  await shot(page, '07b-style');
+  await style.getByRole('button', { name: 'Use this style' }).click();
+  await expect(style).toBeHidden();
   await page.getByRole('button', { name: 'Ask a critic' }).click();
-  await expect(page.getByText('The climb is seen from one angle only.')).toBeVisible();
+  await expect(proposal.getByText('The climb is seen from one angle only.')).toBeVisible();
+  await proposal.getByRole('button', { name: 'Reject all' }).click();
+  await expect(page.getByRole('button', { name: 'Ask for this' })).toBeVisible();
 
   // Raw footage, added to the film.
   await page.getByLabel('Look through the whole flight').fill('1');

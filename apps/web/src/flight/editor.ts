@@ -17,9 +17,9 @@ interface Editor {
   readonly selected: string;
   readonly save: 'saved' | 'waiting' | 'saving' | 'conflict' | 'failed';
   readonly error: string;
-  /** What the side panel shows: the selected clip, or notes to the editor. */
-  readonly pane: 'clip' | 'editor';
-  show: (pane: 'clip' | 'editor') => void;
+  /** Whether everything about the selected clip is on show. Null: only where there is room for it. */
+  readonly more: boolean | null;
+  setMore: (more: boolean) => void;
   /** Takes the server's cut, unless it is one of ours or ours is newer. */
   sync: (v: FlightView) => void;
   edit: (f: (cut: Cut) => Cut) => void;
@@ -89,9 +89,9 @@ export const useEditor = create<Editor>((set, get) => {
     selected: 'intro',
     save: 'saved',
     error: '',
-    pane: 'clip',
-    show: (pane) => {
-      set({ pane });
+    more: null,
+    setMore: (more) => {
+      set({ more });
     },
     sync: (v) => {
       const s = get();
@@ -103,7 +103,6 @@ export const useEditor = create<Editor>((set, get) => {
           id: v.id,
           cut: v.cut && history(v.cut),
           selected: 'intro',
-          pane: v.proposal ? 'editor' : 'clip',
           save: 'saved',
           error: '',
         });

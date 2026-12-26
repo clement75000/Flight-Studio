@@ -92,8 +92,12 @@ export const useAppState = () => useQuery({ queryKey: keys.state, queryFn: getSt
 export const useOnPc = () => useAppState().data?.onPc ?? true;
 export const useFlights = () =>
   useQuery({ queryKey: keys.flights, queryFn: () => call<FlightSummary[]>('GET', '/api/flights') });
-export const useFlight = (id: string) =>
-  useQuery({ queryKey: keys.flight(id), queryFn: () => call<FlightView>('GET', flightUrl(id)) });
+export const useFlight = (id: string, enabled = true) =>
+  useQuery({
+    queryKey: keys.flight(id),
+    queryFn: () => call<FlightView>('GET', flightUrl(id)),
+    enabled,
+  });
 export const useKit = (id: string) =>
   useQuery({ queryKey: keys.kit(id), queryFn: () => call<Kit>('GET', `${flightUrl(id)}/kit`) });
 

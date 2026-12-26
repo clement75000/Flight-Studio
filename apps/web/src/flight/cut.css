@@ -1,31 +1,43 @@
-/* The cutting room: picture and side panel in one row, the timeline under them. The timeline is as high as it is;
-   the row takes what is left of the window, and the side scrolls inside it. */
+/* The cutting room: the picture, the row of the selected clip, the timeline. The timeline is as high as it is; the
+   picture takes what is left of the window. The rest about a clip opens beside the picture, in its spare width. */
 .room {
-  --side: clamp(320px, 36cqi, 400px);
-  --keys: calc(var(--target) + var(--space-2)); /* the keys under the picture, and the gap */
-  --least: 272px; /* the picture never gets smaller: then the page scrolls */
+  --side: clamp(272px, 27cqi, 340px);
+  --keys: calc(
+    2 * (var(--target) + var(--space-2))
+  ); /* the two rows under the picture, with their gaps */
+  --least: 248px; /* the picture never gets smaller: then the page scrolls */
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-2);
   min-width: 0;
 }
 .room > * {
   min-width: 0;
 }
+.flight:has(> .room) {
+  gap: var(--space-2);
+  padding-block-end: calc(var(--space-3) + env(safe-area-inset-bottom));
+}
 .room-top {
   flex: 1 1 0;
   min-height: calc(var(--least) + var(--keys));
   /* No higher than the picture at its full width. */
+  max-height: calc((min(100cqi, var(--page-wide)) - 2 * var(--gutter)) * 9 / 16 + var(--keys));
+  display: grid;
+  grid-template: 'viewer' minmax(0, 1fr) 'row' auto / minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.room-top.open {
   max-height: calc(
     (min(100cqi, var(--page-wide)) - 2 * var(--gutter) - var(--space-4) - var(--side)) * 9 / 16 +
       var(--keys)
   );
-  display: grid;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr) var(--side);
-  gap: var(--space-4);
+  grid-template: 'viewer side' minmax(0, 1fr) 'row side' auto / minmax(0, 1fr) var(--side);
+  gap: var(--space-2) var(--space-4);
 }
 .viewer {
+  grid-area: viewer;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -108,29 +120,74 @@
   min-width: 92px;
 }
 .saved {
-  min-width: 5em;
+  min-width: 4em;
   text-align: end;
 }
 
-.side {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-  min-height: 0;
+/* Before and After, the two films. */
+.sides {
+  flex-wrap: nowrap;
+  padding-inline: var(--space-1);
+  background: var(--well);
+  border-radius: var(--radius-s);
 }
-.pane {
+.tabs button.yellow[aria-pressed='true'] {
+  background: var(--pencil);
+  box-shadow: var(--hairline) var(--pencil-line);
+  color: var(--on-pencil);
+  font-weight: 650;
+}
+
+.clip-row {
+  grid-area: row;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: var(--target);
+}
+.clip-what {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.clip-what :is(strong, .quiet:not(.time)) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.edge,
+.edge label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.edge label {
+  gap: var(--space-2);
+  padding-inline: var(--space-1);
+  font-size: var(--text-s);
+}
+.edge .key {
+  white-space: nowrap;
+  padding-inline: var(--space-2);
+}
+.edge input:not([type]) {
+  width: 5.5em;
+  text-align: center;
+}
+
+.side {
+  grid-area: side;
+  min-width: 0;
   min-height: 0;
   overflow: auto;
 }
-.side[data-pane='clip'] .assistant,
-.side[data-pane='editor'] .inspector {
-  display: none;
-}
 .inspector {
   gap: var(--space-3);
-  padding: var(--space-4);
+  padding: var(--space-3) var(--space-4);
 }
 .problem {
   display: flex;
@@ -145,89 +202,66 @@
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: var(--space-3);
 }
-.edges {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-.edge {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--space-2);
-}
-.edge .field {
-  flex: 1;
-}
-
-.note {
-  gap: var(--space-2);
-  padding: var(--space-4);
-}
-.note label {
-  font-weight: 650;
-}
-.proposed {
-  --inset: var(--space-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--inset) var(--inset) 0;
-  border: 2px solid var(--pencil-line);
-  border-radius: var(--radius-m);
-}
-.proposed li,
-.critique li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding-block: var(--space-2);
-}
-.proposed li label {
-  flex: 1;
-  min-width: 0;
-}
-/* However long the list, its keys stay in sight. */
-.proposed > .row {
-  position: sticky;
-  inset-block-end: 0;
-  margin-inline: calc(-1 * var(--inset));
-  padding: var(--space-2) var(--inset) var(--space-3);
-  border-block-start: 1px solid var(--line);
-  border-radius: 0 0 var(--radius-m) var(--radius-m);
-  background: var(--suite);
-}
-/* What the keyboard reaches is scrolled clear of them. */
-.proposed li :is(input, button) {
-  scroll-margin-block-end: calc(var(--target) + var(--space-8));
-}
-.say {
-  font-size: var(--text-l);
+.waiting {
+  display: none;
 }
 
 @container page (max-width: 840px) {
-  .room-top {
+  .room-top,
+  .room-top.open {
     flex: none;
     min-height: 0;
     max-height: none;
-    grid-template: none / minmax(0, 1fr);
+    grid-template: 'viewer' auto 'row' auto 'side' auto / minmax(0, 1fr);
   }
   .two-up {
     flex: none;
     aspect-ratio: 16 / 9;
-    max-height: 68dvh;
+    max-height: 60dvh;
   }
-  .pane {
+  .side {
     overflow: visible;
+  }
+  .clip-row {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .clip-what {
+    flex: 1 1 100%;
+  }
+  .clip-row > .edge + .key {
+    margin-inline-start: auto;
+  }
+  /* What waits is in sight wherever the page is. */
+  .waiting {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: var(--layer-raised);
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin-inline: calc(-1 * var(--gutter));
+    padding: var(--space-2) var(--gutter);
+    background: var(--suite);
+    border-block-start: 2px solid var(--pencil-line);
+  }
+}
+/* On its side a phone has no line to spare: the key in the bar says that something waits. */
+@media (max-height: 500px) {
+  .room > .waiting {
+    display: none;
   }
 }
 /* The cut is for watching on a phone. */
 @container page (max-width: 700px) {
-  .side[data-pane] .assistant {
-    display: flex;
+  .room-top,
+  .room-top.open {
+    grid-template: 'viewer' auto / minmax(0, 1fr);
   }
-  .side > .tabs,
-  .side .inspector,
+  .clip-row,
+  .side,
   .transport .edit,
+  .scrub-row .key,
   .saved,
   .grip {
     display: none;

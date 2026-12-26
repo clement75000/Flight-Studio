@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useOutletContext, useParams } from 'react-router';
 import type { FlightView, Job, JobKind } from '@flight-studio/core';
-import { useChatWindows } from '../chat/state';
+import { useClaude, usePanel, waitKey } from '../chat/state';
 import {
   blocks,
   call,
@@ -32,6 +32,7 @@ export function FlightFrame() {
   const { id = '' } = useParams();
   const { data, error } = useFlight(id);
   const job = useJob(id);
+  const claude = usePanel(id);
   if (blocks(error, data))
     return (
       <main className="page">
@@ -58,10 +59,13 @@ export function FlightFrame() {
           {job.chat && (
             <Key
               onClick={() => {
-                if (job.chat) useChatWindows.getState().show(id, job.chat);
+                const { talk, turnTo } = useClaude.getState();
+                if (job.chat) talk(id, job.chat);
+                turnTo('talk', waitKey(id, data));
+                claude.show(true);
               }}
             >
-              Show the chat
+              Follow it
             </Key>
           )}
         </Working>

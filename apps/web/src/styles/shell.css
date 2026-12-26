@@ -1,10 +1,10 @@
-/* The page's frame: the bar, the page, and the chat windows beside or under it (chat.css). */
+/* The page's frame: the bar, the page, and Claude's panel beside or under it (chat.css). */
 .app {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
 }
-/* Pages ask how wide they are, not how wide the window is: a chat window beside them takes room. */
+/* Pages ask how wide they are, not how wide the window is: Claude's panel beside them takes room. */
 .content {
   container: page / inline-size;
   flex: 1;
