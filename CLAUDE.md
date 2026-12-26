@@ -19,6 +19,8 @@ One test file: `pnpm vitest run apps/server/src/path.test.ts`. pnpm is pinned in
 - `apps/web`: `flight/player.ts` plays the cut from preview copies; `flight/editor.ts` holds the cut, undo and autosave; `shared/server-link.ts` follows the server and comes back by itself; `topbar/` is the bar's right end; `chat/ClaudePanel.tsx` is the one place for Claude: what waits, the conversation, earlier ones; `flight/review.ts` plays a proposal before it is accepted; `flights/words.ts` says what comes next for a flight.
 - `tests/fakes`: stand-ins for the skills, Python (`python.mjs`) and Claude Code. Keep their arguments and messages equal to the real ones.
 
+- `hangar.json`: how [Hangar](https://github.com/clement75000/Hangar) installs, starts and pairs the app. Hangar reads the `… is running. Open <address>` line and calls `/api/hangar`: change them together with it. `tests/hangar.ps1` checks the built zip; `dev-build.yml` publishes it on every push to `main`.
+
 ## Rules
 
 - Layer boundaries are linted (ADR 0001). The web app imports only `core`.

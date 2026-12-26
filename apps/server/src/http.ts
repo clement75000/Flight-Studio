@@ -466,6 +466,38 @@ export async function appRoutes(
       remote.forget(parse(at, q.params).id);
       return remote.view();
     });
+    // What Hangar, which installs and starts the app, reads and asks: `docs/hangar-json.md` there. Times in seconds.
+    const forHangar = () => {
+      const { on, addresses, code, devices, problem } = remote.view();
+      return {
+        on,
+        port: remote.port,
+        error: problem || null,
+        addresses,
+        code: code && { digits: code.text, until: Math.floor(code.until / 1000) },
+        devices: devices.map((d) => ({ ...d, at: Math.floor(d.at / 1000) })),
+      };
+    };
+    app.get('/api/hangar', forHangar);
+    app.put('/api/hangar', async (q) => {
+      config.save({ remote: parse(z.object({ on: z.boolean() }), q.body).on });
+      await remote.apply();
+      events.send('state');
+      return forHangar();
+    });
+    app.post('/api/hangar', (q) => {
+      const asked = parse(
+        z.union([
+          z.strictObject({ code: z.literal(true) }),
+          z.strictObject({ remove: z.string().min(1) }),
+        ]),
+        q.body,
+      );
+      if ('code' in asked) remote.newCode();
+      else if (asked.remove === 'all') for (const d of remote.view().devices) remote.forget(d.id);
+      else remote.forget(asked.remove);
+      return forHangar();
+    });
     const explorer = (what: string) => {
       if (process.platform === 'win32' && !config.mock)
         spawn('explorer.exe', [what], { stdio: 'ignore', detached: true })
