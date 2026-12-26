@@ -1,5 +1,6 @@
 import {
   existsSync,
+  linkSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -20,6 +21,8 @@ import {
   FILM_SHEET,
   findingSchema,
   forEngine,
+  musicBriefSchema,
+  MUSIC_STYLES,
   mayPropose,
   movesFor,
   nameChapters,
@@ -62,12 +65,13 @@ import { NEXT, type Chats } from './chats';
 import { ask, type Session, type Talk } from './claude';
 import { cameraChanges } from './camera';
 import { readJson, writeWhole, type Config } from './config';
-import { readLines, type Flights } from './flights';
+import { bytes, readLines, renderedSchema, type Flights } from './flights';
 import {
   againPrompt,
   criticPrompt,
   firstCutPrompt,
   flightFacts,
+  musicPrompt,
   notePrompt,
   publishPrompt,
   replyPrompt,
@@ -78,6 +82,7 @@ import {
 } from './prompts';
 import { Refused, said } from './refused';
 import { checkRoom } from './room';
+import { Sound } from './sound';
 import { freeable, removeFiles } from './storage';
 
 const TRIES = 3;
@@ -127,10 +132,13 @@ const rejectedSchema = z.object({ at: z.number(), proposal: proposalSchema });
 
 /** The work behind each button, one method per job. */
 export class Studio {
+  readonly sound: Sound;
   constructor(
     private readonly config: Config,
     private readonly flights: Flights,
-  ) {}
+  ) {
+    this.sound = new Sound(config, flights);
+  }
 
   /** `asked`: the user wants the editing files that were removed back. Otherwise those takes are left alone. */
   async prepare(id: string, step: Step, asked = false): Promise<void> {
@@ -592,32 +600,101 @@ export class Studio {
     this.offer(id, { say: said.verdict, ops: said.findings.flatMap((f) => f.ops) }, talk);
   }
 
+  /** Claude's idea of the music for this cut. Nothing is composed or looked for yet. */
+  async music(id: string, words: string, step: Step, talk: Talk): Promise<void> {
+    const { dir, around } = this.withCut(id);
+    const a = await ask(this.config, dir, {
+      flight: id,
+      what: 'Music',
+      text: musicPrompt(words, around),
+      may: 'none',
+      schema: musicBriefSchema,
+      step,
+      talk,
+    });
+    const got = musicBriefSchema.safeParse(a.data);
+    if (!got.success) throw new Error('Claude answered in a form the studio can’t use. Try again.');
+    const { say, search, styles } = got.data;
+    talk.say(
+      [
+        say,
+        `- **To search for:** ${search.join('; ')}\n- **To compose:** ${styles.map((x) => MUSIC_STYLES[x]).join('; ')}`,
+      ].join('\n\n'),
+    );
+    this.sound.keepBrief(id, got.data);
+  }
+
+  /**
+   * The picture first, then the sound that is laid on it. The picture is kept beside a film with music, so
+   * another track costs a mix, not a render.
+   */
   async render(id: string, step: Step): Promise<void> {
     const { dir, v, cut } = this.withCut(id);
-    const revision = v.revision;
-    const out = join(dir, 'studio', 'render.mp4');
+    const { revision } = v;
+    const sound = this.sound.stamp(id);
+    const studio = (name: string) => join(dir, 'studio', name);
+    const final = join(dir, 'final.mp4');
+    const picture = studio('picture.mp4');
+    const pictured = z.object({ revision: z.string() });
     await checkRoom(this.config, this.flights, id, 'render');
-    step.say('The edit engine checks the cut', null);
-    await renderCut(
-      this.config.tools,
-      dir,
-      this.engineCut(dir, cut),
-      out,
-      cut.clips.length + 2,
-      v.takes.some((t) => t.hasApp),
-      step,
-    );
+    const last = renderedSchema.safeParse(readJson(studio('rendered.json')));
+    // The film as it was rendered has this very picture, and no music yet.
+    if (
+      sound &&
+      last.success &&
+      last.data.revision === revision &&
+      !last.data.sound &&
+      last.data.bytes > 0 &&
+      bytes(final) === last.data.bytes
+    ) {
+      rmSync(picture, { force: true });
+      linkSync(final, picture);
+      writeWhole(studio('picture.json'), JSON.stringify({ revision }));
+      rmSync(studio('chapters.txt'), { force: true });
+    }
+    const kept = pictured.safeParse(readJson(studio('picture.json')));
+    let made = picture;
+    if (!sound || !existsSync(picture) || !kept.success || kept.data.revision !== revision) {
+      made = studio('render.mp4');
+      step.say('The edit engine checks the cut', null);
+      await renderCut(
+        this.config.tools,
+        dir,
+        this.engineCut(dir, cut),
+        made,
+        cut.clips.length + 2,
+        v.takes.some((t) => t.hasApp),
+        step,
+      );
+      const chapters = studio('render.chapters.txt');
+      writeWhole(studio('chapters.txt'), nameChapters(readFileSync(chapters, 'utf8'), cut));
+      rmSync(chapters, { force: true });
+      if (sound) {
+        rmSync(studio('picture.json'), { force: true });
+        renameSync(made, picture);
+        writeWhole(studio('picture.json'), JSON.stringify({ revision }));
+        made = picture;
+      }
+    }
+    let credit = '';
+    if (sound) {
+      made = studio('mix.mp4');
+      credit = await this.sound.finish(v, picture, made, step);
+    }
     try {
-      renameSync(out, join(dir, 'final.mp4'));
+      renameSync(made, final);
     } catch {
       throw new Error(
         'The film is rendered, but final.mp4 is open in another program. Close it and render again.',
       );
     }
-    const chapters = join(dir, 'studio', 'render.chapters.txt');
-    writeWhole(join(dir, 'final.chapters.txt'), nameChapters(readFileSync(chapters, 'utf8'), cut));
-    rmSync(chapters, { force: true });
-    writeWhole(join(dir, 'studio', 'rendered.json'), JSON.stringify({ revision }));
+    if (!sound) for (const f of ['picture.mp4', 'picture.json']) rmSync(studio(f), { force: true });
+    if (existsSync(studio('chapters.txt')))
+      renameSync(studio('chapters.txt'), join(dir, 'final.chapters.txt'));
+    writeWhole(
+      studio('rendered.json'),
+      JSON.stringify({ revision, sound, credit, bytes: bytes(final) }),
+    );
   }
 
   async publish(id: string, step: Step, talk: Talk): Promise<void> {
@@ -637,6 +714,7 @@ export class Studio {
         v,
         slug,
         v.takes.some((t) => t.hasApp) ? 'remote-cockpit' : 'shot-director',
+        this.credit(v.id),
       ),
       may: 'publish',
       product: v.takes.some((t) => t.hasApp) ? 'remote-cockpit' : 'shot-director',
@@ -645,6 +723,13 @@ export class Studio {
     });
     if (!this.kit(id).pieces.length)
       throw new Error('Claude ended without writing the texts. Try again.');
+  }
+
+  /** The credit that the music in the rendered film asks for. */
+  private credit(id: string): string {
+    const file = join(this.flights.folder(id), 'studio', 'rendered.json');
+    const r = renderedSchema.safeParse(readJson(file));
+    return r.success ? r.data.credit : '';
   }
 
   /** What the user chose for posting. `publish/` stays as Claude made it. */
@@ -681,6 +766,13 @@ export class Studio {
     // The kit has its own copy of the film it was made for.
     const film = join(this.flights.folder(id), 'final.mp4');
     const copy = pieces[0]?.video;
+    const credit = this.credit(id);
+    const flat = (s: string) => s.replace(/\s+/g, ' ').trim();
+    const credited =
+      !credit ||
+      !files[0] ||
+      files[0] === 'README.md' ||
+      flat(read(files[0])).includes(flat(credit));
     return {
       pieces,
       stale: Boolean(
@@ -688,7 +780,9 @@ export class Studio {
       ),
       choices: kept.success ? kept.data : kitChoicesSchema.parse({}),
       index: files.includes('README.md') ? read('README.md') : '',
-      problems: '',
+      problems: credited
+        ? ''
+        : `Its music must be credited. Add this to the description: ${credit}`,
     };
   }
 }

@@ -56,6 +56,7 @@ export class TestServer {
       FS_SKILLS: join(root, 'tests/fakes/skills'),
       FS_CLAUDE: join(root, 'tests/fakes/claude.mjs'),
       FS_TAKES: join(root, 'tests/fakes/takes'),
+      FS_PYTHON: join(root, 'tests/fakes/python.mjs'),
     });
     this.config = new Config(root);
     this.config.save({ landing: this.byItself });

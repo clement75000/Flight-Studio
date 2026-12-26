@@ -4,8 +4,13 @@
   display: flex;
   flex-direction: column;
 }
+/* What is scrolled to stops under the bar. */
+html {
+  scroll-padding-block-start: var(--bar);
+}
 /* Pages ask how wide they are, not how wide the window is: Claude's panel beside them takes room. */
 .content {
+  --under-bar: var(--bar); /* where what sticks to the top of a page stops */
   container: page / inline-size;
   flex: 1;
   min-width: 0;
@@ -26,6 +31,9 @@
 }
 
 .bar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: var(--layer-pop);
   display: flex;
   align-items: center;
   gap: var(--space-6);

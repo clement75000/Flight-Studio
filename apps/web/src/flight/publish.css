@@ -7,7 +7,7 @@
 }
 .desk-post {
   position: sticky;
-  inset-block-start: var(--space-4);
+  inset-block-start: calc(var(--under-bar) + var(--space-4));
 }
 .desk-post img {
   object-fit: contain;

@@ -95,6 +95,9 @@ export type JobKind =
   | 'render'
   | 'publish'
   | 'style'
+  | 'music'
+  | 'samples'
+  | 'search'
   | 'chat';
 export interface Job {
   readonly id: string;

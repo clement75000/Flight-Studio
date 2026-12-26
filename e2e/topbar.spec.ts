@@ -207,3 +207,35 @@ for (const [name, width, height] of [
       await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
     ).toBeLessThanOrEqual(0);
   });
+
+test('stays in sight while the page scrolls', async ({ page }) => {
+  await enter(page);
+  await page.goto('/settings');
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+  for (const [width, height] of [
+    [1440, 600],
+    [390, 700],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => {
+      scrollTo(0, 400);
+    });
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(400);
+    const bar = await page.locator('.bar').boundingBox();
+    expect(bar?.y).toBe(0);
+    // What sticks under the bar counts on this height.
+    const said = await page.evaluate(() => {
+      const probe = document.createElement('div');
+      probe.style.height = 'var(--bar)';
+      document.body.append(probe);
+      const { height: h } = probe.getBoundingClientRect();
+      probe.remove();
+      return h;
+    });
+    expect(bar?.height).toBe(said);
+    await button(page).click();
+    await expect(panel(page)).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Escape');
+    await shot(page, `scrolled-${width}`);
+  }
+});

@@ -86,6 +86,11 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
         </section>
         <div className="stack desk-choose">
           {save.error && <Trouble>{errorText(save.error)}</Trouble>}
+          {kit.problems && (
+            <Trouble>
+              <p className="wrap">{kit.problems}</p>
+            </Trouble>
+          )}
           <Before
             ref={blanks}
             holes={holes}
@@ -150,7 +155,7 @@ function Outdated({ id, what }: { id: string; what: 'render' | 'publish' }) {
       <div className="grow">
         <p>
           {what === 'render'
-            ? 'You changed the cut since this film was rendered. Render it again before you post.'
+            ? 'You changed the cut or the music since this film was rendered. Render it again before you post.'
             : 'The film was rendered again after this kit was made: its chapters and thumbnails may not fit.'}
         </p>
         {what === 'publish' && <KitCost />}

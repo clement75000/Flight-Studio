@@ -73,7 +73,7 @@ input.title:not([type]):focus {
 }
 .log-main {
   position: sticky;
-  inset-block-start: var(--space-2);
+  inset-block-start: calc(var(--under-bar) + var(--space-2));
   align-self: start;
 }
 .log-side {
@@ -228,7 +228,7 @@ input.title:not([type]):focus {
   }
   .log .screen {
     position: sticky;
-    inset-block-start: 0;
+    inset-block-start: var(--under-bar);
     z-index: var(--layer-raised);
     max-height: 40dvh;
     box-shadow: 0 0 0 var(--space-2) var(--suite);
