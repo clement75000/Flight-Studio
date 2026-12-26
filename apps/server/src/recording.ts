@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   recordingSchema,
@@ -13,6 +13,7 @@ import { simulatorAnswers } from '@flight-studio/sim';
 import { readJson, writeWhole, type Config } from './config';
 import type { Flights } from './flights';
 import { HELD, type Jobs } from './jobs';
+import { disk } from './disk';
 import { Refused, said } from './refused';
 
 const GB = 1e9;
@@ -116,9 +117,9 @@ export class Recordings {
           : c,
       );
     const { settings } = this.config;
-    if (settings.library) {
-      const s = statfsSync(settings.library);
-      const free = s.bavail * s.bsize;
+    // A folder that can't be opened is told by its own check.
+    const free = this.config.libraryThere ? await disk.free(settings.library) : null;
+    if (free !== null) {
       // Measured on a real flight: 4.3 GB of picture and 1.2 GB of sound for 100 minutes.
       const hours = free / (3.5 * GB);
       checks.push({

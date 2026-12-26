@@ -167,21 +167,45 @@ export class Config {
     if (!this.current.library) throw new Refused(409, 'Choose a folder for your flights first.');
     return this.current.library;
   }
+  /** Whether the flights folder can be used. One that was deleted is made again; a disk that is gone can't be. */
+  get libraryThere(): boolean {
+    const dir = this.current.library;
+    if (!dir) return false;
+    try {
+      mkdirSync(dir, { recursive: true });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  private libraryCheck(): Check {
+    const dir = this.current.library;
+    const name = 'Flights folder';
+    if (!dir)
+      return {
+        id: 'library',
+        name,
+        state: 'bad',
+        text: 'Not chosen yet',
+        fix: 'Choose a folder on a disk with room: a two-hour flight takes about 15 GB.',
+      };
+    return this.libraryThere
+      ? { id: 'library', name, state: 'ok', text: dir }
+      : {
+          id: 'library',
+          name,
+          state: 'bad',
+          text: `${dir} can’t be opened`,
+          fix: 'Connect the disk it is on, or choose another folder under Settings.',
+        };
+  }
 
   checks(): Check[] {
     const { ffmpeg, skills, claude } = this.look();
     const rc = isRemoteCockpit(this.current.remoteCockpit);
     const sound = this.mock || this.python !== null;
     return [
-      {
-        id: 'library',
-        name: 'Flights folder',
-        state: this.current.library ? 'ok' : 'bad',
-        text: this.current.library || 'Not chosen yet',
-        ...(this.current.library
-          ? {}
-          : { fix: 'Choose a folder on a disk with room: a two-hour flight takes about 15 GB.' }),
-      },
+      this.libraryCheck(),
       {
         id: 'ffmpeg',
         name: 'ffmpeg',
