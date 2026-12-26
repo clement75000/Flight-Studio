@@ -64,10 +64,6 @@ export const nextId = (cut: Cut): string =>
   `c${Math.max(0, ...cut.clips.map((c) => Number(/^c(\d+)$/.exec(c.id)?.[1] ?? 0))) + 1}`;
 export const clipSeconds = (c: { in: number; out: number; speed?: number | undefined }): number =>
   Math.max(0, c.out - c.in) / (c.speed ?? 1);
-export const cutSeconds = (cut: Cut): number =>
-  clipSeconds(cut.intro) +
-  clipSeconds(cut.outro) +
-  cut.clips.reduce((a, c) => a + clipSeconds(c), 0);
 
 export const MIN_CLIP = 1;
 /** A second on the screen: a clip played faster needs more footage for it. */
@@ -230,19 +226,3 @@ export const letGo = (cut: Cut, takeId: string): Cut => ({
   ...cut,
   dropShots: [...new Set([...(cut.dropShots ?? []), takeId])],
 });
-
-export interface Placed {
-  readonly clip: Clip | Bookend;
-  readonly id: string;
-  readonly from: number;
-  readonly to: number;
-}
-/** Where every clip falls on the finished film, in seconds. */
-export function layout(cut: Cut): Placed[] {
-  let at = 0;
-  return [{ ...cut.intro, id: 'intro' }, ...cut.clips, { ...cut.outro, id: 'outro' }].map((c) => {
-    const from = at;
-    at += clipSeconds(c);
-    return { clip: c, id: c.id, from, to: at };
-  });
-}

@@ -54,8 +54,9 @@ import {
   type TakeMark,
 } from '@flight-studio/core';
 import type { Step } from '@flight-studio/media';
+import { cameraChanges } from './camera';
 import { readJson, writeWhole, type Config } from './config';
-import { bringCut, cutOf, filmsOf } from './bring-cut';
+import { cameraIn, bringCut, cutOf, filmsOf } from './bring-cut';
 import { Refused } from './refused';
 
 /** Footage still to copy from another disk; `to` is inside the flight's folder. */
@@ -279,6 +280,7 @@ export class Flights {
           hasApp:
             existsSync(join(dir, 'video', m.step, 'app.mkv')) ||
             existsSync(join(dir, 'segments', `${m.step}.pip.mp4`)),
+          camera: cameraChanges(dir, m.step),
           thumbs: files ? { every: files.every, count: files.count } : null,
           freed: files === null && Object.hasOwn(freed, m.step),
         };
@@ -617,7 +619,7 @@ export class Flights {
     }
     const cut = cutOf(full, title);
     const more = {
-      cut: cut && typeof cut !== 'string' ? cutFound(cut.cut) : null,
+      cut: cut && typeof cut !== 'string' ? cutFound(cut.cut, cameraIn(cut)) : null,
       trouble: typeof cut === 'string' ? cut : '',
       films: filmsOf(full),
     };

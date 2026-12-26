@@ -24,9 +24,11 @@ import {
   withIds,
   withoutMissing,
   type Brought,
+  type CameraChanges,
   type Cut,
   type OriginCut,
 } from '@flight-studio/core';
+import { cameraChanges } from './camera';
 import { readJson, writeWhole } from './config';
 import type { Flights } from './flights';
 import { Refused, said } from './refused';
@@ -79,6 +81,11 @@ export function cutOf(folder: string, title: string): FolderCut | string | null 
     return no('It is damaged, or was being written.');
   }
 }
+/** The camera changes that folder already knows of. */
+export const cameraIn = (c: FolderCut): CameraChanges =>
+  Object.fromEntries(
+    [...segmentsOf(c.cut).keys()].map((seg) => [seg, cameraChanges(c.folder, seg)]),
+  );
 /** The files a segment of that folder has, and where they go in a flight. Null when it is not there. */
 function segmentFiles(folder: string, seg: string): [from: string, to: string][] | null {
   const at = (kind: string) => inside(folder, join('segments', `${seg}${kind}.mp4`));
@@ -307,7 +314,10 @@ export async function originView(flights: Flights, id: string): Promise<OriginCu
   const c = await originCut(flights, id);
   const cut = typeof c === 'string' ? null : c;
   return {
-    offer: cut && cut.source !== b?.source ? { ...cutFound(cut.cut), again: b !== null } : null,
+    offer:
+      cut && cut.source !== b?.source
+        ? { ...cutFound(cut.cut, cameraIn(cut)), again: b !== null }
+        : null,
     trouble: typeof c === 'string' ? c : '',
     brought: b,
   };

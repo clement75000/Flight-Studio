@@ -24,6 +24,7 @@ export type Edits = ReturnType<typeof useEdits>;
 
 /** How long a word about an edit stays on the picture. */
 const SAID_MS = 4000;
+const NO_PICTURE = 'This clip is not in the film, so it has no picture. Change its times instead.';
 const quoted = (name: string) => `“${name}”`;
 
 /**
@@ -50,11 +51,13 @@ export function useEdits(v: FlightView, cut: Cut, p: Player, locked: boolean) {
   if (!raw && chosen) setChosen(null);
 
   const { edit, select } = useEditor.getState();
+  const selected = useEditor((s) => s.selected);
   const name = (id: string) => nameIn(v, cut, id);
   const lengthOf = (seg: string) => v.takes.find((t) => t.seg === seg)?.seconds ?? Infinity;
   const total = p.placed.at(-1)?.to ?? 0;
-  /** The clip an edit is about: the one on the picture. */
-  const on = p.current?.id ?? '';
+  /** The clip an edit is about. */
+  const now = p.where.kind === 'film' ? clipAt(p.placed, p.where.at, selected) : null;
+  const on = now?.id ?? '';
   /** The film with Claude's changes is only for watching. */
   const free = () => {
     if (locked) say('This is the film with Claude’s changes. To edit, go back to Before.');
@@ -74,7 +77,13 @@ export function useEdits(v: FlightView, cut: Cut, p: Player, locked: boolean) {
   };
   const choose = (id: string) => {
     const c = p.placed.find((x) => x.id === id);
-    if (c) go(c.from);
+    if (!c) return;
+    go(c.from);
+    if (c.parts.length) return;
+    select(id);
+    say(
+      'The film leaves this clip out: no shot in it lasts a second. Make it longer, or remove it.',
+    );
   };
   const back = () => {
     choose(useEditor.getState().selected);
@@ -123,14 +132,14 @@ export function useEdits(v: FlightView, cut: Cut, p: Player, locked: boolean) {
     },
     /** To the clip before or after. Within a clip, back is first to its start. */
     step: (by: -1 | 1) => {
-      const c = p.current;
+      const c = now;
       if (!c) {
         back();
         return;
       }
       const i = p.placed.findIndex((x) => x.id === c.id);
       const next = p.placed[by < 0 && p.where.at - c.from > 1 ? i : i + by];
-      if (next) go(next.from);
+      if (next) choose(next.id);
       else say(by < 0 ? 'This is the start of the film.' : 'This is the last clip.');
     },
     edge,
@@ -144,15 +153,20 @@ export function useEdits(v: FlightView, cut: Cut, p: Player, locked: boolean) {
         });
         return;
       }
-      const c = p.current;
+      const c = now;
       if (!c) return;
-      if (Math.abs(c.clip[side] - p.take.at) < 0.05)
+      if (!c.parts.length) say(NO_PICTURE);
+      else if (Math.abs(c.clip[side] - p.take.at) < 0.05)
         say(side === 'in' ? 'The clip starts here already.' : 'The clip ends here already.');
       else edge(c.id, side, p.take.at);
     },
     split: () => {
-      const c = p.current;
+      const c = now;
       if (!c || !free()) return;
+      if (!c.parts.length) {
+        say(NO_PICTURE);
+        return;
+      }
       const next = split(cut, c.id, p.take.at);
       if (c.id === 'intro' || c.id === 'outro')
         say('The opening and the ending can’t be split. Go to a clip between them.');

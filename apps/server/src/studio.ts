@@ -39,6 +39,7 @@ import {
   type KitChoices,
   type Move,
   type NextPlan,
+  cameraOf,
   type Proposal,
 } from '@flight-studio/core';
 import {
@@ -59,6 +60,7 @@ import {
 import { brought, cameAlong, giveUp, setBrought } from './bring-cut';
 import { NEXT, type Chats } from './chats';
 import { ask, type Session, type Talk } from './claude';
+import { cameraChanges } from './camera';
 import { readJson, writeWhole, type Config } from './config';
 import { readLines, type Flights } from './flights';
 import {
@@ -265,21 +267,11 @@ export class Studio {
   }
   /** The file the edit engine reads: the cut itself, unless it has a title sequence to explain. */
   private engineCut(dir: string, cut: Cut): string {
-    const next = forEngine(cut, (seg) => this.changesIn(dir, seg));
+    const next = forEngine(cut, (seg) => cameraChanges(dir, seg));
     if (next === cut) return join(dir, 'edl.json');
     const file = join(dir, 'studio', 'engine.json');
     writeWhole(file, JSON.stringify(next, null, 2));
     return file;
-  }
-  private changesIn(dir: string, seg: string): number[] {
-    const r = z
-      .object({ cuts: z.array(z.number()) })
-      .safeParse(readJson(join(dir, 'segments', `${seg}.game.mp4.cuts.json`)));
-    return r.success ? r.data.cuts : [];
-  }
-
-  private cameraCuts(dir: string, v: FlightView): Record<string, number[]> {
-    return Object.fromEntries(v.takes.map((t) => [t.seg, this.changesIn(dir, t.seg)]));
   }
   private ready(id: string): { dir: string; v: FlightView; facts: string } {
     const v = this.flights.view(id);
@@ -293,7 +285,7 @@ export class Studio {
     return {
       dir: v.folder,
       v,
-      facts: flightFacts(v, this.cameraCuts(v.folder, v), this.flights.plan(id)),
+      facts: flightFacts(v, cameraOf(v.takes), this.flights.plan(id)),
     };
   }
   private withCut(id: string) {
@@ -302,6 +294,7 @@ export class Studio {
     const around: Around = {
       facts: r.facts,
       cut: r.v.cut,
+      camera: cameraOf(r.v.takes),
       style: this.config.settings.style,
       brief: r.v.brief,
       sheets: this.sheets(r.dir),
@@ -533,6 +526,7 @@ export class Studio {
     const dir = chats.home(id);
     const flight = id === NEXT ? null : this.ready(id);
     const cut = flight?.v.cut ?? null;
+    const camera = cameraOf(flight?.v.takes ?? []);
     const sheets = flight && home === 'flight' ? this.sheets(dir) : [];
     const on = fresh ? null : session;
     const before =
@@ -542,10 +536,11 @@ export class Studio {
       flight: id,
       what: kind === 'question' && !before ? 'Question' : 'Reply in a chat',
       text: on
-        ? replyPrompt(kind, words, cut)
+        ? replyPrompt(kind, words, cut, camera)
         : talkPrompt(kind, words, {
             facts: flight?.facts ?? '',
             cut,
+            camera,
             sheets,
             before,
             style: this.config.settings.style,
@@ -576,7 +571,7 @@ export class Studio {
 
   async critic(id: string, step: Step, talk: Talk): Promise<void> {
     const { dir, cut, around } = this.withCut(id);
-    const film = await filmSheets(this.config.tools, dir, cut, step);
+    const film = await filmSheets(this.config.tools, dir, cut, around.camera, step);
     const a = await ask(this.config, dir, {
       flight: id,
       what: 'Critic',

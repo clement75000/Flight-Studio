@@ -1,5 +1,5 @@
 import { memo, useRef, useState, type PointerEvent } from 'react';
-import { THUMB, type FlightView, type Placed } from '@flight-studio/core';
+import { takeTime, THUMB, type FlightView, type Placed } from '@flight-studio/core';
 import { media } from '../shared/api';
 import { clock } from '../shared/format';
 import { Profile } from '../shared/Profile';
@@ -54,7 +54,7 @@ export const ClipBlock = memo(function ClipBlock({
   const press = useRef<{ x: number; moved: boolean } | null>(null);
   const take = v.takes.find((t) => t.seg === c.clip.seg);
   const w = (c.to - c.from) * pps;
-  const speed = (c.clip.out - c.clip.in) / Math.max(0.01, c.to - c.from);
+  const speed = typeof c.clip['speed'] === 'number' ? c.clip['speed'] : 1;
   const points = v.profile.filter((x) => x.seg === c.clip.seg);
   const locked = v.best.find(
     (b) => b.seg === c.clip.seg && b.t0 >= c.clip.in - 1 && b.t1 <= c.clip.out + 1,
@@ -65,7 +65,7 @@ export const ClipBlock = memo(function ClipBlock({
     ? Array.from({ length: Math.min(80, Math.ceil(w / TILE.w)) }, (_, i) =>
         Math.min(
           (take.thumbs?.count ?? 1) - 1,
-          Math.floor((c.clip.in + ((i + 0.5) * TILE.w * speed) / pps) / every),
+          Math.floor(takeTime(c, c.from + ((i + 0.5) * TILE.w) / pps) / every),
         ),
       )
     : [];
@@ -100,7 +100,7 @@ export const ClipBlock = memo(function ClipBlock({
     : 0;
   return (
     <li
-      className={`clip ${selected ? 'selected' : ''} ${pencil ? 'pencil' : ''} ${w < NARROW ? 'slim' : ''} ${carried ? 'carried' : ''}`}
+      className={`clip ${c.parts.length ? '' : 'left-out'} ${selected ? 'selected' : ''} ${pencil ? 'pencil' : ''} ${w < NARROW ? 'slim' : ''} ${carried ? 'carried' : ''}`}
       style={{ width: w }}
     >
       <button
@@ -131,7 +131,7 @@ export const ClipBlock = memo(function ClipBlock({
           press.current = null;
           on.drop(c.id, null);
         }}
-        aria-label={`${name}, ${clock(c.from)} to ${clock(c.to)}${locked ? ', holds a shot you set up' : ''}${problem ? ', has a problem' : ''}${pencil ? (watching ? ', changed by Claude' : ', Claude proposes a change') : ''}`}
+        aria-label={`${name}, ${clock(c.from)} to ${clock(c.to)}${locked ? ', holds a shot you set up' : ''}${c.parts.length ? '' : ', left out of the film'}${problem ? ', has a problem' : ''}${pencil ? (watching ? ', changed by Claude' : ', Claude proposes a change') : ''}`}
       >
         <span className="clip-name">
           {problem && <b className="sign">!</b>}
@@ -152,14 +152,20 @@ export const ClipBlock = memo(function ClipBlock({
             />
           ))}
         </span>
-        <span
-          className="wave"
-          style={{
-            backgroundImage: `url("${media(v.id, `studio/takes/${c.clip.seg}.wave.png`)}")`,
-            backgroundSize: `${((take?.seconds ?? 0) / speed) * pps}px 100%`,
-            backgroundPosition: `-${(c.clip.in / speed) * pps}px 0`,
-          }}
-        />
+        <span className="waves">
+          {c.parts.map((x) => (
+            <span
+              key={x.in}
+              className="wave"
+              style={{
+                width: (x.to - x.from) * pps,
+                backgroundImage: `url("${media(v.id, `studio/takes/${c.clip.seg}.wave.png`)}")`,
+                backgroundSize: `${((take?.seconds ?? 0) / speed) * pps}px 100%`,
+                backgroundPosition: `-${(x.in / speed) * pps}px 0`,
+              }}
+            />
+          ))}
+        </span>
         <Profile points={points} from={c.clip.in} to={c.clip.out} top={top} />
       </button>
       {free && (

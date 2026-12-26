@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cutSeconds,
+  filmSeconds,
   edlSchema,
   forEngine,
   nameChapters,
@@ -54,7 +54,8 @@ describe('a cut made elsewhere', () => {
       clips: file().clips.map((c, i) => ({ ...c, id: `c${i + 1}` })),
     });
     expect(edlSchema.parse(JSON.parse(JSON.stringify(cut)))).toEqual(cut);
-    expect(cutSeconds(cut)).toBe(4 + 8 + 5 + 3);
+    // Less three dips to black, and a dissolve at the camera change added at 12.5.
+    expect(filmSeconds(cut)).toBeCloseTo(17.4, 1);
     expect([...segmentsOf(cut)]).toEqual([
       ['opener', 1],
       ['01-day', 2],

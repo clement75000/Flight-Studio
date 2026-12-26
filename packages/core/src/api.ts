@@ -114,6 +114,8 @@ export interface TakeInfo {
   readonly seconds: number;
   readonly ready: boolean;
   readonly hasApp: boolean;
+  /** When the camera changes in it, in its seconds: the film has a dissolve there. */
+  readonly camera: readonly number[];
   readonly thumbs: { readonly every: number; readonly count: number } | null;
   readonly health: Health | null;
   /** Its editing files were removed to free space: they are made again only when asked for. */

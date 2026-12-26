@@ -42,11 +42,14 @@ describe('what is in sight', () => {
 });
 
 describe('dropping a clip', () => {
-  const placed = layout(cut()); // cuts at 6, 16, 36 and 46
+  const placed = layout(cut());
+  // The film dips to black after the opening and before the ending, and dissolves between: 6 s in is 5.6.
+  const ends = placed.map((x) => x.to);
   it('takes the nearest cut, never before the opening or after the ending', () => {
-    expect(dropAt(placed, -50)).toEqual({ after: 'intro', at: 6 });
-    expect(dropAt(placed, 14)).toEqual({ after: 'c1', at: 16 });
-    expect(dropAt(placed, 999)).toEqual({ after: 'c3', at: 46 });
+    expect(ends[0]).toBeCloseTo(5.6, 1);
+    expect(dropAt(placed, -50)).toEqual({ after: 'intro', at: ends[0] });
+    expect(dropAt(placed, 14)).toEqual({ after: 'c1', at: ends[1] });
+    expect(dropAt(placed, 999)).toEqual({ after: 'c3', at: ends[3] });
   });
   it('knows when it stays where it is', () => {
     expect(moves(cut(), 'c1', 'intro')).toBe(false);

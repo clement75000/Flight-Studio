@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { cutSeconds, type Cut, type FlightView, type Problem } from '@flight-studio/core';
+import { type Cut, type FlightView, type Problem } from '@flight-studio/core';
 import { clock } from '../shared/format';
 import { Key } from '../shared/ui';
 import { ClipBlock, type ClipActions } from './ClipBlock';
@@ -52,7 +52,7 @@ export function Timeline({
       o.disconnect();
     };
   }, []);
-  const total = cutSeconds(cut);
+  const total = p.seconds;
   const pps = (Math.max(200, width - 1) / Math.max(1, total)) * zoom;
   const top = useMemo(() => Math.max(1, ...v.profile.map((x) => x.alt)), [v.profile]);
   const names = useMemo(() => p.placed.map((c) => nameIn(v, cut, c.id)), [v, cut, p.placed]);

@@ -20,12 +20,15 @@ export function Inspector({
   v,
   cut,
   problems,
+  leftOut,
   move,
   remove,
 }: {
   v: FlightView;
   cut: Cut;
   problems: readonly Problem[];
+  /** The film has no shot of the selected clip. */
+  leftOut: boolean;
 } & Pick<Edits, 'move' | 'remove'>) {
   const { selected, edit } = useEditor();
   const clip = cut.clips.find((c) => c.id === selected);
@@ -85,6 +88,12 @@ export function Inspector({
   return (
     <Panel title={nameIn(v, cut, clip.id)} className="inspector">
       {clip.why && <p>{clip.why}</p>}
+      {leftOut && (
+        <p>
+          The film leaves this clip out: the camera changes before any shot in it has lasted a
+          second. Make it longer, or remove it.
+        </p>
+      )}
       {notes}
       <Text
         label="Title"

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { checkCut, cutSeconds, type Cut, type FlightView } from '@flight-studio/core';
+import { checkCut, type Cut, type FlightView } from '@flight-studio/core';
 import { usePanel } from '../chat/state';
 import { flightUrl, isOn, post, useAppState, useDo, useJob } from '../shared/api';
 import { clock } from '../shared/format';
@@ -14,7 +14,7 @@ import { useView } from './FlightFrame';
 import { Inspector } from './Inspector';
 import { nameIn } from './names';
 import { BroughtNote, OriginOffer } from './OriginCut';
-import { useCutPlayer, type Player } from './player';
+import { clipAt, useCutPlayer, type Player } from './player';
 import { reached, useReview, type Side } from './review';
 import { Screen } from './Screen';
 import { Timeline } from './Timeline';
@@ -123,7 +123,7 @@ function Room({ v, cut }: { v: FlightView; cut: Cut }) {
   const { side, goal, waiting, turn } = useReview(v);
   const after = side === 'after' && waiting !== null;
   const film = after ? waiting.after : cut;
-  const p = useCutPlayer(v.id, film);
+  const p = useCutPlayer(v, film);
   const e = useEdits(v, cut, p, after);
   const [help, setHelp] = useState(false);
   useKeys(p, e, () => {
@@ -142,7 +142,7 @@ function Room({ v, cut }: { v: FlightView; cut: Cut }) {
     [cut, v.takes, v.best],
   );
   // The clip on the picture is the one that is edited. While it plays nothing changes under the hand.
-  const shown = p.current?.id;
+  const shown = p.where.kind === 'film' ? clipAt(p.placed, p.where.at, selected)?.id : undefined;
   useEffect(() => {
     if (shown && shown !== selected && (!p.playing || !p.placed.some((c) => c.id === selected)))
       select(shown);
@@ -154,7 +154,7 @@ function Room({ v, cut }: { v: FlightView; cut: Cut }) {
     if (at) {
       select(goal.clip);
       p.pause();
-      p.show({ kind: 'film', at: Math.min(at.to - 0.05, at.from + goal.into) });
+      p.show({ kind: 'film', at: Math.max(at.from, Math.min(at.to - 0.05, at.from + goal.into)) });
     }
     reached();
   });
@@ -176,7 +176,7 @@ function Room({ v, cut }: { v: FlightView; cut: Cut }) {
           <Transport
             p={p}
             e={e}
-            total={cutSeconds(film)}
+            total={p.seconds}
             side={after ? 'after' : 'before'}
             change={waiting && change}
           />
@@ -198,7 +198,14 @@ function Room({ v, cut }: { v: FlightView; cut: Cut }) {
         )}
         {open && (
           <div className="side" id="clip-more">
-            <Inspector v={v} cut={cut} problems={problems} move={e.move} remove={e.remove} />
+            <Inspector
+              v={v}
+              cut={cut}
+              problems={problems}
+              leftOut={p.placed.some((c) => c.id === selected && !c.parts.length)}
+              move={e.move}
+              remove={e.remove}
+            />
           </div>
         )}
       </div>

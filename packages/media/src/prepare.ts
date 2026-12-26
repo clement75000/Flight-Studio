@@ -1,7 +1,14 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { FILM_SHEET, layout, THUMB, type Cut } from '@flight-studio/core';
+import {
+  FILM_SHEET,
+  layout,
+  takeTime,
+  THUMB,
+  type CameraChanges,
+  type Cut,
+} from '@flight-studio/core';
 import { run, type RunOptions } from './run';
 
 export interface Tools {
@@ -321,17 +328,21 @@ export async function contactSheets(
 const FRAMES = 30;
 const FILM_SHEETS = 4;
 /** Where to look at a cut: up to three frames of every clip, in the order of the film. */
-export function filmFrames(cut: Cut): { seg: string; at: number; label: string }[] {
-  const all = layout(cut);
+export function filmFrames(
+  cut: Cut,
+  camera: CameraChanges,
+): { seg: string; at: number; label: string }[] {
+  // What the film leaves out has no picture in it.
+  const all = layout(cut, camera).filter((p) => p.parts.length);
   const each = Math.max(1, Math.min(3, Math.floor((FRAMES * FILM_SHEETS) / all.length)));
-  return all.flatMap(({ clip, id, from, to }) =>
+  return all.flatMap((p) =>
     Array.from({ length: each }, (_, i) => {
-      const part = (i + 0.5) / each;
+      const film = p.from + ((p.to - p.from) * (i + 0.5)) / each;
       return {
-        seg: clip.seg,
-        at: clip.in + (clip.out - clip.in) * part,
+        seg: p.clip.seg,
+        at: takeTime(p, film),
         // Stamped by a filter with a language of its own: letters and digits only.
-        label: `${id.replace(/[^\w-]/g, '')} ${Math.round(from + (to - from) * part)}s`,
+        label: `${p.id.replace(/[^\w-]/g, '')} ${Math.round(film)}s`,
       };
     }),
   );
@@ -344,13 +355,14 @@ export async function filmSheets(
   t: Tools,
   flight: string,
   cut: Cut,
+  camera: CameraChanges,
   step: Step,
 ): Promise<string[]> {
   const dir = join(flight, 'studio', 'sheets');
   mkdirSync(dir, { recursive: true });
   for (const n of readdirSync(dir))
     if (n.startsWith(FILM_SHEET)) rmSync(join(dir, n), { force: true });
-  const frames = filmFrames(cut).filter((f) =>
+  const frames = filmFrames(cut, camera).filter((f) =>
     existsSync(join(flight, 'studio', 'takes', `${f.seg}.proxy.mp4`)),
   );
   const files: string[] = [];
