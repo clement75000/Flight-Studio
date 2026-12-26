@@ -13,6 +13,7 @@ import {
   kitChoicesSchema,
   PING,
   STYLE_TEXT,
+  unsafeIn,
   withIds,
   type AppState,
   type ChatEvent,
@@ -326,7 +327,13 @@ export async function appRoutes(
   app.put('/api/flights/:id/cut', (q) => {
     const { id } = parse(at, q.params);
     const b = parse(z.object({ cut: edlSchema, revision: z.string() }), q.body);
-    return { revision: flights.saveCut(id, withIds(b.cut), b.revision) };
+    const cut = withIds(b.cut);
+    // A cut made by hand in the folder may hold what a page may not add: that stays as it is.
+    const now = flights.cut(id);
+    const had = new Set(now ? unsafeIn(now, flights.folder(id)) : []);
+    if (unsafeIn(cut, flights.folder(id)).some((x) => !had.has(x)))
+      throw new Refused(422, 'This cut uses a file from outside its flight, so it was not saved.');
+    return { revision: flights.saveCut(id, cut, b.revision) };
   });
   app.post('/api/flights/:id/proposal/decide', (q) => {
     const { id } = parse(at, q.params);

@@ -9,6 +9,7 @@ import {
   readForeign,
   segmentsOf,
   split,
+  unsafeIn,
   withoutMissing,
   type Cut,
 } from './index';
@@ -147,6 +148,37 @@ describe('a cut made elsewhere', () => {
     ]);
     expect(cut.intro.seg).toBe('opener');
     expect(withoutMissing(good(file()).cut, new Set(), new Set()).cut).toEqual(good(file()).cut);
+  });
+
+  it('finds what would lead the edit engine out of the flight, and nothing in a good cut', () => {
+    const { cut } = good(file());
+    expect(unsafeIn(cut, 'D:/f')).toEqual([]);
+    const [first] = cut.clips;
+    if (!first) throw new Error('no clip');
+    const still = (s: object) => unsafeIn({ ...cut, clips: [{ ...first, still: s }] }, 'D:\\f');
+    // The skill takes a full address too: inside the flight that is fine.
+    expect(still({ file: 'D:/f/assets/a.png' })).toEqual([]);
+    for (const f of [
+      'C:/Users/me/a.png',
+      '../a.png',
+      'a/../../b.png',
+      '//host/share/a.png',
+      'a.txt',
+    ])
+      expect(still({ file: f }), f).toHaveLength(1);
+    expect(still({ file: 'a.png', crop: '1:1,movie=x[y]' })).toHaveLength(1);
+    expect(still({ file: 'a.png', from: '1' })).toHaveLength(1);
+    expect(still({})).toHaveLength(1);
+    const bed = { seg: '01-day', in: 0, out: 20 };
+    for (const change of [
+      { intro: { ...cut.intro, seg: '../../x' } },
+      { clips: [{ ...first, bed: 'x/../../y' }] },
+      { clips: [{ ...first, pipSize: '1,movie=x' }] },
+      { beds: { 'x/../../y': bed } },
+      { beds: { hum: { ...bed, seg: '../x' } } },
+      { ambient: '../x' },
+    ])
+      expect(unsafeIn({ ...cut, ...change }, 'D:/f'), JSON.stringify(change)).toHaveLength(1);
   });
 
   it('gives the edit engine no title to draw twice', () => {

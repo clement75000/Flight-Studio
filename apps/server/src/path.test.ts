@@ -1,4 +1,4 @@
-import { appendFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { Kit, Recording } from '@flight-studio/core';
@@ -54,6 +54,39 @@ it('records, cuts, edits, renders and makes the kit', async () => {
   expect(
     (await s.call('PUT', `/api/flights/${v.id}/cut`, { cut, revision: v.revision })).status,
   ).toBe(409);
+  // A cut can't make the edit engine read or write outside the flight.
+  const [clip] = cut.clips;
+  const now = await s.view(v.id);
+  for (const change of [
+    { clips: [{ ...clip, still: { file: 'C:/Users/me/private.png' } }] },
+    { clips: [{ ...clip, seg: '../../other/segments/01-take' }] },
+    { beds: { 'x/../../../y': { in: 0, out: 20 } } },
+  ])
+    expect(
+      (
+        await s.call('PUT', `/api/flights/${v.id}/cut`, {
+          cut: { ...now.cut, ...change },
+          revision: now.revision,
+        })
+      ).status,
+      JSON.stringify(change),
+    ).toBe(422);
+  expect((await s.view(v.id)).revision).toBe(now.revision);
+  // What was made by hand in the folder can still be edited.
+  const edl = join(s.flights.folder(v.id), 'edl.json');
+  const before = readFileSync(edl, 'utf8');
+  const byHand = { ...now.cut!, clips: [{ ...clip!, still: { file: 'E:/charts/sid.png' } }] };
+  writeFileSync(edl, JSON.stringify(byHand));
+  const edited = { ...byHand, clips: [{ ...byHand.clips[0], title: 'New' }] };
+  expect(
+    (
+      await s.call('PUT', `/api/flights/${v.id}/cut`, {
+        cut: edited,
+        revision: s.flights.revision(v.id),
+      })
+    ).status,
+  ).toBe(200);
+  writeFileSync(edl, before);
   expect((await s.run(v.id, 'note', 'Shorter taxi')).state).toBe('done');
   // Of its two changes one is about a clip that was just taken out: only the other is offered.
   expect((await s.view(v.id)).proposal?.ops).toMatchObject([{ clip: 'c1' }]);
