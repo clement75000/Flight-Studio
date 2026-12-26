@@ -23,7 +23,7 @@ import { NEXT, type Chats } from './chats';
 import type { Config } from './config';
 import { cutRoutes } from './cut-routes';
 import type { Director } from './director';
-import type { Flights } from './flights';
+import { onNetwork, type Flights } from './flights';
 import { HELD, type Jobs } from './jobs';
 import type { Landing } from './landing';
 import type { Links } from './links';
@@ -263,6 +263,17 @@ export async function appRoutes(
     const writes = q.method !== 'GET' && q.routeOptions.url?.startsWith('/api/flights/');
     done(writes && id && jobs.held(id) ? new Refused(409, HELD) : undefined);
   });
+
+  // Looking at a path on another computer signs this PC in there: only somebody in front of it may ask for that.
+  if (!onPc)
+    app.addHook('preHandler', (q, _r, done) => {
+      const path = (q.body as { path?: unknown } | null | undefined)?.path;
+      done(
+        typeof path === 'string' && onNetwork(path)
+          ? new Refused(403, 'Footage on another computer is opened on the PC itself.')
+          : undefined,
+      );
+    });
 
   app.get('/api/state', (): AppState => ({
     now: Date.now(),

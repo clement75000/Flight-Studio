@@ -178,6 +178,20 @@ it('lets a device in by its code only, and gives it the app without what belongs
     (await ask('PUT', '/api/settings', { cookie, body })).statusCode;
   for (const body of [{ library: s.tmp }, { remoteCockpit: s.tmp }, { remote: false }])
     expect(await put(body)).toBe(403);
+  // Nor make it sign in to another computer, which looking at a path there does. No such computer is asked here.
+  const look = async (url: string, path: string) =>
+    (await ask('POST', url, { cookie, body: { path, takes: ['a'] } })).statusCode;
+  const away = '\\\\nas.invalid\\films';
+  for (const url of ['/api/inspect', '/api/open', '/api/storage/opening'])
+    expect(await look(url, away), url).toBe(403);
+  for (const path of [
+    '//nas.invalid/films',
+    ` "${away}" `,
+    '\\/nas.invalid/films',
+    '\\\\?\\UNC\\nas.invalid\\films',
+  ])
+    expect(await look('/api/inspect', path), path).toBe(403);
+  expect(await look('/api/inspect', join(s.tmp, 'nothing'))).toBe(404);
   // The form sends its folders along, unchanged.
   expect(await put({ library: s.config.settings.library, monitor: 1 })).toBe(200);
   expect(s.config.settings.monitor).toBe(1);

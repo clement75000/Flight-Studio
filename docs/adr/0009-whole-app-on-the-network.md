@@ -6,6 +6,8 @@ the same app. There is one kind of access: a paired device can do everything, ex
 
 - **Letting devices in**, and turning remote access on or off.
 - **Choosing folders** (`PC_SETTINGS`).
+- **Opening footage from another computer** (`\\server\share`). Windows signs in there just to look, so a device could send
+  the PC's sign-in to a computer of its choice. A disk with a letter of its own (`Z:`) still works.
 - **Showing a file in File Explorer**, which would open on the PC. A device downloads the file instead.
 
 The rest of 0006 holds: off until turned on, private addresses only, a code for each device, the main server on `127.0.0.1`.
