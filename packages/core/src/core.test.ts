@@ -23,6 +23,7 @@ import {
   profileOf,
   proposalSchema,
   readCopy,
+  fillIn,
   reviewOps,
   seenAt,
   redo,
@@ -381,6 +382,7 @@ describe('the publish kit', () => {
       ['Reddit', 'one\ntwo', 7, 40000],
     ]);
     expect(tagCount('')).toBe(0);
+    expect(fillIn('By [A B] and [C D]', { '[A B]': ' $& ', '[C D]': ' ' })).toBe('By $& and [C D]');
     expect(readCopy('odd.md', '```\nopen').parts[0]?.text).toBe('open');
   });
 });

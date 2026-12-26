@@ -23,3 +23,39 @@
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
+/* What comes next. When it is the user's turn it stands out, and only what Claude proposes is yellow. */
+.next {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block: var(--space-1);
+}
+.next:is(.pencil, .new, .wrong) {
+  font-weight: 650;
+}
+.next.pencil > span {
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-s);
+  background: var(--pencil);
+  color: var(--on-pencil);
+  box-shadow: var(--hairline) var(--pencil-line);
+}
+.flights-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+}
+.flights-foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  font-weight: 600;
+}
+.empty-flights a {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  min-height: var(--target);
+}

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useOutletContext, useParams } from 'react-router';
-import type { FlightView, Job, JobKind } from '@flight-studio/core';
+import type { FlightView, Job } from '@flight-studio/core';
 import { useClaude, usePanel, waitKey } from '../chat/state';
+import { FAILED } from '../flights/words';
 import {
   blocks,
   call,
@@ -17,15 +18,6 @@ import { dollars } from '../shared/format';
 import { errorText, Key, Trouble, Working } from '../shared/ui';
 import { MakeAgain } from '../storage/MakeAgain';
 
-const FAILED: Partial<Record<JobKind, string>> = {
-  import: 'What came with the cut could not be prepared',
-  prepare: 'The footage could not be prepared',
-  cut: 'The first cut was not made',
-  note: 'The note was not answered',
-  critic: 'The critic did not answer',
-  render: 'The film was not rendered',
-  publish: 'The publish kit was not made',
-};
 export const useView = (): FlightView => useOutletContext<FlightView>();
 
 export function FlightFrame() {

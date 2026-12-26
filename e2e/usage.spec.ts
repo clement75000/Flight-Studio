@@ -69,6 +69,7 @@ test('shows what Claude used', async ({ page, baseURL }) => {
   await expect(page.getByText(/^42% used, starts over/)).toBeVisible();
   await expect(page.getByText(/^Not known since it started over/)).toBeVisible();
   await expect(page.getByText(/Costs are estimates at API prices/)).toBeVisible();
+  await page.getByText('Tokens by sort').click();
   await expect(page.getByText('Not split', { exact: true })).toBeVisible();
 
   // One day at a time, by keyboard and by pointer.
@@ -125,13 +126,13 @@ test('shows what Claude used', async ({ page, baseURL }) => {
   // The month's amount only tells. It is changed under Settings, and is told where Claude is asked too.
   await expect(page.getByText(/Nothing is blocked/)).toBeVisible();
   await page.goto('/record');
-  await expect(page.getByText('You are past your amount for this month')).toBeVisible();
+  await expect(page.getByText('You are past your amount for this month').first()).toBeVisible();
   await page.goto('/usage');
   await page.getByRole('link', { name: 'Change in Settings' }).click();
   await page.getByLabel('Tell me when a month costs more than, in dollars').fill('');
   await shot(page, '12b-settings');
   await page.getByRole('button', { name: 'Save settings' }).click();
-  await expect(page.getByRole('button', { name: 'Save settings' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Save settings' })).toBeHidden();
   await page.getByRole('link', { name: 'See what Claude used' }).click();
   await expect(page.getByRole('heading', { name: 'Your own limits' })).toBeVisible();
   await expect(page.getByText(/Nothing is blocked/)).toBeHidden();

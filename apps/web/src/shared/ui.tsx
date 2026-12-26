@@ -77,6 +77,15 @@ export const Checks = ({ list }: { list: readonly Check[] }) => (
   </ul>
 );
 
+/** What needs no attention, one press away. */
+export const Fine = ({ list }: { list: readonly Check[] }) =>
+  list.length > 0 && (
+    <details>
+      <summary>{list.length === 1 ? '1 check is fine' : `${list.length} checks are fine`}</summary>
+      <Checks list={list} />
+    </details>
+  );
+
 /** A job at work, with its Stop key. */
 export const Working = ({ job, children }: { job: Job; children?: ReactNode }) => (
   <div className="working" role="status">

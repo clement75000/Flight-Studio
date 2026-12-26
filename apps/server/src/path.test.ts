@@ -67,6 +67,15 @@ it('records, cuts, edits, renders and makes the kit', async () => {
   const kit = (await s.call<Kit>('GET', `/api/flights/${v.id}/kit`)).body;
   expect(kit.pieces[0]?.pictures).toHaveLength(5);
   expect(kit.pieces[0]?.holes).toEqual(['[LIVERY AUTHOR]']);
+  // What is chosen for posting is kept beside the kit, not in it.
+  const choices = {
+    titles: { 'video.md': 'The approach pilots talk about' },
+    pictures: {},
+    fills: { '[LIVERY AUTHOR]': 'Ana' },
+  };
+  expect((await s.call('PUT', `/api/flights/${v.id}/kit`, choices)).status).toBe(200);
+  const again = (await s.call<Kit>('GET', `/api/flights/${v.id}/kit`)).body;
+  expect(again).toEqual({ ...kit, choices });
 }, 90_000);
 
 it('shows only films, pictures and texts from inside a flight', async () => {

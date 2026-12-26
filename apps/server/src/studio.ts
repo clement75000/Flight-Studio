@@ -33,7 +33,9 @@ import {
   type Cut,
   type FlightView,
   type TakeInfo,
+  kitChoicesSchema,
   type Kit,
+  type KitChoices,
   type Move,
   type NextPlan,
   type Proposal,
@@ -629,6 +631,12 @@ export class Studio {
       throw new Error('Claude ended without writing the texts. Try again.');
   }
 
+  /** What the user chose for posting. `publish/` stays as Claude made it. */
+  settleKit(id: string, choices: KitChoices): void {
+    writeWhole(this.choicesFile(id), JSON.stringify(choices, null, 2));
+  }
+  private choicesFile = (id: string) => join(this.flights.folder(id), 'studio', 'kit.json');
+
   kit(id: string): Kit {
     const dir = join(this.flights.folder(id), 'publish');
     const read = (n: string) => readFileSync(join(dir, n), 'utf8');
@@ -638,6 +646,7 @@ export class Studio {
           .filter((n) => /\.(jpe?g|png)$/i.test(n))
           .sort()
       : [];
+    const kept = kitChoicesSchema.safeParse(readJson(this.choicesFile(id)) ?? {});
     const pieces = files.filter((n) => n !== 'README.md').map((n) => readCopy(n, read(n)));
     return {
       // Every miniature is shown, named in the text or not.
@@ -649,6 +658,7 @@ export class Studio {
             : p.pictures.filter((f) => existsSync(join(dir, f))),
         video: p.video && existsSync(join(dir, p.video)) ? p.video : null,
       })),
+      choices: kept.success ? kept.data : kitChoicesSchema.parse({}),
       index: files.includes('README.md') ? read('README.md') : '',
       problems: '',
     };

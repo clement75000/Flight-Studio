@@ -32,7 +32,7 @@ export function partsOf(s: Sizes): { name: string; text: string }[] {
   ];
   return all.filter(([, p]) => p.own + p.shared > 0).map(([name, p]) => ({ name, text: part(p) }));
 }
-/** The size on a flight's card. */
+/** The size on a flight's row. */
 export const cardSize = (s: Sizes): string =>
   ownBytes(s) < 1e6 && sharedBytes(s) > 0 ? 'No extra space' : space(ownBytes(s));
 

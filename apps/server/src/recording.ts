@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { z } from 'zod';
 import {
   recordingSchema,
   type Check,
@@ -11,7 +12,7 @@ import {
 import { isRemoteCockpit, run, type RecorderConfig } from '@flight-studio/media';
 import { simulatorAnswers } from '@flight-studio/sim';
 import { readJson, writeWhole, type Config } from './config';
-import type { Flights } from './flights';
+import { readLines, type Flights } from './flights';
 import { HELD, type Jobs } from './jobs';
 import { Refused, said } from './refused';
 
@@ -262,6 +263,12 @@ export class Recordings {
     const dir = join(this.folderOf(r), 'logs');
     mkdirSync(dir, { recursive: true });
     appendFileSync(join(dir, `${r.take}.marks.jsonl`), `${JSON.stringify({ at: Date.now() })}\n`);
+  }
+  /** How many moments were marked in the take that runs. */
+  get marks(): number {
+    const r = this.now;
+    if (!r || !this.isOn(r)) return 0;
+    return readLines(join(this.folderOf(r), 'logs', `${r.take}.marks.jsonl`), z.object({})).length;
   }
   testHealth(): Health | null {
     return (

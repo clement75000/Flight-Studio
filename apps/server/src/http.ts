@@ -10,6 +10,7 @@ import {
   DIRECTOR_MODES,
   PERIODS,
   edlSchema,
+  kitChoicesSchema,
   PING,
   STYLE_TEXT,
   withIds,
@@ -260,6 +261,7 @@ export async function appRoutes(
     settings: config.settings,
     tools: config.checks(),
     recording: recordings.now,
+    marks: recordings.marks,
     jobs: jobs.list,
     mock: config.mock,
     director: director.view,
@@ -349,6 +351,11 @@ export async function appRoutes(
     return { ok: true };
   });
   app.get('/api/flights/:id/kit', (q) => studio.kit(parse(at, q.params).id));
+  app.put('/api/flights/:id/kit', (q) => {
+    const { id } = parse(at, q.params);
+    studio.settleKit(id, parse(kitChoicesSchema, q.body));
+    return { ok: true };
+  });
 
   const text = z.object({ text: z.string().max(4000).default('') });
   type S = Parameters<Studio['prepare']>[1];

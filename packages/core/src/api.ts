@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Critique, Proposal, StyleOffer } from './proposal';
-import type { CopyPiece } from './kit';
+import type { CopyPiece, KitChoices } from './kit';
 import type { Cut, BestTake } from './edl';
 import type { Moment, ProfilePoint } from './moments';
 import { DIRECTOR_MODES, type DirectorView, type ShotPlan } from './director';
@@ -175,6 +175,7 @@ export interface Spent {
   readonly rows: readonly SpentRow[];
 }
 export interface Kit {
+  readonly choices: KitChoices;
   readonly pieces: readonly CopyPiece[];
   readonly index: string;
   readonly problems: string;
@@ -188,6 +189,8 @@ export interface AppState {
   readonly settings: Settings;
   readonly tools: readonly Check[];
   readonly recording: Recording | null;
+  /** Moments marked in the take that runs. */
+  readonly marks: number;
   readonly jobs: readonly Job[];
   readonly mock: boolean;
   readonly director: DirectorView | null;

@@ -73,8 +73,8 @@ test('from the first start to the publish kit', async ({ page }) => {
   await expect(page.getByText('The test is good')).toBeVisible();
   await shot(page, '03-record');
   // Claude plans the shots, and the phone gets its page.
-  await page.getByLabel('Plan the shots with Claude').fill('A quiet evening flight');
-  await page.getByRole('button', { name: 'Plan the shots' }).click();
+  await page.getByLabel('What is this film about?').fill('A quiet evening flight');
+  await page.getByRole('button', { name: 'Plan the shots with Claude' }).click();
   await expect(page.getByText('It shows where the flight begins.')).toBeVisible();
   await shot(page, '03b-plan');
   const [phone, code] = await openPhone(page);
@@ -235,7 +235,17 @@ test('from the first start to the publish kit', async ({ page }) => {
   await page.getByRole('button', { name: 'Render the film' }).click();
   await expect(page.getByText('This is your latest cut.')).toBeVisible();
   await page.getByRole('button', { name: 'Make the publish kit' }).click();
-  await expect(page.getByText('Fill these in before you post: [LIVERY AUTHOR]')).toBeVisible();
+  // What only the user knows goes into the texts, and the choices are kept.
+  await expect(page.getByText('Livery by [LIVERY AUTHOR]')).toBeVisible();
+  await page.getByLabel('Livery author').fill('Ana Lima');
+  await expect(page.getByText('Livery by Ana Lima')).toBeVisible();
+  const other = page.getByRole('radio', { name: /^The approach pilots talk about/ });
+  await other.check();
+  await page.getByRole('radio', { name: 'Thumbnail 3' }).check();
+  await page.reload();
+  await expect(other).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Thumbnail 3' })).toBeChecked();
+  await expect(page.getByText('Livery by Ana Lima')).toBeVisible();
   await expect(page.getByRole('img', { name: /Thumbnail/ })).toHaveCount(5);
   await page.waitForTimeout(500);
   await shot(page, '09-publish');
@@ -270,8 +280,8 @@ test('a wide page has its keys at the edge and no hole in the middle', async ({ 
     return { left: b.x, right: b.x + b.width };
   };
   await page.goto('/record');
-  const key = await box(page.getByRole('link', { name: 'Open the flight' }));
-  const bar = await box(page.locator('.verdict').first());
+  const key = await box(page.getByRole('link', { name: 'Watch the cut' }));
+  const bar = await box(page.getByRole('region', { name: 'Your last recording' }));
   expect(bar.right - key.right).toBeLessThanOrEqual(20);
   await page.goto('/settings');
   const panel = (name: string) =>

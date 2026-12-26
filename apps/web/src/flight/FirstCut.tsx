@@ -17,6 +17,7 @@ export function FirstCut({ v, again = false }: { v: FlightView; again?: boolean 
           ? 'Claude makes a new cut from the whole flight. You can undo it.'
           : 'Claude looks at the flight, finds its story and chooses the clips. It takes a few minutes; you then change what you like.'}
       </p>
+      {!again && v.held && <p>{v.held}</p>}
       <form
         onSubmit={(e) => {
           e.preventDefault();

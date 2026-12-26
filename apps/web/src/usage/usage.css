@@ -24,7 +24,11 @@
 .figures.split dd {
   font-size: var(--text-l);
 }
-.limits,
+.limits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--space-4) var(--space-6);
+}
 .own {
   display: flex;
   flex-direction: column;
@@ -111,12 +115,6 @@
   padding-block-start: var(--space-2);
 }
 
-.groups {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-  gap: var(--space-6);
-  align-items: start;
-}
 .numbers td {
   vertical-align: top;
 }

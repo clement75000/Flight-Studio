@@ -27,6 +27,12 @@ export function UsagePage() {
   return (
     <main className="page">
       <h1>Usage</h1>
+      {data && (
+        <>
+          <MonthWarning month={data.month} />
+          <Limits limits={data.limits} month={data.month} />
+        </>
+      )}
       <div className="tabs" role="group" aria-label="Period">
         {PERIODS.map((p) => (
           <button
@@ -44,21 +50,22 @@ export function UsagePage() {
       {error && <Trouble>{errorText(error)}</Trouble>}
       {data && (
         <>
-          <MonthWarning month={data.month} />
           <div
             className={`stack usage ${isPlaceholderData ? 'waiting' : ''}`}
             aria-busy={isPlaceholderData}
           >
-            <div className="two aside">
+            <div className="two">
               <div className="stack">
                 <Total total={data.total} period={data.period} />
                 {data.bars.length > 1 && data.total.requests > 0 && (
                   <Days key={data.period} bars={data.bars} step={data.step} />
                 )}
               </div>
-              <Limits limits={data.limits} month={data.month} />
+              {data.total.requests > 0 && <Groups key={data.period} data={data} />}
             </div>
-            {data.total.requests > 0 && <Details key={data.period} data={data} />}
+            {data.total.requests > 0 && (
+              <Requests key={data.period} list={data.requests} of={data.total.requests} />
+            )}
           </div>
           <p className="quiet">
             This counts the requests of the flights in your flights folder. A flight you delete
@@ -93,25 +100,28 @@ function Total({ total: t, period }: { total: UsageTotal; period: Period }) {
               <dd>{count(t.requests)}</dd>
             </div>
           </dl>
-          <dl className="figures split" aria-label="Tokens by sort">
-            {[
-              ['Input', split.in],
-              ['Output', split.out],
-              ['Cache read', split.read],
-              ['Cache write', split.write],
-              ...(t.unsplit > 0 ? [['Not split', t.unsplit] as const] : []),
-            ].map(([name, n]) => (
-              <div key={name}>
-                <dt>{name}</dt>
-                <dd className="time">{count(Number(n))}</dd>
-              </div>
-            ))}
-          </dl>
-          {t.unsplit > 0 && (
-            <p className="quiet">
-              Not split: older requests, for which only the total was written down.
-            </p>
-          )}
+          <details>
+            <summary>Tokens by sort</summary>
+            <dl className="figures split" aria-label="Tokens by sort">
+              {[
+                ['Input', split.in],
+                ['Output', split.out],
+                ['Cache read', split.read],
+                ['Cache write', split.write],
+                ...(t.unsplit > 0 ? [['Not split', t.unsplit] as const] : []),
+              ].map(([name, n]) => (
+                <div key={name}>
+                  <dt>{name}</dt>
+                  <dd className="time">{count(Number(n))}</dd>
+                </div>
+              ))}
+            </dl>
+            {t.unsplit > 0 && (
+              <p className="quiet">
+                Not split: older requests, for which only the total was written down.
+              </p>
+            )}
+          </details>
         </>
       )}
       <p className="quiet">
@@ -122,36 +132,36 @@ function Total({ total: t, period }: { total: UsageTotal; period: Period }) {
   );
 }
 
-function Details({ data }: { data: UsageReport }) {
-  return (
-    <>
-      <div className="groups">
-        <Groups title="By flight" rows={data.flights} flights />
-        <Groups title="By kind of request" rows={data.kinds} />
-        <Groups title="By model" rows={data.models} />
-      </div>
-      <Requests list={data.requests} of={data.total.requests} />
-    </>
-  );
-}
-
 const FEW = 8;
-function Groups({
-  title,
-  rows,
-  flights = false,
-}: {
-  title: string;
-  rows: readonly UsageGroup[];
-  flights?: boolean;
-}) {
+const BY = { flights: 'Flight', kinds: 'Kind', models: 'Model' } as const;
+type By = keyof typeof BY;
+
+/** Where it went, one way of looking at a time. */
+function Groups({ data }: { data: UsageReport }) {
+  const [by, setBy] = useState<By>('flights');
   const [whole, setWhole] = useState(false);
+  const rows: readonly UsageGroup[] = data[by];
   return (
-    <Panel title={title}>
-      <table className="numbers" aria-label={title}>
+    <Panel title="Where it went">
+      <div className="tabs" role="group" aria-label="Show by">
+        {(Object.keys(BY) as By[]).map((k) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={k === by}
+            onClick={() => {
+              setBy(k);
+              setWhole(false);
+            }}
+          >
+            {BY[k]}
+          </button>
+        ))}
+      </div>
+      <table className="numbers" aria-label={`By ${BY[by].toLowerCase()}`}>
         <thead>
           <tr>
-            <th>Name</th>
+            <th>{BY[by]}</th>
             <th>Tokens</th>
             <th>Cost</th>
           </tr>
@@ -161,7 +171,7 @@ function Groups({
             <tr key={g.key}>
               <td>
                 <Named
-                  flight={flights && g.key ? g.key : null}
+                  flight={by === 'flights' && g.key ? g.key : null}
                   name={g.name}
                   under={requests(g.requests)}
                 />
@@ -201,7 +211,7 @@ function Named({ flight, name, under }: { flight: string | null; name: string; u
   );
 }
 
-const MORE = 10;
+const MORE = 5;
 function Requests({ list, of }: { list: readonly UsageRequest[]; of: number }) {
   const [shown, setShown] = useState(MORE);
   return (
@@ -229,7 +239,7 @@ function Requests({ list, of }: { list: readonly UsageRequest[]; of: number }) {
       {shown < list.length && (
         <Key
           onClick={() => {
-            setShown(shown + MORE * 2);
+            setShown(shown + MORE * 4);
           }}
         >
           Show more

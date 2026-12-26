@@ -9,7 +9,7 @@ import { DeleteFlight } from './DeleteFlight';
 import { useStorage } from './data';
 import { FreeUp } from './FreeUp';
 import { MakeAgain } from './MakeAgain';
-import { partsOf, space } from './words';
+import { cardSize, partsOf, space } from './words';
 
 export function StoragePage() {
   const library = useAppState().data?.settings.library;
@@ -49,11 +49,15 @@ export function StoragePage() {
             {said}
           </p>
           {flights.length === 0 && <p>There are no flights yet.</p>}
-          <ul className="stack">
-            {flights.map((f) => (
-              <Row key={f.id} f={f} still={data.recording} say={setSaid} />
-            ))}
-          </ul>
+          {flights.length > 0 && (
+            <Panel className="storage-list">
+              <ul>
+                {flights.map((f) => (
+                  <Row key={f.id} f={f} still={data.recording} say={setSaid} />
+                ))}
+              </ul>
+            </Panel>
+          )}
         </>
       )}
     </main>
@@ -61,64 +65,74 @@ export function StoragePage() {
 }
 
 function Row({ f, still, say }: { f: FlightSize; still: boolean; say: (text: string) => void }) {
-  const [open, setOpen] = useState<'' | 'free' | 'delete'>('');
+  const [open, setOpen] = useState<'' | 'parts' | 'free' | 'delete'>('');
   const busy = isOn(useJob(f.id));
   const close = () => {
     setOpen('');
   };
   return (
-    <li>
-      <Panel>
-        <div className="storage-row">
-          <div className="grow">
-            <h2>
-              <Link to={`/flight/${encodeURIComponent(f.id)}`}>{f.title}</Link>
-            </h2>
-            <p className="quiet">{day(f.at)}</p>
-          </div>
-          <strong className="storage-size time">{f.sizes ? space(ownBytes(f.sizes)) : '…'}</strong>
+    <li className="stack">
+      <div className="storage-row">
+        <div className="grow">
+          <h2>
+            <Link to={`/flight/${encodeURIComponent(f.id)}`}>{f.title}</Link>
+          </h2>
+          <p className="quiet">{day(f.at)}</p>
         </div>
-        {f.sizes && (
-          <dl className="storage-parts">
-            {partsOf(f.sizes).map((p) => (
-              <div key={p.name}>
-                <dt>{p.name}</dt>
-                <dd>{p.text}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-        {f.freed > 0 && <MakeAgain id={f.id} bytes={f.freed} />}
-        {busy ? (
-          <p>This flight has work that waits or runs. Its files stay until that has ended.</p>
-        ) : (
-          <div className="row">
-            <Key
-              aria-expanded={open === 'free'}
-              disabled={still || !f.sizes?.freeable}
-              aria-label={`Free up space in ${f.title}`}
-              onClick={() => {
-                setOpen(open === 'free' ? '' : 'free');
-              }}
-            >
-              {f.sizes?.freeable ? `Free up ${space(f.sizes.freeable)}` : 'Nothing to free up'}
-            </Key>
-            <Key
-              look="quiet"
-              aria-expanded={open === 'delete'}
-              disabled={still}
-              aria-label={`Delete ${f.title}`}
-              onClick={() => {
-                setOpen(open === 'delete' ? '' : 'delete');
-              }}
-            >
-              Delete this flight
-            </Key>
-          </div>
-        )}
-        {open === 'free' && !busy && <FreeUp f={f} close={close} say={say} />}
-        {open === 'delete' && !busy && <DeleteFlight f={f} close={close} say={say} />}
-      </Panel>
+        <strong className="storage-size time">{f.sizes ? cardSize(f.sizes) : '…'}</strong>
+        <div className="row">
+          <Key
+            look="quiet"
+            aria-expanded={open === 'parts'}
+            disabled={!f.sizes}
+            aria-label={`What takes the space in ${f.title}`}
+            onClick={() => {
+              setOpen(open === 'parts' ? '' : 'parts');
+            }}
+          >
+            Details
+          </Key>
+          {!busy && (
+            <>
+              <Key
+                aria-expanded={open === 'free'}
+                disabled={still || !f.sizes?.freeable}
+                aria-label={`Free up space in ${f.title}`}
+                onClick={() => {
+                  setOpen(open === 'free' ? '' : 'free');
+                }}
+              >
+                {f.sizes?.freeable ? `Free up ${space(f.sizes.freeable)}` : 'Nothing to free up'}
+              </Key>
+              <Key
+                look="quiet"
+                aria-expanded={open === 'delete'}
+                disabled={still}
+                aria-label={`Delete ${f.title}`}
+                onClick={() => {
+                  setOpen(open === 'delete' ? '' : 'delete');
+                }}
+              >
+                Delete
+              </Key>
+            </>
+          )}
+        </div>
+      </div>
+      {busy && <p>This flight has work that waits or runs. Its files stay until that has ended.</p>}
+      {open === 'parts' && f.sizes && (
+        <dl className="storage-parts">
+          {partsOf(f.sizes).map((p) => (
+            <div key={p.name}>
+              <dt>{p.name}</dt>
+              <dd>{p.text}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {f.freed > 0 && <MakeAgain id={f.id} bytes={f.freed} />}
+      {open === 'free' && !busy && <FreeUp f={f} close={close} say={say} />}
+      {open === 'delete' && !busy && <DeleteFlight f={f} close={close} say={say} />}
     </li>
   );
 }
