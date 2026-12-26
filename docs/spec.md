@@ -41,7 +41,7 @@
    - Every clip says why it is there.
 4. **Cut.**
    - Timeline editor: trim, split, reorder, titles, notes, app inset, best takes locked whole, undo/redo.
-   - **Notes to the editor**: "shorter taxi", "more exteriors in the climb". Claude's answer appears as a proposed change on the timeline, to accept or reject clip by clip.
+   - **Notes to the editor**: "shorter taxi", "more exteriors in the climb". Claude's answer appears as a proposed change on the timeline, to accept or reject clip by clip. A proposal rejected whole can be brought back until there is another.
    - **Before and After**: a proposal plays in the film, with its clips marked in yellow, before anything is accepted.
    - **Critic**: a second pass that looks at frames of the film, flags dull stretches, unexplained steps and weak openings, and proposes the changes that fix them.
    - **House style**: a text of the user's own, sent with every cut, note and critique. After three choices on a flight, Claude may suggest a new one from what was accepted and rejected.
@@ -86,7 +86,7 @@ Flights / Lisbon to Madeira        Record  Log  [Cut]  Publish           $ used
 +--------------------------------------------+-----------------------------+
 ```
 
-Record is usable at arm's length: 44 px minimum targets, 64 px for Stop and Mark. The editor is fully keyboard-driven (J/K/L, I/O, split, undo) and respects reduced motion. On phones, Record, Log and Publish work; Cut is view-only.
+Record is usable at arm's length: 44 px minimum targets, 64 px for Stop and Mark. The editor is fully keyboard-driven (J/K/L, I/O, split, undo) and respects reduced motion. On phones, Record, Log and Publish work; Cut is view-only. While recording, a paired device keeps its screen on.
 
 ## Architecture
 

@@ -122,6 +122,9 @@ const cutWords = (story: string, clips: z.infer<typeof firstCutSchema>['clips'])
     '\n\n',
   );
 
+/** A proposal that was rejected whole, and when: its choices are taken back with it. */
+const rejectedSchema = z.object({ at: z.number(), proposal: proposalSchema });
+
 /** The work behind each button, one method per job. */
 export class Studio {
   constructor(
@@ -350,7 +353,7 @@ export class Studio {
         if (!problems) {
           this.flights.saveCut(id, cut, null);
           this.flights.setMeta(id, { story, held: '', fresh: false });
-          for (const f of ['proposal.json', 'critique.json', 'candidate.json'])
+          for (const f of ['proposal.json', 'rejected.json', 'critique.json', 'candidate.json'])
             rmSync(join(dir, 'studio', f), { force: true });
           return;
         }
@@ -456,14 +459,18 @@ export class Studio {
       join(this.flights.folder(id), 'studio', 'proposal.json'),
       JSON.stringify({ say: p.say, ops }, null, 2),
     );
+    rmSync(join(this.flights.folder(id), 'studio', 'rejected.json'), { force: true });
     talk.offer(ops.length);
   }
-  /** What the user took and left of a proposal. The page changes the cut itself, as one step to undo. */
+  /**
+   * What the user took and left of a proposal. The page changes the cut itself, as one step to undo. One that is
+   * rejected whole is kept until there is another, so it can be brought back.
+   */
   decide(id: string, accepted: readonly number[]): void {
     const p = this.flights.proposal(id);
     const cut = this.flights.cut(id);
     if (!p || !cut) return;
-    this.flights.addChoices(
+    const at = this.flights.addChoices(
       id,
       p.ops.map((o, i) => ({
         did: accepted.includes(i) ? 'accepted' : 'rejected',
@@ -471,7 +478,20 @@ export class Studio {
         why: o.why,
       })),
     );
-    rmSync(join(this.flights.folder(id), 'studio', 'proposal.json'), { force: true });
+    const dir = join(this.flights.folder(id), 'studio');
+    if (accepted.length) rmSync(join(dir, 'rejected.json'), { force: true });
+    else writeWhole(join(dir, 'rejected.json'), JSON.stringify({ at, proposal: p }, null, 2));
+    rmSync(join(dir, 'proposal.json'), { force: true });
+  }
+  /** Puts back the proposal that was rejected last, as if it had not been. */
+  bringBack(id: string): void {
+    const dir = join(this.flights.folder(id), 'studio');
+    const kept = rejectedSchema.safeParse(readJson(join(dir, 'rejected.json')));
+    if (!kept.success || this.flights.proposal(id))
+      throw new Refused(409, 'These changes can’t be brought back any more. Ask Claude again.');
+    writeWhole(join(dir, 'proposal.json'), JSON.stringify(kept.data.proposal, null, 2));
+    this.flights.takeBackChoices(id, kept.data.at);
+    rmSync(join(dir, 'rejected.json'), { force: true });
   }
 
   /** What this flight says about the user's taste, as a new wording to take or leave. */

@@ -25,14 +25,13 @@ export function CutPage() {
   const sync = useEditor((s) => s.sync);
   const flush = useEditor((s) => s.flush);
   const cut = useEditor((s) => (s.id === v.id ? s.cut?.now : undefined));
-  const save = useEditor((s) => (s.id === v.id ? s.save : 'saved'));
   const making = isOn(useJob(v.id, 'cut'));
   useEffect(() => {
     sync(v);
   }, [sync, v]);
   useEffect(() => {
     const leave = () => {
-      if (document.visibilityState === 'hidden') void flush(true);
+      if (document.visibilityState === 'hidden') void flush({ leaving: true });
     };
     document.addEventListener('visibilitychange', leave);
     return () => {
@@ -40,17 +39,6 @@ export function CutPage() {
       void flush();
     };
   }, [flush]);
-  // Closing the page would lose what could not be saved: the browser asks first.
-  useEffect(() => {
-    if (save !== 'failed' && save !== 'conflict') return;
-    const ask = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-    };
-    window.addEventListener('beforeunload', ask);
-    return () => {
-      window.removeEventListener('beforeunload', ask);
-    };
-  }, [save]);
   const { id, fresh } = v;
   useEffect(() => {
     if (fresh && cut) void post(`${flightUrl(id)}/seen`).catch(() => {});

@@ -242,7 +242,7 @@ export function bringCut(
   const replaces = flights.revision(id) !== '';
   const saved = flights.saveCut(id, cut, null);
   // These speak about the clips of the cut before it.
-  for (const f of ['proposal.json', 'critique.json'])
+  for (const f of ['proposal.json', 'rejected.json', 'critique.json'])
     rmSync(join(dir, 'studio', f), { force: true });
   const kept: Brought = {
     source: from.source,
@@ -285,7 +285,7 @@ export function putBack(flights: Flights, id: string, revision: string): string 
     : null;
   if (!old?.success) throw new Refused(404, 'The cut from before is no longer there.');
   const saved = flights.saveCut(id, withIds(old.data), revision);
-  for (const f of ['proposal.json', 'critique.json', 'cut-from.json'])
+  for (const f of ['proposal.json', 'rejected.json', 'critique.json', 'cut-from.json'])
     rmSync(join(dir, 'studio', f), { force: true });
   return saved;
 }

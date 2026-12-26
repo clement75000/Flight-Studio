@@ -334,6 +334,12 @@ export async function appRoutes(
     events.send(id);
     return { ok: true };
   });
+  app.post('/api/flights/:id/proposal/back', (q) => {
+    const { id } = parse(at, q.params);
+    studio.bringBack(id);
+    events.send(id);
+    return { ok: true };
+  });
   app.post('/api/flights/:id/seen', (q) => {
     const { id } = parse(at, q.params);
     if (flights.meta(id).fresh) flights.setMeta(id, { fresh: false });

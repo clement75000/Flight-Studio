@@ -484,11 +484,22 @@ export class Flights {
   choices(id: string): Choice[] {
     return readLines(join(this.folder(id), 'studio', 'choices.jsonl'), choiceSchema);
   }
-  addChoices(id: string, rows: readonly Omit<Choice, 'at'>[]): void {
+  /** Answers with their time, which they are taken back by. */
+  addChoices(id: string, rows: readonly Omit<Choice, 'at'>[]): number {
     const at = Date.now();
     appendFileSync(
       join(this.folder(id), 'studio', 'choices.jsonl'),
       rows.map((r) => `${JSON.stringify({ at, ...r })}\n`).join(''),
+    );
+    return at;
+  }
+  takeBackChoices(id: string, at: number): void {
+    writeWhole(
+      join(this.folder(id), 'studio', 'choices.jsonl'),
+      this.choices(id)
+        .filter((c) => c.at !== at || c.did !== 'rejected')
+        .map((c) => `${JSON.stringify(c)}\n`)
+        .join(''),
     );
   }
 

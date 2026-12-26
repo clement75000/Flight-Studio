@@ -26,7 +26,7 @@ const useAct = (v: FlightView) =>
   useMutation({
     mutationFn: async ({ to, ...more }: { to: '' | '/back' | '/seen'; replace?: boolean }) => {
       const editor = useEditor.getState();
-      if (editor.id === v.id && !(await editor.flush()))
+      if (!(await editor.flush({ id: v.id })))
         throw new Error('Your last change is not saved yet. Open the cut and save it first.');
       editor.expectAnother();
       const now = queries.getQueryData<FlightView>(keys.flight(v.id)) ?? v;
