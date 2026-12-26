@@ -177,8 +177,8 @@ export interface FlightView extends FlightSummary {
     readonly current: boolean;
     /** Second of the film at which its music ends too early; null when it lasts, or there is none. */
     readonly musicEnds: number | null;
-    /** There is a subtitle file beside it. */
-    readonly subtitles: boolean;
+    /** The subtitle file the app wrote beside it. */
+    readonly subtitles: string | null;
   }[];
   readonly spent: Spent;
 }

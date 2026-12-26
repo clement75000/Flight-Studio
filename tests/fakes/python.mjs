@@ -123,6 +123,10 @@ const commands = {
   'narrate.py tts': () => {
     const { lines, voice } = json(rest[0]);
     if (!voice) quit('no voice');
+    if (lines.some((l) => l.text.includes('unreachable')))
+      quit(
+        'Traceback (most recent call last):\n  File "connector.py", line 1598, in _create_direct_connection\naiohttp.client_exceptions.ClientConnectorDNSError: Cannot connect to host speech.platform.bing.com:443 ssl:<ssl.SSLContext object at 0x1> [getaddrinfo failed]',
+      );
     const out = opt('--out');
     mkdirSync(out, { recursive: true });
     const cues = lines.map(({ id, text }) => {

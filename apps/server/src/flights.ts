@@ -57,6 +57,7 @@ import type { Step } from '@flight-studio/media';
 import { cameraChanges } from './camera';
 import { readJson, writeWhole, type Config } from './config';
 import { cameraIn, bringCut, cutOf, filmsOf } from './bring-cut';
+import { subtitlesSchema, writtenBy } from './subtitles';
 import { Refused } from './refused';
 
 /** Footage still to copy from another disk; `to` is inside the flight's folder. */
@@ -111,6 +112,8 @@ export const renderedSchema = z.object({
   credit: z.string().default(''),
   /** Where music that is too short for the film ends. */
   musicEnds: z.number().nullable().default(null),
+  /** Null when it has none, and missing in what version 0.1.1 wrote. */
+  subtitles: subtitlesSchema.nullable().optional(),
   /** Of the film, to know whether it is still the one that was rendered. */
   bytes: z.number().default(0),
 });
@@ -543,6 +546,7 @@ export class Flights {
     const critique = critiqueSchema.safeParse(readJson(join(dir, 'studio', 'critique.json')));
     const style = styleOfferSchema.safeParse(readJson(join(dir, 'studio', 'style.json')));
     const rendered = renderedSchema.safeParse(readJson(join(dir, 'studio', 'rendered.json')));
+    const subtitles = rendered.success ? writtenBy(dir, rendered.data.subtitles) : null;
     return {
       ...this.summary(id),
       folder: dir,
@@ -570,7 +574,7 @@ export class Flights {
             rendered.data.revision === revision &&
             rendered.data.sound === this.laidOn(id),
           musicEnds: rendered.success ? rendered.data.musicEnds : null,
-          subtitles: existsSync(join(dir, 'final.srt')),
+          subtitles: subtitles && existsSync(join(dir, subtitles.file)) ? subtitles.file : null,
         })),
       spent: this.spent(id),
     };
