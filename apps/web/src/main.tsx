@@ -9,6 +9,7 @@ import { CutPage } from './flight/CutPage';
 import { FlightFrame } from './flight/FlightFrame';
 import { LogPage } from './flight/LogPage';
 import { PublishPage } from './flight/PublishPage';
+import { ShortsPage } from './flight/ShortsPage';
 import { SoundPage } from './flight/SoundPage';
 import { FlightsPage } from './flights/FlightsPage';
 import { RecordPage } from './record/RecordPage';
@@ -37,6 +38,7 @@ if (root)
                 <Route index element={<LogPage />} />
                 <Route path="cut" element={<CutPage />} />
                 <Route path="sound" element={<SoundPage />} />
+                <Route path="shorts" element={<ShortsPage />} />
                 <Route path="publish" element={<PublishPage />} />
               </Route>
               <Route

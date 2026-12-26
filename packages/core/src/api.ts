@@ -100,6 +100,8 @@ export type JobKind =
   | 'search'
   | 'narrate'
   | 'effects'
+  | 'shorts'
+  | 'short'
   | 'voice'
   | 'chat';
 export interface Job {

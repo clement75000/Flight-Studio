@@ -11,7 +11,7 @@ export interface Draft<T> {
 /** Saves after each change. What could not be saved stays on screen, and goes along with the next change. */
 export function useDraft<T extends object>(
   id: string,
-  what: 'narration' | 'effects',
+  what: 'narration' | 'effects' | 'shorts',
   saved: T,
 ): Draft<T> {
   const [mine, setMine] = useState<T | null>(null);

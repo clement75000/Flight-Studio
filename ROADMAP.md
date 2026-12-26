@@ -66,7 +66,7 @@ autopilot was read correctly on the FlyByWire A32NX.
 - [x] Music: search words from Claude, your own files, free recordings or composed samples, then one track fitted to the cut
 - [x] Narration and captions: a script by Claude that you change, a voice, words on the picture and a subtitle file
 - [x] Sound effects: what is missing and the words to search for it from Claude, your own files, each placed with a clip
-- [ ] Vertical Shorts that keep the aircraft in frame
+- [x] Vertical Shorts that keep the aircraft in frame: three ideas from Claude, framed, that you change and make
 - [ ] A highlight cut
 
 **Done when** one flight gives a scored film, a highlight and three Shorts without leaving the app.

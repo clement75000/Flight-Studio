@@ -8,13 +8,14 @@ import {
   LEVELS,
   MAX_MUSIC_BYTES,
   narrationSchema,
+  shortsSchema,
   termsSchema,
 } from '@flight-studio/core';
 import { parse, type Events, type Parts } from './http';
 import { Refused } from './refused';
 import { OWN_FOLDERS } from './sound';
 
-/** The music of a film: what to choose from, the choice, and the user's own files. */
+/** What is made around a cut. The music of a film: what to choose from, the choice, and the user's own files. */
 export function soundRoutes(app: FastifyInstance, p: Parts, events: Events): void {
   const { flights, jobs, studio } = p;
   const { sound } = studio;
@@ -53,7 +54,28 @@ export function soundRoutes(app: FastifyInstance, p: Parts, events: Events): voi
     events.send(id);
     return { id: track };
   });
-  const { effects, narration } = studio;
+  const { effects, narration, shortFilms } = studio;
+  app.get('/api/flights/:id/shorts', (q) => shortFilms.view(parse(at, q.params).id));
+  app.put('/api/flights/:id/shorts', (q) => {
+    const { id } = parse(at, q.params);
+    shortFilms.save(id, parse(shortsSchema, q.body));
+    events.send(id);
+    return { ok: true };
+  });
+  app.delete('/api/flights/:id/shorts/:short', (q) => {
+    const { id, short } = parse(at.extend({ short: z.string() }), q.params);
+    if (jobs.list.some((j) => j.flight === id && j.kind === 'short' && j.state === 'running'))
+      throw new Refused(409, 'A Short is being made. Let it finish, or stop it.');
+    shortFilms.remove(id, short);
+    events.send(id);
+    return { ok: true };
+  });
+  app.post('/api/flights/:id/shorts/make', (q) => {
+    const { id } = parse(at, q.params);
+    const { which } = parse(z.object({ which: z.array(z.string()).min(1).max(30) }), q.body);
+    flights.folder(id);
+    return jobs.add(id, 'short', (s) => shortFilms.render(id, which, s));
+  });
   app.get('/api/flights/:id/effects', (q) => effects.view(parse(at, q.params).id));
   app.put('/api/flights/:id/effects', (q) => {
     const { id } = parse(at, q.params);

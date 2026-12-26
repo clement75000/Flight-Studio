@@ -15,6 +15,7 @@ export const FIRST_WORDS: Record<AskedKind, (words: string) => { title: string; 
     text: 'Look at what I asked for, accepted and rejected here, and remember it for my next films.',
   }),
   music: (w) => ({ title: 'Music', text: `What music fits this film?${w ? `\n\n${w}` : ''}` }),
+  shorts: (w) => ({ title: 'Shorts', text: `Make Shorts from this flight.${w ? `\n\n${w}` : ''}` }),
   effects: (w) => ({
     title: 'Sound effects',
     text: `Say which sounds would help this film.${w ? `\n\n${w}` : ''}`,

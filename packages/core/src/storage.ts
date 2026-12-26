@@ -45,17 +45,19 @@ export function kindOfFile(path: string): SizeKind {
     )
   )
     return 'editing';
-  if (/^publish\/|^final[\w.-]*$/.test(path)) return 'films';
+  if (/^(publish|shorts)\/|^final[\w.-]*$/.test(path)) return 'films';
   return 'other';
 }
 
 export const AGAIN = ['copies', 'previews', 'sheets', 'work', 'leftovers'] as const;
 export type Again = (typeof AGAIN)[number];
 const LEFTOVER =
-  /^studio\/((preview|render)\.mp4|mix(-voice|-words)?\.mp4(\.(mix|vox|silence)\.wav|\.(effects|cues|captions)\.json)?|[\w.-]+\.join\.mkv)$/;
+  /^studio\/((preview|render)\.mp4|mix(-voice|-words)?\.mp4(\.(mix|vox|silence)\.wav|\.(effects|cues|captions)\.json)?|short-render\.mp4|[\w.-]+\.join\.mkv)$/;
 const PART = /^(studio\/source\/[\w.-]+|video\/[\w.-]+\/(game|game-fixed|app)\.\w+)\.part$/;
 /** The contact sheets of a cut. No take's name can start like this. */
 export const FILM_SHEET = '_film-';
+/** Pictures to read the aircraft's place on, for a Short. */
+export const SHORT_SHEET = '_short-';
 /** What says that a take was prepared. Removed first: a take must never look ready without its files. */
 export const preparedMarks = (take: string): string[] => [
   `studio/takes/${take}.json`,
@@ -76,11 +78,19 @@ export function madeAgain(path: string, takes: ReadonlySet<string>): Again | nul
       // The poster and the spoken lines stay: they are small, and the Flights page and the log show them.
       return of(['.proxy.mp4', '.thumbs.jpg', '.wave.png', '.json', '.copied']) ? 'previews' : null;
     case 'studio/sheets':
-      return /^_film-\d+\.jpg$/.test(name) || takes.has(/^(.+)-\d+\.jpg$/.exec(name)?.[1] ?? '')
+      return /^(_film-\d+|_short-\d+-\d+)\.jpg$/.test(name) ||
+        takes.has(/^(.+)-\d+\.jpg$/.exec(name)?.[1] ?? '')
         ? 'sheets'
         : null;
     case 'edit':
       return /^((clip|join)-\d{2,}\.mp4|join\.wav)$/.test(name) ? 'work' : null;
+    case 'edit/short':
+      // What the skill's `short.mjs` names there.
+      return /^(grid-\d{2,}\.png|p\d{2,}\.mp4|t\d+\.txt|join-\d{2,}\.mp4|join\.(wav|txt))$/.test(
+        name,
+      )
+        ? 'work'
+        : null;
     case 'studio/music':
       return name === 'music.wav' ? 'work' : null;
     case 'studio':

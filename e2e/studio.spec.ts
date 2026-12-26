@@ -384,6 +384,39 @@ test('from the first start to the publish kit', async ({ page }) => {
   await page.getByRole('button', { name: 'Keep mine' }).click();
   await page.getByRole('button', { name: 'Render again' }).click();
   await expect(page.getByText('The film is up to date with your choices.')).toBeVisible();
+  // Shorts: Claude's ideas, framed on the aircraft, that the user changes and makes.
+  await page.getByRole('link', { name: 'Shorts' }).click();
+  await page.getByRole('button', { name: 'Ask Claude', exact: true }).click();
+  const short = page
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('heading', { name: 'Why is this approach so low?' }) });
+  await expect(short.getByText('Not made yet')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Make 3 videos' })).toBeEnabled();
+  await short.getByText('3 shots').click();
+  const right = short.getByLabel('Right end of the aircraft, shot 1');
+  await expect(right).toHaveValue('1100');
+  await right.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(right).toHaveValue('1110');
+  const title = short.getByLabel('Title on the picture').first();
+  await title.fill('How low is this really?');
+  await title.blur();
+  await expect(short.getByText(/Its title is too long/)).toBeVisible();
+  await title.fill('How low?');
+  await title.blur();
+  await expect(short.getByRole('alert')).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await inThemes(page, '08f-shorts');
+  await short.getByRole('button', { name: /^Make the video/ }).click();
+  await expect(short.getByText('The video is up to date')).toBeVisible();
+  await short.getByText('Words to post it with').click();
+  await shot(page, '08g-short-made');
+  const third = page
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('heading', { name: 'The runway at the edge' }) });
+  await third.getByRole('button', { name: /^Delete/ }).click();
+  await third.getByRole('button', { name: 'Yes, delete it' }).click();
+  await expect(third).toHaveCount(0);
   await page.getByRole('link', { name: 'Publish' }).click();
   await expect(page.getByText('This is your latest cut.')).toBeVisible();
   await page.getByRole('button', { name: 'Make the publish kit' }).click();
@@ -478,6 +511,7 @@ for (const [name, width, height] of [
       `${flight}/sound`,
       `${flight}/sound?part=effects`,
       `${flight}/sound?part=narration`,
+      `${flight}/shorts`,
       `${flight}/publish`,
     ]) {
       await page.goto(path);

@@ -1,4 +1,5 @@
 import {
+  FITS,
   filmSeconds,
   layout,
   mayPropose,
@@ -201,6 +202,48 @@ ${facts}
 
 ${cutText(cut, camera)}`;
 }
+
+/** Vertical Shorts from the footage of a flight. The rules are the studio skill's (references/flight-cut.md). */
+export function shortsPrompt(
+  words: string,
+  there: readonly string[],
+  apps: readonly string[],
+  { facts, cut, camera, style, brief, sheets }: Around,
+): string {
+  const [title, sub, text, small] = [
+    FITS.full.title,
+    FITS.full.sub,
+    FITS.full.text,
+    FITS.split.text,
+  ];
+  return `You make vertical Shorts (YouTube Shorts, TikTok, Reels) from the footage of a flight in Microsoft Flight Simulator. The pilot chooses which to use, changes them and posts them.
+
+${words ? `THE PILOT ASKS: ${JSON.stringify(words)}\n\n` : ''}${there.length ? `SHORTS THERE ARE ALREADY, so tell other stories: ${JSON.stringify(there)}\n\n` : ''}${wants(style, brief)}${sheetsText(sheets)}
+Make three, unless the pilot asks for another number or the flight has fewer stories. Rules:
+1. Each tells one story in 25 to 60 seconds: a question, a turn, a payoff. Never a list of highlights. It stands alone: the viewer has not seen the film.
+2. The first two shots last 1.5 to 2.4 s each: the two most dramatic exteriors that fit the story, different from each other, both with movement. They may come from later in the flight. The first shot carries the question, as "title" and "sub". Everything after them is in the order it happened.
+3. Every other shot lasts 4 to 6 s and shows movement. The last is a calm exterior.
+4. The aircraft is the star, seen from outside and whole. At most ONE shot, or one unbroken run of shots, is from inside (the cockpit, or the pilot's app): 4 to 9 s, where it matters most, and not among the first three shots. Set "inside" for the cockpit.
+5. "layout" is "full": the game fills the screen. ${apps.length ? `"split" shows the game above the pilot's app, only in the takes ${apps.join(', ')}, and counts as inside.` : 'There is no footage of the app: never "split".'}
+6. A shot stays within one camera: no camera change between "in" and "out", and at least 1 s long. Times are seconds of the take's video.
+7. Words on the picture, "" for none. "title": at most ${title[0]} letters, first shot only. "sub": at most ${sub[0]}, under the title${apps.length ? ', or the small line above a "split"' : ''}. "text": a caption of at most ${text[0] * text[1]} letters (${small[0] * small[1]} on "split"). Each moves the story on. No arrows, no emoji.
+8. Say only what the facts or the frames show. Check every word against the frames of its own shot.
+9. "name": the title to post it with, at most 100 letters. "caption": one or two sentences to post under it. "tags": up to five hashtags without the #. "why": one plain sentence for the pilot. "say": one or two about all of them.
+
+${facts}
+
+THE FILM THE PILOT CUT, for the story; a Short may use any footage:
+${cutText(cut, camera)}`;
+}
+export const shortsAgainPrompt = (problems: string): string =>
+  `These Shorts break rules:\n${problems.slice(0, 5000)}\n\nFix exactly these, keep everything that was right, and answer with all the Shorts again.`;
+
+export const framingPrompt = (pictures: readonly string[]): string =>
+  `Vertical videos are cut out of a wide picture, and the aircraft must never lose a wingtip. Each picture below has three frames of one shot, above each other: near its start, its middle and near its end. The lines are 100 pixels apart, and their numbers count from the left (red) and from the top (blue) of a frame of 1920 by 1080.
+
+Look at each with Read: ${pictures.join(', ')}
+
+For each, answer with "picture" (its name as given here) and "box": the smallest box that holds the whole aircraft, wingtip to wingtip and fin to wheels, in all three frames at once. When it moves, the box is as wide as its way. When the shot is of something else, box that. When the aircraft is cut off by the edge of a frame, or there is nothing to box, "box" is null: the whole picture is shown then. Measure on the lines; a box a little too large is better than one too small.`;
 
 /** Which sounds a cut could use. */
 export function effectsPrompt(
