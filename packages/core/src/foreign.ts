@@ -24,7 +24,10 @@ const picture = z
     );
   });
 const note = z.looseObject({ at: z.number(), text, for: z.number().optional() });
+const crop = z.string().regex(/^[\w.:*/+()-]{1,100}$/);
 const bedName = z.string().regex(/^[A-Za-z0-9][\w-]{0,60}$/);
+const bedParts = { seg: seg.optional(), in: seconds, out: seconds, gain: z.number().optional() };
+const bed = z.looseObject({ name: bedName, ...bedParts });
 
 type Known = Readonly<Record<string, readonly [z.ZodType, string]>>;
 /**
@@ -45,10 +48,7 @@ const CLIP: Known = {
   still: [
     z.looseObject({
       file: picture,
-      crop: z
-        .string()
-        .regex(/^[\w.:*/+()-]{1,100}$/)
-        .optional(),
+      crop: crop.optional(),
       from: z.number().optional(),
       to: z.number().optional(),
     }),
@@ -84,19 +84,12 @@ const TOP: Known = {
     ),
     'corrections of the camera changes',
   ],
-  beds: [
-    z.record(
-      bedName,
-      z.looseObject({
-        seg: seg.optional(),
-        in: seconds,
-        out: seconds,
-        gain: z.number().optional(),
-      }),
-    ),
-    'background sounds',
-  ],
+  beds: [z.record(bedName, z.looseObject(bedParts)), 'background sounds'],
 };
+
+/** What ends up in file names and in ffmpeg's filters. The rest is only words and choices. */
+const RISKY_PART = ['bed', 'pipSize'] as const;
+const RISKY_TOP = ['ambient', 'cuts', 'minShot', 'transition', 'phaseTransition'] as const;
 
 type Loose = Record<string, unknown>;
 const isObject = (x: unknown): x is Loose =>
@@ -203,6 +196,43 @@ const bedsOf = (cut: Cut): [string, Loose][] =>
   Object.entries(isObject(cut['beds']) ? cut['beds'] : {}).flatMap(([k, b]): [string, Loose][] =>
     isObject(b) ? [[k, b]] : [],
   );
+
+/**
+ * What in a cut could lead the edit engine out of the flight's folder, or put words of its own in a filter:
+ * each as text, so that two cuts can be compared. `folder` is the flight's.
+ */
+export function unsafeIn(cut: Cut, folder: string): string[] {
+  const out: string[] = [];
+  const check = (name: string, schema: z.ZodType, value: unknown) => {
+    if (value !== undefined && !schema.safeParse(value).success)
+      out.push(`${name}: ${JSON.stringify(value)}`);
+  };
+  const known = (o: Loose, from: Known, keys: readonly string[]) => {
+    for (const key of keys) if (from[key]) check(key, from[key][0], o[key]);
+  };
+  for (const given of parts(cut)) {
+    const c = near(given, folder);
+    check('seg', seg, c['seg']);
+    known(c, CLIP, RISKY_PART);
+    const { still } = c;
+    if (still === undefined) continue;
+    if (!isObject(still)) check('still', z.never(), still);
+    else {
+      // One by one: a split moves the times of a picture and leaves its file.
+      check('still.file', picture, still['file'] ?? null);
+      check('still.crop', crop, still['crop']);
+      check('still.from', z.number(), still['from']);
+      check('still.to', z.number(), still['to']);
+    }
+  }
+  known(cut, TOP, RISKY_TOP);
+  const { beds } = cut;
+  if (beds !== undefined && !isObject(beds)) check('beds', z.never(), beds);
+  else if (beds)
+    for (const [name, b] of Object.entries(beds))
+      check('beds', bed, { name, ...(isObject(b) ? b : {}) });
+  return out;
+}
 
 /** The footage a cut is made of, and how many of its parts use each. */
 export function segmentsOf(cut: Cut): Map<string, number> {
