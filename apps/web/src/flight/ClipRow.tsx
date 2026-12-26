@@ -41,8 +41,16 @@ export function ClipRow({
           {clock(clipSeconds(c), true)}
         </span>
       </p>
-      <Edge key={`in ${id}`} name="Starts at" value={c.in} side="in" id={id} e={e} />
-      <Edge key={`out ${id}`} name="Ends at" value={c.out} side="out" id={id} e={e} />
+      <Edge
+        key={`in ${id}`}
+        name="Footage from"
+        label="Footage from"
+        value={c.in}
+        side="in"
+        id={id}
+        e={e}
+      />
+      <Edge key={`out ${id}`} name="Footage to" label="to" value={c.out} side="out" id={id} e={e} />
       <Key
         aria-expanded={more}
         aria-controls={more ? 'clip-more' : undefined}
@@ -56,14 +64,17 @@ export function ClipRow({
   );
 }
 
+/** One edge, as a time in the raw footage: the timeline beside it counts the film. */
 function Edge({
   name,
+  label,
   value,
   side,
   id,
   e,
 }: {
   name: string;
+  label: string;
   value: number;
   side: 'in' | 'out';
   id: string;
@@ -92,7 +103,7 @@ function Edge({
         −1 s
       </Key>
       <label>
-        <span className="quiet">{name.replace(' at', '')}</span>
+        <span className="quiet">{label}</span>
         <input
           aria-label={name}
           className="time"
