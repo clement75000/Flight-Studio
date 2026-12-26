@@ -18,6 +18,7 @@
   .ghost,
   .grip,
   .flag,
+  .spot,
   .whole .used,
   progress {
     forced-color-adjust: none;

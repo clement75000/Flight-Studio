@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { data, door } from './data.ts';
 
 const shot = (page: Page, name: string) =>
@@ -82,7 +82,7 @@ test('from the first start to the publish kit', async ({ page }) => {
   await page.getByLabel('Name of the flight').fill('Lisbon to Madeira');
   await page.getByRole('button', { name: 'Start recording' }).click();
   await page.getByRole('button', { name: 'Mark this moment' }).click();
-  await expect(page.getByText('Marked.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Mark this moment, 1 marked' })).toBeVisible();
   // The offer is played from the phone, and given back on the PC.
   await phone.getByRole('button', { name: 'Play this shot' }).click();
   await expect(page.getByText('Your view comes back in')).toBeVisible();
@@ -135,6 +135,25 @@ test('from the first start to the publish kit', async ({ page }) => {
   await expect(page.getByRole('button', { name: /You marked this|Marked/ }).first()).toBeVisible();
   await page.waitForTimeout(800);
   await shot(page, '05-log');
+  // A moment plays when it is chosen, and stays the one on show.
+  const gear = page.getByRole('button', { name: /Gear up/ });
+  await gear.click();
+  await expect(gear).toHaveAttribute('aria-current', 'true');
+  expect(
+    await page.getByLabel('The footage').evaluate((e) => (e as HTMLVideoElement).currentTime),
+  ).toBeGreaterThan(2);
+  // A name that is not saved says so, and is not lost.
+  const name = page.getByLabel('Name of the flight');
+  const refuse = (r: Route) => (r.request().method() === 'PATCH' ? r.abort() : r.fallback());
+  await page.route('**/api/flights/*', refuse);
+  await name.fill('Lisbon to Madeira, take one');
+  await name.press('Enter');
+  await expect(page.getByText('The new name is not saved')).toBeVisible();
+  await expect(name).toHaveValue('Lisbon to Madeira, take one');
+  await page.getByRole('button', { name: 'Keep the old name' }).click();
+  await expect(name).toHaveValue('Lisbon to Madeira');
+  await page.unroute('**/api/flights/*', refuse);
+  errors.length = 0; // The browser reports the request that was cut off.
   await page.getByRole('link', { name: 'Open the cut' }).click();
   const clips = page.getByLabel('Timeline').getByRole('listitem');
   await expect(clips).toHaveCount(5);
@@ -172,11 +191,32 @@ test('from the first start to the publish kit', async ({ page }) => {
   // Editing by hand, and taking it back.
   await page.getByRole('button', { name: /^Rotation/ }).click();
   await expect(page.getByText('The first big moment of the flight.')).toBeVisible();
+  // Too near its start to be split: that is said, and nothing changes.
+  await page.keyboard.press('s');
+  await expect(page.getByText('Go at least a second into the clip')).toBeVisible();
+  await expect(clips).toHaveCount(5);
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('s');
   await expect(clips).toHaveCount(6);
   await page.keyboard.press('Control+z');
   await expect(clips).toHaveCount(5);
+  // Dragged to another place, and taken back.
+  const from = (await page.getByRole('button', { name: /^Rotation/ }).boundingBox())!;
+  const to = (await clips.nth(1).boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 5, to.y + 40, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.getByText('Now clip 1 of 3.')).toBeVisible();
+  await expect(clips.nth(1).getByRole('button')).toHaveAccessibleName(/^Rotation/);
+  await page.keyboard.press('Control+z');
+  await expect(clips.nth(1).getByRole('button')).not.toHaveAccessibleName(/^Rotation/);
+  // The keys are listed where they are used.
+  await page.keyboard.press('?');
+  await expect(page.getByRole('region', { name: 'Shortcuts' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('region', { name: 'Shortcuts' })).toBeHidden();
+  await page.getByRole('button', { name: /^Rotation/ }).click();
   await page.getByRole('button', { name: 'Ends at: one second earlier' }).click();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   await shot(page, '06-cut');
@@ -184,9 +224,10 @@ test('from the first start to the publish kit', async ({ page }) => {
   await expect(page.getByText('The first big moment of the flight.')).toBeHidden();
   await page.getByRole('button', { name: 'Edit clip' }).click();
 
-  // It plays across clips.
+  // It plays across clips. Space plays the clip just chosen.
   await page.getByRole('button', { name: /^Opening/ }).click();
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.keyboard.press(' ');
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   await page.waitForTimeout(3000);
   const at = Number(await page.getByLabel('Place in the film').inputValue());
   expect(at).toBeGreaterThan(1.7);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { FlightSummary, Job, JobKind } from '@flight-studio/core';
-import { landed, next } from './words';
+import type { FlightSummary, Job, JobKind, Recording } from '@flight-studio/core';
+import { found, landed, next, sorted } from './words';
 
 const flight = (o: Partial<FlightSummary> = {}): FlightSummary => ({
   id: 'f',
@@ -55,6 +55,37 @@ describe('what comes next for a flight', () => {
   });
 });
 
+describe('a long list of flights', () => {
+  it('has what waits first, then what is at work, and what is posted last', () => {
+    const list = [
+      flight({ id: 'posted', stage: 'published', freed: 5e9 }),
+      flight({ id: 'cut' }),
+      flight({ id: 'freed', freed: 5e9 }),
+      flight({ id: 'busy' }),
+      flight({ id: 'live', stage: 'empty' }),
+      flight({ id: 'empty', stage: 'empty' }),
+      flight({ id: 'new', fresh: true }),
+    ];
+    const recording = { flight: 'live', state: 'recording' } as Recording;
+    const s = sorted(list, [job('render', 'running', { flight: 'busy' })], recording);
+    const ids = (l: typeof s.turn) => l.map(({ f }) => f.id);
+    expect(ids(s.turn)).toEqual(['new']);
+    expect(ids(s.going)).toEqual(['live', 'busy', 'cut', 'freed']);
+    expect(ids(s.done)).toEqual(['posted']);
+    expect(ids(s.empty)).toEqual(['empty']);
+    // A film is posted without its editing files: only a cut asks for them.
+    expect(s.done[0]?.n.text).toBe('Publish kit ready');
+    expect(s.going[3]?.n.text).toBe('Make its editing files again first');
+    expect(ids(sorted(list, [], { ...recording, state: 'done' }).empty)).toEqual(['live', 'empty']);
+  });
+  it('is searched by name and date, however the letters are typed', () => {
+    const f = flight({ title: 'Ålesund to Svolvær', at: new Date(2026, 11, 20).getTime() });
+    for (const words of ['alesund', 'SVOLVAER', 'svolvær 2026', ' to  ale ', ''])
+      expect(found(f, words), words).toBe(true);
+    expect(found(f, 'alesund 2025')).toBe(false);
+  });
+});
+
 it('follows a landing, without the steps nobody asked for', () => {
   const states = (f: FlightSummary, jobs: Job[]) => landed(f, jobs).map((s) => s.state);
   expect(
@@ -72,4 +103,6 @@ it('follows a landing, without the steps nobody asked for', () => {
     'done',
   ]);
   expect(states(flight({ stage: 'ready' }), [])).toEqual(['done']);
+  // One that was stopped does not come next by itself.
+  expect(states(flight({ stage: 'recorded' }), [job('prepare', 'stopped')])).toEqual(['stopped']);
 });

@@ -31,6 +31,21 @@ export const remoteCockpitAnswers = (): Promise<boolean> =>
     .then((r) => r.ok)
     .catch(() => false);
 
+/** Whether the flight fits, in words. Measured on a real one: 4.3 GB of picture and 1.2 GB of sound for 100 minutes. */
+export function diskCheck(free: number): Check {
+  const hours = free / (3.5 * GB);
+  const long = hours < 1 ? 'less than 1 hour' : `about ${Math.floor(hours)} hour`;
+  return {
+    id: 'disk',
+    name: 'Room on the disk',
+    state: free < 5 * GB ? 'bad' : hours < 3 ? 'warn' : 'ok',
+    text: `${Math.round(free / GB)} GB free, ${long}${hours < 2 ? '' : 's'} of flight`,
+    ...(free < 5 * GB
+      ? { fix: 'See what your flights take, under Settings, or choose another flights folder.' }
+      : {}),
+  };
+}
+
 /** Starts, watches and ends the recorder process. All its state is in a file, so it is found again after a restart. */
 export class Recordings {
   private readonly statePath: string;
@@ -119,15 +134,7 @@ export class Recordings {
     const { settings } = this.config;
     if (settings.library) {
       const s = statfsSync(settings.library);
-      const free = s.bavail * s.bsize;
-      // Measured on a real flight: 4.3 GB of picture and 1.2 GB of sound for 100 minutes.
-      const hours = free / (3.5 * GB);
-      checks.push({
-        id: 'disk',
-        name: 'Room on the disk',
-        state: free < 5 * GB ? 'bad' : hours < 3 ? 'warn' : 'ok',
-        text: `${Math.round(free / GB)} GB free, about ${Math.floor(hours)} hours of flight`,
-      });
+      checks.push(diskCheck(s.bavail * s.bsize));
     }
     const sim = this.config.mock || connected || (await simulatorAnswers());
     checks.push({

@@ -1,4 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
+import { useState } from 'react';
 import type { DirectorMode } from '@flight-studio/core';
 import { call, isOn, keys, post, queries, useAppState, useJob } from '../shared/api';
 import { dollars } from '../shared/format';
@@ -44,6 +45,7 @@ export function Director({ brief }: { brief: string }) {
 function ShotPlan({ brief }: { brief: string }) {
   const plan = useAppState().data?.plan ?? null;
   const job = useJob('next', 'plan');
+  const [asking, setAsking] = useState(false);
   const ask = useMutation({
     mutationFn: () => post('/api/plan', { text: brief }),
     onSettled: refresh,
@@ -73,14 +75,33 @@ function ShotPlan({ brief }: { brief: string }) {
             </div>
           ))}
         </dl>
-        <Key
-          disabled={drop.isPending}
-          onClick={() => {
-            drop.mutate();
-          }}
-        >
-          Remove the plan
-        </Key>
+        <div className="row">
+          <Key
+            onClick={() => {
+              setAsking(!asking);
+            }}
+          >
+            {asking ? 'Keep the plan' : 'Remove the plan'}
+          </Key>
+          {asking && (
+            <>
+              <Key
+                disabled={drop.isPending}
+                onClick={() => {
+                  drop.mutate(undefined, {
+                    onSuccess: () => {
+                      setAsking(false);
+                    },
+                  });
+                }}
+              >
+                Yes, remove it
+              </Key>
+              <span className="quiet">Another one has to be asked of Claude again.</span>
+            </>
+          )}
+        </div>
+        {drop.error && <Trouble>{errorText(drop.error)}</Trouble>}
       </Panel>
     );
   }

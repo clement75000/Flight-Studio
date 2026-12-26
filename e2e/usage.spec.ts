@@ -66,7 +66,8 @@ test('shows what Claude used', async ({ page, baseURL }) => {
   await shot(page, '12-usage-unknown');
   limits();
   await page.reload();
-  await expect(page.getByText(/^42% used, starts over/)).toBeVisible();
+  await expect(page.getByText('42% used')).toBeVisible();
+  await expect(page.getByText(/^Starts over at .*, in /)).toBeVisible();
   await expect(page.getByText(/^Not known since it started over/)).toBeVisible();
   await expect(page.getByText(/Costs are estimates at API prices/)).toBeVisible();
   await page.getByText('Tokens by sort').click();
@@ -129,8 +130,28 @@ test('shows what Claude used', async ({ page, baseURL }) => {
   await expect(page.getByText('You are past your amount for this month').first()).toBeVisible();
   await page.goto('/usage');
   await page.getByRole('link', { name: 'Change in Settings' }).click();
-  await page.getByLabel('Tell me when a month costs more than, in dollars').fill('');
+  await page.getByLabel('Tell me when a month passes, in dollars').fill('');
   await shot(page, '12b-settings');
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByRole('status').getByText('Settings saved')).toBeAttached();
+  await expect(page.getByRole('button', { name: 'Save settings' })).toBeHidden();
+  // What is typed stays when something else changes meanwhile, and when another page is looked at.
+  const style = page.getByLabel('Your house style');
+  const before = await style.inputValue();
+  await style.fill('Slow and quiet.');
+  const other = await page.request.put('/api/settings', {
+    data: { landing: 'cut' },
+    headers: { origin: baseURL ?? '' },
+  });
+  expect(other.ok()).toBe(true);
+  await expect(page.getByRole('radio', { name: /^First cut Claude/ })).toBeChecked();
+  await expect(style).toHaveValue('Slow and quiet.');
+  await page.getByRole('link', { name: 'See what Claude used' }).click();
+  await page.getByRole('link', { name: 'Change in Settings' }).click();
+  await expect(style).toHaveValue('Slow and quiet.');
+  await page.getByRole('button', { name: 'Undo the changes' }).click();
+  await expect(style).toHaveValue(before);
+  await page.getByRole('radio', { name: /^First cut and a critic/ }).check();
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.getByRole('button', { name: 'Save settings' })).toBeHidden();
   await page.getByRole('link', { name: 'See what Claude used' }).click();

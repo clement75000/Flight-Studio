@@ -1,27 +1,46 @@
+/* As wide as a flight's own pages: this one is made of pictures. */
+.flights-page {
+  max-width: var(--page-wide);
+}
 .flights {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
   gap: var(--space-8) var(--space-6);
 }
 .flights a {
   display: flex;
   flex-direction: column;
+  gap: var(--space-2);
   text-decoration: none;
 }
 .flights img,
 .no-poster {
-  display: block;
   width: 100%;
   aspect-ratio: 16 / 9;
   object-fit: cover;
   background: var(--well);
   border-radius: var(--radius-s);
-  margin-block-end: var(--space-2);
+}
+.no-poster {
+  display: grid;
+  place-items: center;
+  color: var(--quiet);
+  font-size: var(--text-s);
+}
+.flight-words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 .flights strong {
   font-size: var(--text-l);
   line-height: 1.3;
   overflow-wrap: anywhere;
+}
+@media (hover: hover) {
+  .flights a:hover strong {
+    text-decoration: underline;
+  }
 }
 /* What comes next. When it is the user's turn it stands out, and only what Claude proposes is yellow. */
 .next {
@@ -39,6 +58,45 @@
   background: var(--pencil);
   color: var(--on-pencil);
   box-shadow: var(--hairline) var(--pencil-line);
+}
+/* On a phone a flight is a line: more of them in sight, to find one. */
+@container page (max-width: 700px) {
+  .flights {
+    gap: var(--space-4);
+  }
+  .flights a {
+    flex-direction: row;
+    gap: var(--space-3);
+  }
+  .flights :is(img, .no-poster) {
+    flex: none;
+    align-self: flex-start;
+    width: 36%;
+  }
+  .flight-words {
+    flex: 1;
+  }
+  .flights strong {
+    font-size: var(--text-m);
+  }
+  .flight-words > .quiet {
+    font-size: var(--text-s);
+  }
+}
+
+.flights-find {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+}
+.flights-find .field {
+  width: min(100%, 360px);
+}
+.flights-find p:not(:empty) {
+  display: flex;
+  align-items: center;
+  min-height: var(--target);
 }
 .flights-foot {
   display: flex;
@@ -58,4 +116,19 @@
   align-items: center;
   gap: 0 var(--space-3);
   min-height: var(--target);
+}
+
+.open-footage {
+  max-width: var(--page);
+}
+/* A folder can hold many: the rest of the form stays near. */
+.takes-list {
+  max-height: 320px;
+  overflow: auto;
+  /* Room for the focus ring inside what scrolls. */
+  margin: calc(-1 * var(--space-1));
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
+}
+.takes > .key {
+  margin-inline-start: calc(-1 * var(--space-4));
 }

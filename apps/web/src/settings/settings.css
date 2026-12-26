@@ -1,16 +1,80 @@
+.on-page {
+  flex-wrap: wrap;
+  margin-inline: calc(-1 * var(--space-3));
+}
+.on-page a {
+  color: var(--ink);
+  text-decoration: underline;
+}
+/* The choices lie on a panel here, so they are sunk into it, as the themes beside them are. */
+.settings .modes label {
+  background: var(--well);
+}
+.settings .modes label:not(.on) {
+  box-shadow: var(--hairline) var(--edge);
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--space-4) var(--space-5);
+}
+.clash {
+  flex: 1 0 100%;
+  max-width: none;
+}
+
+.let-in {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  list-style: decimal;
+  padding-inline-start: var(--space-5);
+}
+.let-in li > :not(.only-spoken) {
+  display: block;
+}
+.let-in .key {
+  margin-block-start: var(--space-2);
+}
+.address {
+  font-size: var(--text-l);
+}
 .devices {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
 }
 .devices li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2) var(--space-3);
+  padding-block: var(--space-2);
+  border-block-start: 1px solid var(--line);
+}
+.devices .grow {
+  display: grid;
+  flex-basis: 180px;
 }
 /* The six digits, here and on the phone. */
 strong.code,
 input.code {
   font-size: var(--text-2xl);
   letter-spacing: 0.12em;
+}
+input.code {
+  max-width: 9em;
+}
+@container page (max-width: 700px) {
+  .on-page {
+    row-gap: 0;
+    margin-inline: calc(-1 * var(--space-2));
+  }
+  .on-page a {
+    padding-inline: var(--space-2);
+    font-size: var(--text-s);
+  }
+  /* The sign stays beside its words. */
+  .settings .foot-bar .trouble > .grow {
+    flex-basis: 0;
+  }
 }

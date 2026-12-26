@@ -12,58 +12,118 @@
   line-height: 1.2;
   font-weight: 650;
 }
-/* Always there, so that a screen reader hears it change. */
-.storage-said:empty {
-  margin-block-end: calc(-1 * var(--space-6));
-}
+
+/* One grid for the whole list, so that sizes and keys stand under each other. */
 .storage-list {
   padding-block: var(--space-2);
 }
-.storage-list li:is(.stack) {
-  gap: var(--space-3);
+.storage-list > ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(4, auto);
+}
+.storage-list > ul > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  gap: var(--space-2);
   padding-block: var(--space-3);
 }
-.storage-list li.stack + li.stack {
+.storage-list > ul > li + li {
   border-block-start: 1px solid var(--line);
 }
-.storage-row {
+.storage-keys {
+  display: contents;
+}
+.storage-keys > .key {
+  padding-inline: var(--space-3);
+}
+.storage-size {
+  grid-column: 2;
+  padding-inline: var(--space-4);
+  text-align: end;
+}
+strong.storage-size {
+  font-size: var(--text-l);
+}
+.storage-free {
+  grid-column: 4;
+  text-align: center;
+}
+.storage-delete {
+  grid-column: 5;
+}
+.storage-wide,
+.storage-again,
+.storage-ask {
+  grid-column: 1 / -1;
+}
+.storage-name {
+  overflow-wrap: anywhere;
+}
+.storage-name a {
+  display: inline-flex;
+  flex-direction: column;
+  min-width: var(--target);
+  min-height: var(--target);
+  text-decoration: none;
+}
+.storage-name span {
+  text-decoration: underline;
+}
+.storage-name small {
+  font-weight: 400;
+}
+.storage-again {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1) var(--space-4);
+  justify-content: space-between;
+  gap: 0 var(--space-3);
 }
-.storage-row .grow {
-  flex-basis: 200px;
+.storage-again > p {
+  flex: 1 1 200px;
 }
-.storage-row h2 {
-  overflow-wrap: anywhere;
-}
-.storage-row h2 a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--target);
-}
-.storage-row .key {
+.storage-again > .key {
   padding-inline: var(--space-3);
 }
-.storage-row .key.quiet {
-  padding-inline: var(--space-2);
+@container page (max-width: 700px) {
+  .storage-list {
+    padding-inline: var(--space-4);
+  }
+  .storage-list > ul > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .storage-size {
+    padding-inline: 0;
+  }
+  .storage-keys {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .storage-again > p {
+    flex-basis: 100%;
+  }
+  .storage-keys > .key.quiet:first-child,
+  .storage-again > .key {
+    margin-inline-start: calc(-1 * var(--space-3));
+  }
+  .storage-delete {
+    margin-inline-start: auto;
+  }
 }
-.storage-size {
-  font-size: var(--text-l);
-}
+
 .storage-parts {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-8);
 }
 .storage-ask {
-  padding-block-start: var(--space-4);
+  padding-block: var(--space-4);
   border-block-start: 1px solid var(--line);
-}
-.storage-ask details,
-.storage-going {
-  width: min(100%, 560px);
 }
 .storage-ask .field {
   width: min(100%, 320px);
@@ -74,7 +134,7 @@
   justify-content: space-between;
   gap: var(--space-4);
   padding-block: var(--space-2);
-  border-block-start: 1px solid var(--line);
+  border-block-end: 1px solid var(--line);
 }
 .storage-files {
   max-height: 320px;
@@ -82,4 +142,22 @@
 }
 .storage-files .time {
   white-space: nowrap;
+}
+
+/* What was just done, in sight wherever the list is. Always there, so that a screen reader hears it change. */
+.storage-said:empty {
+  margin-block-start: calc(-1 * var(--space-6));
+}
+.storage-said:not(:empty) {
+  position: sticky;
+  inset-block-end: var(--space-4);
+  z-index: var(--layer-raised);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  background: var(--well);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-m);
 }

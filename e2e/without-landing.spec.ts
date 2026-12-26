@@ -29,6 +29,10 @@ test('nothing is asked of Claude after landing, when that is the choice', async 
   await mark.click();
   await expect(mark).toHaveAccessibleName(/1 marked/);
   await page.waitForTimeout(5000);
+  // Stop only asks, and pressed twice it still films.
+  await page.getByRole('button', { name: 'Stop recording' }).dblclick();
+  await expect(page.getByRole('button', { name: 'Yes, stop now' })).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Recording' })).toBeVisible();
   await page.getByRole('button', { name: 'Stop recording' }).click();
   await page.getByRole('button', { name: 'Yes, stop now' }).click();
   const last = page.getByRole('region', { name: 'Your last recording' });

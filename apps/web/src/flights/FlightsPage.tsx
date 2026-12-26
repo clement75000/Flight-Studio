@@ -1,66 +1,135 @@
-import { useState } from 'react';
-import { Link } from 'react-router';
-import type { FlightSummary } from '@flight-studio/core';
-import { useAppState, useFlights, media } from '../shared/api';
+import { useRef, useState, type ReactNode } from 'react';
+import { Link, useSearchParams } from 'react-router';
+import type { LandingChoice } from '@flight-studio/core';
+import { ApiError, media, useAppState, useFlights } from '../shared/api';
 import { day, minutes } from '../shared/format';
-import { Key } from '../shared/ui';
+import { errorText, Field, Key, Trouble } from '../shared/ui';
 import { useStorage } from '../storage/data';
 import { space } from '../storage/words';
+import { FolderGone, FolderSetup, useFolder } from './FolderSetup';
 import { OpenFootage } from './OpenFootage';
-import { FolderSetup } from './FolderSetup';
-import { next, type Next } from './words';
+import { found, isLive, sorted, type Listed } from './words';
+
+/** From here on a list is too long to look through. */
+const MANY = 12;
 
 export function FlightsPage() {
   const state = useAppState().data;
-  const flights = useFlights().data;
-  const storage = useStorage().data;
+  const { data: flights, error, refetch, isFetching } = useFlights();
+  // Also in the address, so that it is still there after a look at a flight. The address follows a moment later:
+  // read back from there, fast typing would lose letters.
+  const [params, setParams] = useSearchParams();
+  const [find, setFind] = useState(params.get('find') ?? '');
   const [opening, setOpening] = useState(false);
-  if (!state?.settings.library) return <FolderSetup />;
-  const all = (flights ?? []).map((f) => ({ f, n: next(f, state.jobs) }));
-  const turn = all.filter(({ n }) => n.turn);
-  const empty = all.filter(({ f, n }) => !n.turn && !n.job && f.stage === 'empty');
-  const rest = all.filter((x) => !turn.includes(x) && !empty.includes(x));
+  const openKey = useRef<HTMLSpanElement>(null);
+  const folder = useFolder();
+  if (!state || folder === 'none') return <FolderSetup />;
+  if (folder === 'gone') return <FolderGone />;
+
+  const words = find.trim();
+  const list = words ? flights?.filter((f) => found(f, words)) : flights;
+  const { turn, going, done, empty } = sorted(list ?? [], state.jobs, state.recording);
+  const none = flights?.length === 0;
+  const many = (flights?.length ?? 0) > MANY;
+  const rest = [...going, ...done];
+  const look = (text: string) => {
+    setFind(text);
+    setParams(text ? { find: text } : {}, { replace: true });
+  };
+  const keys = (
+    <div className="row">
+      <Link className={`key ${opening ? '' : 'main'}`} to="/record">
+        {isLive(state.recording) ? 'Go to the recording' : 'Record a flight'}
+      </Link>
+      <span ref={openKey}>
+        <Key
+          aria-expanded={opening}
+          onClick={() => {
+            setOpening(!opening);
+          }}
+        >
+          Open footage
+        </Key>
+      </span>
+    </div>
+  );
   return (
-    <main className="page">
+    <main className="page flights-page">
       <div className="head">
         <h1>Flights</h1>
-        <div className="row">
-          <Key
-            onClick={() => {
-              setOpening(true);
-            }}
-          >
-            Open footage
-          </Key>
-          <Link className="key main" to="/record">
-            Record a flight
-          </Link>
-        </div>
+        {!none && keys}
       </div>
       {opening && (
         <OpenFootage
           close={() => {
             setOpening(false);
+            openKey.current?.querySelector('button')?.focus();
           }}
         />
       )}
-      {flights?.length === 0 && !opening && (
-        <div className="empty">
-          <h2>Land, and a first cut is waiting</h2>
-          <p>
-            Record a flight and fly it as you like. When you stop, the studio finds its big moments
-            and Claude makes a first cut for your notes.
-          </p>
-          <p>
-            You can also open footage you already have: a sim-session folder, a finished Sim-Pilot
-            run, or any video.
+      {error && !(flights && error instanceof ApiError && error.status === 0) && (
+        <Trouble
+          action={
+            <Key
+              disabled={isFetching}
+              onClick={() => {
+                void refetch();
+              }}
+            >
+              {isFetching ? 'Trying' : 'Try again'}
+            </Key>
+          }
+        >
+          <strong>
+            {flights ? 'This list may be out of date.' : 'Your flights could not be read.'}
+          </strong>
+          <p>{errorText(error)}</p>
+        </Trouble>
+      )}
+      {!flights && !error && <p role="status">Reading your flights.</p>}
+      {none && <NoFlights landing={state.settings.landing}>{keys}</NoFlights>}
+      {flights && (many || words) && (
+        <div className="flights-find">
+          <Field label="Find a flight">
+            <input
+              value={find}
+              placeholder="Part of its name or date"
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => {
+                look(e.target.value);
+              }}
+            />
+          </Field>
+          {words && (
+            <Key
+              look="quiet"
+              onClick={() => {
+                look('');
+              }}
+            >
+              Show all {flights.length}
+            </Key>
+          )}
+          <p className="quiet" role="status">
+            {words &&
+              (list?.length
+                ? `${list.length === 1 ? '1 flight' : `${list.length} flights`} found`
+                : 'No flight has this in its name or date.')}
           </p>
         </div>
       )}
-      {turn.length > 0 && <Group title="Waiting for you" list={turn} />}
-      {rest.length > 0 && <Group title={turn.length > 0 ? 'Your flights' : ''} list={rest} />}
+      <Group title="Waiting for you" list={turn} />
+      {many ? (
+        <>
+          <Group title="To go on with" list={going} />
+          <Group title="Finished" list={done} />
+        </>
+      ) : (
+        <Group title="Your flights" list={rest} />
+      )}
       {empty.length > 0 && (
-        <details>
+        <details open={words ? true : undefined}>
           <summary>
             {empty.length === 1
               ? '1 flight with nothing recorded'
@@ -77,51 +146,110 @@ export function FlightsPage() {
           </ul>
         </details>
       )}
-      {storage && storage.flights.length > 0 && (
-        <p className="flights-foot">
-          {storage.free !== null && (
-            <span>{`${space(storage.free)} free on ${storage.disk}.`}</span>
-          )}
-          <Link to="/storage">See what takes space</Link>
-        </p>
-      )}
+      {flights && !none && <Room />}
     </main>
   );
 }
 
-const Group = ({ title, list }: { title: string; list: { f: FlightSummary; n: Next }[] }) => (
-  <section className="stack" aria-label={title || 'Your flights'}>
-    {title && <h2>{title}</h2>}
-    <ul className="flights">
-      {list.map(({ f, n }) => (
-        <li key={f.id}>
-          <Link to={`/flight/${encodeURIComponent(f.id)}${n.page}`}>
-            {f.poster ? (
-              <img src={media(f.id, f.poster)} alt="" loading="lazy" />
-            ) : (
-              <span className="no-poster" />
-            )}
-            <strong>{f.title}</strong>
-            <span className="quiet">
-              {day(f.at)}, {minutes(f.seconds)} filmed
-            </span>
-            <span className={`next ${n.turn}`}>
-              {n.turn === 'wrong' && (
-                <span className="sign" aria-hidden="true">
-                  !
-                </span>
-              )}
-              <span>{n.text}</span>
-            </span>
-            {n.job && (
-              <progress
-                aria-label={n.text}
-                {...(n.job.progress === null ? {} : { value: n.job.progress })}
-              />
-            )}
-          </Link>
-        </li>
-      ))}
-    </ul>
-  </section>
+function Room() {
+  const { data } = useStorage();
+  return (
+    <p className="flights-foot">
+      {data && data.free !== null && <span>{`${space(data.free)} free on ${data.disk}`}</span>}
+      <Link to="/storage">See what takes space</Link>
+    </p>
+  );
+}
+
+const AFTER: Record<LandingChoice, string> = {
+  critic:
+    'When you stop, the studio finds its big moments. Claude makes a first cut, and proposes how to make it better.',
+  cut: 'When you stop, the studio finds its big moments, and Claude makes a first cut for your notes.',
+  nothing: 'When you stop, the studio finds its big moments. Ask Claude for a first cut then.',
+};
+const NoFlights = ({ landing, children }: { landing: LandingChoice; children: ReactNode }) => (
+  <div className="empty">
+    <h2>
+      {landing === 'nothing'
+        ? 'Your first film starts with a flight'
+        : 'Land, and a first cut is waiting'}
+    </h2>
+    <p>Record a flight and fly it as you like. {AFTER[landing]}</p>
+    <p>
+      You can also open footage you already have: a sim-session folder, a finished Sim-Pilot run, or
+      any video.
+    </p>
+    {children}
+  </div>
 );
+
+const Group = ({ title, list }: { title: string; list: readonly Listed[] }) =>
+  list.length > 0 && (
+    <section className="stack" aria-label={title}>
+      <h2>
+        {title} <span className="quiet time">{list.length}</span>
+      </h2>
+      <ul className="flights">
+        {list.map((x) => (
+          <Flight key={x.f.id} {...x} />
+        ))}
+      </ul>
+    </section>
+  );
+
+const Flight = ({ f, n }: Listed) => (
+  <li>
+    <Link to={n.live ? '/record' : `/flight/${encodeURIComponent(f.id)}${n.page}`}>
+      {f.poster ? (
+        <Poster key={f.poster} src={media(f.id, f.poster)} />
+      ) : (
+        <span className="no-poster">No picture yet</span>
+      )}
+      <span className="flight-words">
+        <strong>{f.title}</strong>
+        <span className="quiet">
+          {day(f.at)}
+          {f.seconds > 0 && `, ${minutes(f.seconds)}`}
+        </span>
+        <span className={`next ${n.turn}`}>
+          {n.turn === 'wrong' && (
+            <span className="sign" aria-hidden="true">
+              !
+            </span>
+          )}
+          {n.live ? (
+            <span className="rec">
+              <i aria-hidden="true" />
+              {n.text}
+            </span>
+          ) : (
+            <span>{n.text}</span>
+          )}
+        </span>
+        {n.job && (
+          <progress
+            aria-label={n.text}
+            {...(n.job.progress === null ? {} : { value: n.job.progress })}
+          />
+        )}
+      </span>
+    </Link>
+  </li>
+);
+
+/** A picture that can't be read leaves its place, not a broken one. */
+function Poster({ src }: { src: string }) {
+  const [lost, setLost] = useState(false);
+  return lost ? (
+    <span className="no-poster">No picture</span>
+  ) : (
+    <img
+      src={src}
+      alt=""
+      loading="lazy"
+      onError={() => {
+        setLost(true);
+      }}
+    />
+  );
+}

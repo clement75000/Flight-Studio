@@ -28,7 +28,11 @@ const nameOf = (agent: string) =>
         ? /Mobile/.test(agent)
           ? 'Android phone'
           : 'Android tablet'
-        : 'Computer or tablet';
+        : /Windows/.test(agent)
+          ? 'Windows computer'
+          : /Macintosh/.test(agent)
+            ? 'Mac or iPad' // an iPad says it is a Mac
+            : 'Computer or tablet';
 
 /**
  * The app for a laptop, phone or tablet, on a door of its own. The main server never leaves this computer;
@@ -66,7 +70,12 @@ export class Remote {
         this.app = app;
       } catch (e) {
         await app?.close();
-        this.problem = `The page for your other devices could not be opened: ${said(e)}`;
+        const taken = (e as NodeJS.ErrnoException).code === 'EADDRINUSE';
+        this.problem = `The page for your other devices could not be opened: ${
+          taken
+            ? `another program uses its place on this PC (port ${this.port}). Close that program, then turn this on again.`
+            : said(e)
+        }`;
       }
     });
     return this.turn;

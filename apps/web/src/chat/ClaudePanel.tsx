@@ -120,6 +120,8 @@ function Open({ flight }: { flight: string }) {
               waiting={waiting}
               decided={() => {
                 turnTo('waits', waitKey(flight, { proposal: null, styleOffer: v.styleOffer }));
+                // Its key is gone. The keyboard stays in the panel.
+                box.current?.focus();
               }}
             />
           )}

@@ -1,11 +1,54 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { call, keys, queries, useAppState, useOnPc } from '../shared/api';
-import { Checks, errorText, Field, Key, Panel, Trouble } from '../shared/ui';
+import { Checks, errorText, Field, Fine, Key, Panel, Trouble } from '../shared/ui';
+
+/** Whether there is a flights folder: none was chosen yet, or its disk is not connected. */
+export function useFolder(): 'none' | 'gone' | 'ok' {
+  const state = useAppState().data;
+  if (!state?.settings.library) return 'none';
+  return state.tools.some((t) => t.id === 'library' && t.state === 'bad') ? 'gone' : 'ok';
+}
+
+/** Said in place of an empty list: the flights are not lost, they can't be reached. */
+export function FolderGone() {
+  const { data, isFetching } = useAppState();
+  return (
+    <main className="page narrow">
+      <h1>Your flights folder can’t be found</h1>
+      <Trouble>
+        <p className="wrap">
+          <strong>{data?.settings.library}</strong>
+        </p>
+        <p>
+          Your flights are where they were: this folder just can’t be reached. Connect its disk and
+          look again. If you moved it, choose its new place under Settings
+          {data?.onPc ? '' : ' on the PC'}.
+        </p>
+      </Trouble>
+      <div className="row">
+        <Key
+          look="main"
+          disabled={isFetching}
+          onClick={() => {
+            void queries.invalidateQueries();
+          }}
+        >
+          {isFetching ? 'Looking' : 'Look again'}
+        </Key>
+        <Link className="key" to="/settings">
+          Open Settings
+        </Link>
+      </div>
+    </main>
+  );
+}
 
 /** The first start: one question, and what this computer still lacks. */
 export function FolderSetup() {
-  const tools = useAppState().data?.tools ?? [];
+  const tools = (useAppState().data?.tools ?? []).filter((t) => t.id !== 'library');
+  const lacks = tools.filter((t) => t.state !== 'ok');
   const onPc = useOnPc();
   const [path, setPath] = useState('');
   const save = useMutation({
@@ -44,11 +87,12 @@ export function FolderSetup() {
         </Field>
         {save.error && <Trouble>{errorText(save.error)}</Trouble>}
         <Key type="submit" look="main" disabled={save.isPending}>
-          Use this folder
+          {save.isPending ? 'Making it ready' : 'Use this folder'}
         </Key>
       </form>
       <Panel title="On this computer">
-        <Checks list={tools.filter((t) => t.id !== 'library')} />
+        {lacks.length > 0 ? <Checks list={lacks} /> : <p>Everything the studio needs is here.</p>}
+        <Fine list={tools.filter((t) => t.state === 'ok')} />
       </Panel>
       <p className="quiet">
         Your recordings stay on this computer, and nothing is ever posted for you. Claude is sent

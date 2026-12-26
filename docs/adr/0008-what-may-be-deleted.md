@@ -26,8 +26,8 @@ leftovers of work that was cut short.
 - The folder's path goes to PowerShell in the environment, never inside a command.
 
 Both are refused while a recording runs or the flight has work waiting or running, and hold new work off meanwhile. They
-don't follow links: a file behind one is never touched, and a flight that holds one can't be deleted from the app. The phone
-has no route to any of it (ADR 0006).
+don't follow links: a file behind one is never touched, and a flight that holds one can't be deleted from the app. A paired
+device can do both, and is asked the same (ADR 0009).
 
 Sizes and needs are shown before work starts. The needs are estimates, so they only warn; work is refused when even half
 the estimate would not fit.

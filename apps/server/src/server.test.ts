@@ -33,6 +33,20 @@ it('lets nobody else in', async () => {
   expect(enter.headers['set-cookie']).toMatch(/HttpOnly; SameSite=Strict/);
 });
 
+it('takes a flights folder as File Explorer copies it, and says when it is gone', async () => {
+  const was = s.config.settings.library;
+  const put = (library: string) => s.call<{ library: string }>('PUT', '/api/settings', { library });
+  expect((await put('Flights')).status).toBe(422);
+  expect(s.config.settings.library).toBe(was);
+  const dir = join(s.tmp, 'other flights');
+  expect((await put(`"${dir}"`)).body.library).toBe(dir);
+  const check = () => s.config.checks().find((c) => c.id === 'library');
+  expect(check()?.state).toBe('ok');
+  rmSync(dir, { recursive: true });
+  expect(check()).toMatchObject({ state: 'bad', text: dir });
+  expect((await put(was)).status).toBe(200);
+});
+
 it('opens footage from elsewhere and never changes it', async () => {
   const dir = join(s.tmp, 'elsewhere');
   mkdirSync(dir);

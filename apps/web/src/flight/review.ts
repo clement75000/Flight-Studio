@@ -33,9 +33,9 @@ const useStore = create<Store>(() => ({ ...FRESH, goal: null }));
 export const reached = () => {
   useStore.setState({ goal: null });
 };
-/** Asks the room to show a clip of the film as it is. */
-export const showClip = (clip: string) => {
-  useStore.setState({ side: 'before', goal: { clip, into: 0 } });
+/** Asks the room to show a clip of the film as it is, `into` seconds from its start: past its end is its last picture. */
+export const showClip = (clip: string, into = 0) => {
+  useStore.setState({ side: 'before', goal: { clip, into } });
 };
 
 export interface Waiting {
