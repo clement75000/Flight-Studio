@@ -16,7 +16,7 @@ import {
 } from 'node:fs';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { basename, extname, join, resolve, sep } from 'node:path';
+import { basename, extname, join, resolve, sep, win32 } from 'node:path';
 import { z } from 'zod';
 import {
   choiceSchema,
@@ -131,6 +131,12 @@ export const bytes = (f: string): number => {
     return 0;
   }
 };
+
+/** A path as File Explorer copies it, with quotes. */
+const unquoted = (path: string): string => path.trim().replace(/^"|"$/g, '');
+/** Whether a path names another computer, however it is written: Windows signs in there just to look at it. */
+export const onNetwork = (path: string): boolean =>
+  win32.resolve(unquoted(path)).startsWith('\\\\');
 
 /** The good lines of a JSON-lines file: a torn or odd line is skipped, never fatal. */
 export function readLines<T extends z.ZodType>(file: string, schema: T): z.infer<T>[] {
@@ -619,7 +625,7 @@ export class Flights {
   // Bringing footage in ---------------------------------------------------------------------------
   /** Looks at a file or folder and says what could be opened from it. Reads only. */
   inspect(path: string): Found {
-    const full = resolve(path.trim().replace(/^"|"$/g, ''));
+    const full = resolve(unquoted(path));
     if (!path.trim() || !existsSync(full)) throw new Refused(404, 'There is nothing at that path.');
     // "2026-12-22-hudson-at-blue-hour" reads "Hudson at blue hour".
     const bare = basename(full).replace(/\.\w{2,4}$/, '');
