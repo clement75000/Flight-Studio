@@ -85,9 +85,13 @@ function Changes({
   const { proposal, off, brings } = waiting;
   const room = useRoom(v);
   const [error, setError] = useState('');
+  // Twice would add its clips twice.
+  const [deciding, setDeciding] = useState(false);
   const count = proposal.ops.length - off.length;
   const decide = (accept: boolean) => {
+    setDeciding(true);
     waiting.decide(accept).then(decided, (e: unknown) => {
+      setDeciding(false);
       setError(errorText(e));
     });
   };
@@ -147,7 +151,7 @@ function Changes({
       <div className="row">
         <Key
           look="pencil"
-          disabled={count === 0}
+          disabled={count === 0 || deciding}
           onClick={() => {
             decide(true);
           }}
@@ -155,6 +159,7 @@ function Changes({
           {count === 1 ? 'Accept this change' : `Accept ${count} changes`}
         </Key>
         <Key
+          disabled={deciding}
           onClick={() => {
             decide(false);
           }}

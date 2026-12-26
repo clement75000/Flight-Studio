@@ -1,52 +1,31 @@
 import { useState } from 'react';
-import {
-  clipSeconds,
-  insertAfter,
-  nextId,
-  trim,
-  type Clip,
-  type Cut,
-  type FlightView,
-  type Problem,
-} from '@flight-studio/core';
+import { clipSeconds, type Cut, type FlightView, type Problem } from '@flight-studio/core';
 import { clock, readClock } from '../shared/format';
 import { Key } from '../shared/ui';
 import { useEditor } from './editor';
-import { clipName } from './names';
-import type { Player } from './player';
+import type { Edits } from './edits';
+import { nameIn } from './names';
+import { clipOf } from './ruler';
 
 /** Under the picture: the selected clip and its edges, the edits made most. The rest opens beside it. */
 export function ClipRow({
   v,
   cut,
-  p,
+  e,
   problems,
   more,
 }: {
   v: FlightView;
   cut: Cut;
-  p: Player;
+  e: Edits;
   problems: readonly Problem[];
   more: boolean;
 }) {
-  const { selected, edit, setMore } = useEditor();
-  const clip = cut.clips.find((c) => c.id === selected);
-  const name = selected === 'outro' ? 'outro' : 'intro';
-  const c = clip ?? cut[name];
-  const length = v.takes.find((t) => t.seg === c.seg)?.seconds ?? Infinity;
-  const wrong = problems.some((x) => x.clip === (clip?.id ?? null));
-  const set = (edge: 'in' | 'out', to: number) => {
-    if (clip) {
-      edit((x) => trim(x, clip.id, edge, to, length));
-      p.show({ kind: 'film', at: p.placed.find((x) => x.id === clip.id)?.from ?? 0 });
-      return;
-    }
-    const at =
-      edge === 'in'
-        ? Math.max(0, Math.min(to, c.out - 1))
-        : Math.min(length, Math.max(to, c.in + 1));
-    edit((x) => ({ ...x, [name]: { ...x[name], [edge]: at } }));
-  };
+  const { selected, setMore } = useEditor();
+  const id = clipOf(cut, selected) ? selected : 'intro';
+  const c = clipOf(cut, id) ?? cut.intro;
+  const end = id === 'intro' || id === 'outro';
+  const wrong = problems.some((x) => x.clip === (end ? null : id));
   return (
     <div className="clip-row" role="group" aria-label="The selected clip">
       <p className="clip-what">
@@ -56,33 +35,17 @@ export function ClipRow({
           </span>
         )}
         {/* What opens beside the picture has the name on top. */}
-        {!more && (
-          <strong>{clip ? clipName(v, clip) : name === 'intro' ? 'Opening' : 'Ending'}</strong>
-        )}
+        {!more && <strong>{nameIn(v, cut, id)}</strong>}
         <span className="quiet time">
-          {more && 'Lasts '}
+          <span className="only-spoken">Lasts </span>
           {clock(clipSeconds(c), true)}
         </span>
       </p>
-      <Edge
-        key={`in ${selected}`}
-        name="Starts at"
-        value={c.in}
-        set={(to) => {
-          set('in', to);
-        }}
-      />
-      <Edge
-        key={`out ${selected}`}
-        name="Ends at"
-        value={c.out}
-        set={(to) => {
-          set('out', to);
-        }}
-      />
+      <Edge key={`in ${id}`} name="Starts at" value={c.in} side="in" id={id} e={e} />
+      <Edge key={`out ${id}`} name="Ends at" value={c.out} side="out" id={id} e={e} />
       <Key
         aria-expanded={more}
-        aria-controls="clip-more"
+        aria-controls={more ? 'clip-more' : undefined}
         onClick={() => {
           setMore(!more);
         }}
@@ -93,11 +56,29 @@ export function ClipRow({
   );
 }
 
-function Edge({ name, value, set }: { name: string; value: number; set: (at: number) => void }) {
+function Edge({
+  name,
+  value,
+  side,
+  id,
+  e,
+}: {
+  name: string;
+  value: number;
+  side: 'in' | 'out';
+  id: string;
+  e: Edits;
+}) {
   const [draft, setDraft] = useState<string | null>(null);
+  const set = (to: number) => {
+    e.edge(id, side, to);
+  };
   const done = () => {
-    const t = draft === null ? null : readClock(draft);
-    if (t !== null) set(t);
+    if (draft !== null && draft !== clock(value, true)) {
+      const t = readClock(draft);
+      if (t === null) e.say('Write a time in minutes and seconds, such as 8:23.');
+      else set(t);
+    }
     setDraft(null);
   };
   return (
@@ -116,12 +97,13 @@ function Edge({ name, value, set }: { name: string; value: number; set: (at: num
           aria-label={name}
           className="time"
           value={draft ?? clock(value, true)}
-          onChange={(e) => {
-            setDraft(e.target.value);
+          onChange={(k) => {
+            setDraft(k.target.value);
           }}
           onBlur={done}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') done();
+          onKeyDown={(k) => {
+            if (k.key === 'Enter') done();
+            if (k.key === 'Escape') setDraft(null);
           }}
         />
       </label>
@@ -138,64 +120,46 @@ function Edge({ name, value, set }: { name: string; value: number; set: (at: num
 }
 
 /** Looking at raw footage: choose a stretch and put it after the selected clip. */
-export function AddRow({
-  v,
-  p,
-  at,
-}: {
-  v: FlightView;
-  p: Player;
-  at: { seg: string; at: number };
-}) {
-  const { edit, select, selected } = useEditor();
-  const [from, setFrom] = useState(at.at);
-  const [to, setTo] = useState<number | null>(null);
-  const length = v.takes.find((t) => t.seg === at.seg)?.seconds ?? 0;
-  const end = to !== null && to > from + 1 ? to : Math.min(length, from + 8);
-  const near = v.moments.find((m) => m.seg === at.seg && m.t1 > at.at - 3 && m.t0 < at.at + 3);
-  const add = () => {
-    let id = '';
-    edit((c) => {
-      id = nextId(c);
-      const clip: Clip = {
-        id,
-        seg: at.seg,
-        in: Math.round(from * 10) / 10,
-        out: Math.round(end * 10) / 10,
-      };
-      const last = c.clips.at(-1)?.id ?? null;
-      return insertAfter(
-        c,
-        clip,
-        selected === 'intro' ? null : selected === 'outro' ? last : selected,
-      );
-    });
-    select(id);
-    p.show({ kind: 'film', at: 0 });
-  };
+export function AddRow({ v, e }: { v: FlightView; e: Edits }) {
+  // Asked for, so the words follow another choice in the timeline.
+  useEditor((s) => s.selected);
+  const s = e.stretch;
+  if (!s) return null;
+  const near = v.moments.find((m) => m.seg === s.seg && m.t1 > s.from && m.t0 < s.to);
+  const after = e.after();
   return (
     <div className="clip-row" role="group" aria-label="A new clip from the raw footage">
       <p className="clip-what">
         <strong>{near ? near.title : 'Raw footage'}</strong>
         <span className="quiet time">
-          {clock(from, true)} to {clock(end, true)}
+          {clock(s.from, true)} to {clock(s.to, true)}
         </span>
+        <span className="quiet">Goes after “{e.name(after)}”</span>
       </p>
       <Key
+        title="Start here (I)"
+        aria-keyshortcuts="I"
         onClick={() => {
-          setFrom(at.at);
+          e.here('in');
         }}
       >
         Start here
       </Key>
       <Key
+        title="End here (O)"
+        aria-keyshortcuts="O"
         onClick={() => {
-          setTo(at.at);
+          e.here('out');
         }}
       >
         End here
       </Key>
-      <Key look="main" disabled={end - from < 1} onClick={add}>
+      <Key
+        look="main"
+        onClick={() => {
+          e.add(after);
+        }}
+      >
         Add this clip
       </Key>
     </div>

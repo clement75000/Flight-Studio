@@ -1,8 +1,8 @@
 import { isDrawn, type FlightView } from '@flight-studio/core';
 import type { Player } from './player';
 
-/** The picture, with the titles roughly where the render puts them. */
-export function Screen({ v, p }: { v: FlightView; p: Player }) {
+/** The picture, with the titles roughly where the render puts them, and a word about the last edit. */
+export function Screen({ v, p, said }: { v: FlightView; p: Player; said: string }) {
   const c = p.current;
   const text =
     c && !isDrawn(c.clip) && p.where.at - c.from < 5
@@ -26,6 +26,12 @@ export function Screen({ v, p }: { v: FlightView; p: Player }) {
             playsInline
             aria-hidden={p.front !== n}
             tabIndex={-1}
+            onError={() => {
+              p.loaded(n, false);
+            }}
+            onLoadedData={() => {
+              p.loaded(n, true);
+            }}
           />
         ))}
         {text && (text.title || text.sub) && (
@@ -38,6 +44,11 @@ export function Screen({ v, p }: { v: FlightView; p: Player }) {
           <span className="speed">×{c.clip['speed']}</span>
         )}
       </div>
+      <p className="said" role="status">
+        {p.broken
+          ? 'This footage can’t be shown. Check the server in the top bar, then reload the page.'
+          : said}
+      </p>
     </div>
   );
 }

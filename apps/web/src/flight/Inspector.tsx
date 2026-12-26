@@ -2,10 +2,8 @@ import { useState } from 'react';
 import {
   isDrawn,
   letGo,
-  moveBy,
   patchClip,
   PHASES,
-  removeClip,
   type Bookend,
   type Clip,
   type Cut,
@@ -13,20 +11,23 @@ import {
   type Problem,
 } from '@flight-studio/core';
 import { Field, Key, Panel } from '../shared/ui';
+import type { Edits } from './edits';
 import { useEditor } from './editor';
-import { clipName } from './names';
+import { nameIn } from './names';
 
 /** Everything about the selected clip but its edges, which are in the row under the picture. */
 export function Inspector({
   v,
   cut,
   problems,
+  move,
+  remove,
 }: {
   v: FlightView;
   cut: Cut;
   problems: readonly Problem[];
-}) {
-  const { selected, edit, select } = useEditor();
+} & Pick<Edits, 'move' | 'remove'>) {
+  const { selected, edit } = useEditor();
   const clip = cut.clips.find((c) => c.id === selected);
   const name = selected === 'outro' ? 'outro' : 'intro';
   const mine = problems.filter((x) => (clip ? x.clip === clip.id : x.clip === null));
@@ -77,9 +78,12 @@ export function Inspector({
     edit((c) => patchClip(c, clip.id, patch as Partial<Clip>));
   };
   const at = cut.clips.indexOf(clip);
-  const taxi = /taxi/i.test(cut.clips.slice(0, at + 1).findLast((c) => c.phase)?.phase ?? '');
+  // Only taxi may be played faster. A clip that is anyway can be put right here.
+  const speeds =
+    /taxi/i.test(cut.clips.slice(0, at + 1).findLast((c) => c.phase)?.phase ?? '') ||
+    (clip.speed ?? 1) > 1;
   return (
-    <Panel title={clipName(v, clip)} className="inspector">
+    <Panel title={nameIn(v, cut, clip.id)} className="inspector">
       {clip.why && <p>{clip.why}</p>}
       {notes}
       <Text
@@ -110,7 +114,7 @@ export function Inspector({
             ))}
           </select>
         </Field>
-        {taxi && (
+        {speeds && (
           <Field label="Speed">
             <select
               value={clip.speed ?? 1}
@@ -147,29 +151,31 @@ export function Inspector({
           </Field>
         )}
       </div>
-      <div className="row wrap">
+      <div className="inspector-keys">
         <Key
+          aria-label="Move earlier"
+          title="Move earlier (Alt + ←)"
           disabled={at === 0}
           onClick={() => {
-            edit((c) => moveBy(c, clip.id, -1));
+            move(-1, clip.id);
           }}
         >
-          Move earlier
+          ← Move
         </Key>
         <Key
+          aria-label="Move later"
+          title="Move later (Alt + →)"
           disabled={at === cut.clips.length - 1}
           onClick={() => {
-            edit((c) => moveBy(c, clip.id, 1));
+            move(1, clip.id);
           }}
         >
-          Move later
+          Move →
         </Key>
-        <span className="grow" />
         <Key
-          look="quiet"
+          title="Remove (Delete)"
           onClick={() => {
-            edit((c) => removeClip(c, clip.id));
-            select(cut.clips[at + 1]?.id ?? cut.clips[at - 1]?.id ?? 'intro');
+            remove(clip.id);
           }}
         >
           Remove

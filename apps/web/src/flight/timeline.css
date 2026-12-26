@@ -3,7 +3,18 @@
   flex-direction: column;
   gap: var(--space-1);
 }
+/* Under the film: the keys that go through it, and what the strip below them is. */
+.timeline-keys {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.timeline-keys .key {
+  flex: none;
+}
 .timeline-head {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -15,6 +26,7 @@
 }
 .track {
   overflow-x: auto;
+  scrollbar-width: thin;
   background: var(--well);
   border-radius: var(--radius-s);
   padding: 2px;
@@ -26,6 +38,56 @@
 .track ol {
   display: flex;
 }
+/* The time of the film over its clips: press or slide to go there. */
+.ruler {
+  position: relative;
+  height: var(--target);
+}
+.ruler:has(:focus-visible) {
+  outline: var(--ring);
+  outline-offset: -3px;
+}
+.ruler .time {
+  position: absolute;
+  inset-block: 0;
+  padding-inline-start: var(--space-1);
+  border-inline-start: 1px solid var(--line);
+  color: var(--quiet);
+  font-size: var(--text-xs);
+}
+/* Only its line is drawn, by the needle. A thumb of no width puts the time exactly under the pointer. */
+.scrub {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.scrub::-webkit-slider-thumb {
+  appearance: none;
+  width: 1px;
+  height: var(--target);
+}
+.scrub::-moz-range-thumb {
+  width: 1px;
+  border: 0;
+}
+.track-in > .needle {
+  z-index: var(--layer-raised);
+}
+.track-in > .needle::before {
+  content: '';
+  position: absolute;
+  inset-block-start: calc(var(--target) - var(--space-5));
+  left: -6px;
+  width: 14px;
+  height: var(--space-5);
+  border-radius: var(--radius-s) var(--radius-s) var(--radius-round) var(--radius-round);
+  background: var(--ink);
+  box-shadow: 0 0 0 1px var(--halo);
+}
 .clip {
   position: relative;
   flex: none;
@@ -33,13 +95,14 @@
 }
 .clip button {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  height: clamp(98px, 14dvh, 124px); /* the altitude goes first in a low window */
+  height: clamp(90px, 15dvh - 18px, 124px); /* the altitude goes first in a low window */
   width: 100%;
   background: var(--panel);
   box-shadow: var(--hairline) var(--panel-edge);
   text-align: start;
-  overflow: hidden;
+  overflow: clip; /* not hidden: its name stays in sight while the track scrolls */
 }
 .clip-name {
   display: flex;
@@ -49,10 +112,45 @@
   padding-inline: var(--space-2);
   font-size: var(--text-s);
   white-space: nowrap;
+  overflow: clip;
+}
+.clip-name > span {
+  position: sticky;
+  left: var(--space-2);
   overflow: hidden;
+  text-overflow: ellipsis;
+}
+.clip.slim .clip-name {
+  justify-content: center;
+  padding-inline: 0;
+}
+/* The start of a word says nothing. */
+.clip.slim .clip-name > span {
+  display: none;
+}
+.clip.slim {
+  padding-inline-end: 1px;
+}
+/* The chosen clip can be taken elsewhere. The page still scrolls up and down under a finger. */
+.clip .free {
+  cursor: grab;
+  touch-action: pan-y;
+}
+.clip.carried .free {
+  cursor: grabbing;
+  opacity: 0.6;
+}
+.landing {
+  position: absolute;
+  inset-block: var(--target) 0;
+  width: 4px;
+  translate: -3px;
+  background: var(--ink);
+  box-shadow: 0 0 0 1px var(--halo);
+  z-index: var(--layer-raised);
 }
 /* Beside the handle, not under it. */
-.clip:has(.grip) .clip-name {
+.clip:not(.slim):has(.grip) .clip-name {
   padding-inline: var(--space-5);
 }
 .clip-name .sign {
@@ -107,11 +205,16 @@
   cursor: ew-resize;
   touch-action: none;
 }
-/* Wider for a finger than for the eye. */
+/* Wider for a finger than for the eye. A mouse needs less, and the clips beside it stay in reach. */
 .grip::before {
   content: '';
   position: absolute;
-  inset: 0 -15px;
+  inset: 0 -3px;
+}
+@media (pointer: coarse) {
+  .grip::before {
+    inset: 0 -15px;
+  }
 }
 .grip.in {
   left: 0;
@@ -121,6 +224,17 @@
   right: 2px;
   border-radius: 0 var(--radius-s) var(--radius-s) 0;
 }
+/* A short clip keeps its picture: its handles are beside it. */
+.slim .grip {
+  width: 10px;
+  z-index: var(--layer-raised);
+}
+.slim .grip.in {
+  left: -10px;
+}
+.slim .grip.out {
+  right: -9px;
+}
 .ghost {
   position: absolute;
   inset-block: 0;
@@ -129,22 +243,59 @@
   box-shadow: 0 0 0 1px var(--halo);
   z-index: var(--layer-raised);
 }
-.scrub-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+.ghost b {
+  position: absolute;
+  left: 50%;
+  translate: -50%;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-s);
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: var(--text-s);
 }
-.scrub {
-  flex: 1;
-  min-width: 0;
-  height: var(--target);
-  accent-color: var(--ink);
+
+/* What the keyboard and the mouse can do. It opens upwards, over the picture. */
+.shortcuts {
+  position: relative;
+  flex: none;
+}
+.shortcuts .pop {
+  inset-block: auto calc(100% + var(--space-1));
+  max-height: 70dvh;
+  outline: none;
+}
+.shortcuts h3 {
+  margin-block-end: var(--space-1);
+}
+.shortcuts dl > div {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding-block: 3px;
+  font-size: var(--text-s);
+}
+.shortcuts dt {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+  width: 120px;
+}
+.shortcuts kbd {
+  padding-inline: var(--space-2);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-s);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 /* As high as the window can spare. */
 .flight-strip.whole {
-  height: clamp(48px, 7dvh, 72px);
+  height: clamp(48px, 6dvh, 72px);
   background: var(--unlit);
+}
+.flight-strip.whole:focus-within:not(:has(:focus-visible)) {
+  outline: none;
 }
 .whole .one-take {
   position: absolute;
@@ -175,4 +326,15 @@
   translate: -50%;
   rotate: 45deg;
   background: var(--ink);
+}
+
+@container page (max-width: 840px) {
+  .timeline-head .quiet {
+    display: none;
+  }
+}
+@container page (max-width: 700px) {
+  .timeline-keys .key {
+    padding-inline: var(--space-3);
+  }
 }

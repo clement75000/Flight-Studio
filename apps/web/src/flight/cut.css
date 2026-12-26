@@ -5,7 +5,7 @@
   --keys: calc(
     2 * (var(--target) + var(--space-2))
   ); /* the two rows under the picture, with their gaps */
-  --least: 248px; /* the picture never gets smaller: then the page scrolls */
+  --least: 240px; /* the picture never gets smaller: then the page scrolls */
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -48,6 +48,7 @@
   min-height: 0;
   max-height: none;
   aspect-ratio: auto;
+  position: relative;
   container-type: size;
   display: grid;
   place-items: center;
@@ -110,14 +111,36 @@
   color: var(--on-screen);
   font-weight: 700;
 }
+/* A word about the last edit, over the picture for a moment. */
+.said {
+  position: absolute;
+  inset-block-start: var(--space-3);
+  max-width: calc(100% - 2 * var(--space-6));
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-s);
+  background: var(--caption);
+  color: var(--on-screen);
+  text-align: center;
+  pointer-events: none;
+}
+.said:empty {
+  padding: 0;
+}
 .transport {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
-.transport .key.main {
+.transport .play {
   min-width: 92px;
+}
+.transport .edit {
+  padding-inline: var(--space-3);
+}
+/* The clip on the picture, where nothing else says its name: on a phone. */
+.now {
+  display: none;
 }
 .saved {
   min-width: 4em;
@@ -141,8 +164,9 @@
 .clip-row {
   grid-area: row;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-width: 0;
   min-height: var(--target);
 }
@@ -152,6 +176,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  max-width: none;
   overflow: hidden;
   white-space: nowrap;
 }
@@ -184,10 +209,28 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
+  scroll-padding-block-end: calc(var(--target) + var(--space-6));
 }
 .inspector {
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
+}
+/* However much there is to say about a clip, its keys stay in sight. */
+.inspector-keys {
+  position: sticky;
+  inset-block-end: 0;
+  display: flex;
+  gap: var(--space-2);
+  margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-3));
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  border-block-start: 1px solid var(--line);
+  border-radius: 0 0 var(--radius-m) var(--radius-m);
+  background: var(--panel);
+}
+.inspector-keys .key {
+  flex: 1 1 auto;
+  padding-inline: var(--space-2);
+  white-space: nowrap;
 }
 .problem {
   display: flex;
@@ -199,7 +242,7 @@
 }
 .pair {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: var(--space-3);
 }
 .waiting {
@@ -222,6 +265,9 @@
   .side {
     overflow: visible;
   }
+  .inspector-keys {
+    position: static;
+  }
   .clip-row {
     flex-wrap: wrap;
     gap: var(--space-2);
@@ -234,6 +280,7 @@
   }
   /* What waits is in sight wherever the page is. */
   .waiting {
+    margin-block-start: auto;
     position: sticky;
     inset-block-end: 0;
     z-index: var(--layer-raised);
@@ -251,6 +298,10 @@
   .room > .waiting {
     display: none;
   }
+  /* The picture and Play, both in sight. */
+  .two-up {
+    max-height: 48dvh;
+  }
 }
 /* The cut is for watching on a phone. */
 @container page (max-width: 700px) {
@@ -260,10 +311,20 @@
   }
   .clip-row,
   .side,
-  .transport .edit,
-  .scrub-row .key,
+  .room .edit,
+  .shortcuts,
   .saved,
-  .grip {
+  .grip,
+  .transport > .grow {
     display: none;
+  }
+  .transport .play {
+    min-width: 80px;
+  }
+  .now {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
