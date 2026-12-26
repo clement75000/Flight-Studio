@@ -5,7 +5,7 @@ import type { Storage } from './storage';
 
 const at = z.object({ id: z.string() });
 
-/** What flights take on the disk. On the main server only: a phone never deletes anything (ADR 0006). */
+/** What flights take on the disk. Paired devices have these too, and are asked the same before anything goes (ADR 0009). */
 export function storageRoutes(app: FastifyInstance, storage: Storage, events: Events): void {
   app.get('/api/storage', () => storage.view());
   app.post('/api/storage/opening', (q) => {

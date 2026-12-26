@@ -258,7 +258,7 @@ export class Config {
         text: rc ? this.current.remoteCockpit : 'Not found: you can still record the game alone',
         ...(rc
           ? {}
-          : { fix: 'Give the folder of a Remote-Cockpit checkout where pnpm install was run.' }),
+          : { fix: 'Give the folder where Remote Cockpit is installed and has run before.' }),
       },
     ];
   }
