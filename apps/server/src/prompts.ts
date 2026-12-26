@@ -336,16 +336,21 @@ ${cutText(cut, camera)}`;
 }
 
 /** What the pilot did with Claude's proposals, turned into words for the next films. */
-export function stylePrompt(style: string, choices: readonly Choice[]): string {
+export function stylePrompt(
+  style: string,
+  choices: readonly Choice[],
+  byHand: readonly string[] = [],
+): string {
   const row = (c: Choice) =>
     `- ${c.did === 'asked' ? 'ASKED FOR' : c.did.toUpperCase()}: ${JSON.stringify(c.what)}${c.why ? ` (proposed because: ${JSON.stringify(c.why)})` : ''}`;
-  return `You are the editor of a pilot's flight films. Before each film you read the pilot's house style. Below is what the pilot asked for, accepted and rejected on one film. Write the house style again, so that the next first cut needs fewer notes.
+  return `You are the editor of a pilot's flight films. Before each film you read the pilot's house style. Below is what the pilot asked for, accepted and rejected on one film, and what they then changed in the cut themselves. Write the house style again, so that the next first cut needs fewer notes.
 
 Rules:
 1. Keep what the pilot wrote, unless these choices clearly go against it.
 2. Add only what will hold for other flights: pace, framing, titles, music of the cut, what to leave out. Nothing about this route, this aircraft or a single clip.
 3. One choice is a hint, two alike are a habit. When there is nothing to learn, give the style back as it is and say so.
-4. Short plain sentences, one per line, at most 15 lines. The pilot reads and edits them.
+4. What the pilot changed by hand says the most: Claude had not thought of it, and they took the trouble. Look for what several of these changes have in common.
+5. Short plain sentences, one per line, at most 15 lines. The pilot reads and edits them.
 
 THE HOUSE STYLE NOW: ${style ? JSON.stringify(style) : 'none yet'}
 
@@ -355,6 +360,7 @@ ${choices
   .slice(-200)
   .filter((c) => c.did !== 'learned')
   .map(row)
+  .concat(byHand.slice(0, 100).map((x) => `- CHANGED BY HAND: ${JSON.stringify(x)}`))
   .join('\n')}
 ----
 

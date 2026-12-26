@@ -153,7 +153,7 @@ export interface FlightView extends FlightSummary {
   readonly folder: string;
   /** What the pilot said the film is about. */
   readonly brief: string;
-  /** Changes accepted or rejected since the house style was last looked at. */
+  /** Changes accepted, rejected or made by hand since the house style was last looked at. */
   readonly choices: number;
   readonly styleOffer: StyleOffer | null;
   readonly takes: readonly TakeInfo[];

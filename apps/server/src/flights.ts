@@ -36,6 +36,7 @@ import {
   shotPlanSchema,
   shotSchema,
   spentRowSchema,
+  changedByHand,
   styleOfferSchema,
   withIds,
   type BestTake,
@@ -493,6 +494,8 @@ export class Flights {
       copyFileSync(file, join(dir, 'studio', 'history', `edl-${Date.now()}.json`));
     }
     writeWhole(file, `${JSON.stringify(cut, null, 2)}\n`);
+    // Another cut altogether: what was changed in the one before says nothing about this one.
+    if (revision === null) this.leftByClaude(id, null);
     return this.revision(id);
   }
 
@@ -503,6 +506,21 @@ export class Flights {
   // What the house style is learned from --------------------------------------------------------
   choices(id: string): Choice[] {
     return readLines(join(this.folder(id), 'studio', 'choices.jsonl'), choiceSchema);
+  }
+  /** Keeps the cut as Claude left it, to know later what the user changed by hand; null forgets it. */
+  leftByClaude(id: string, cut: Cut | null): void {
+    const file = join(this.folder(id), 'studio', 'by-claude.json');
+    if (cut) writeWhole(file, JSON.stringify(cut));
+    else rmSync(file, { force: true });
+  }
+  byClaude(id: string): Cut | null {
+    const r = edlSchema.safeParse(readJson(join(this.folder(id), 'studio', 'by-claude.json')));
+    return r.success ? withIds(r.data) : null;
+  }
+  /** What the user changed in the cut themselves since the house style was last looked at. */
+  byHand(id: string): string[] {
+    const [claude, now] = [this.byClaude(id), this.cut(id)];
+    return claude && now ? changedByHand(claude, now) : [];
   }
   /** Answers with their time, which they are taken back by. */
   addChoices(id: string, rows: readonly Omit<Choice, 'at'>[]): number {
@@ -547,7 +565,7 @@ export class Flights {
       ...this.summary(id),
       folder: dir,
       brief: this.meta(id).brief,
-      choices: decided(this.choices(id)),
+      choices: decided(this.choices(id)) + this.byHand(id).length,
       styleOffer: style.success ? style.data : null,
       takes: this.takes(id),
       moments: evidence.flatMap(momentsOf),

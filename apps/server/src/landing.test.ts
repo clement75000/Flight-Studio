@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
-import type { Recording } from '@flight-studio/core';
+import { applyOp, patchClip, type Cut, type Recording } from '@flight-studio/core';
 import { TestServer, until } from './testing';
 
 const s = new TestServer();
@@ -75,13 +75,24 @@ it('keeps what was accepted and rejected, and learns from it when asked', async 
   await s.run(flight, 'note', 'Shorter taxi');
   const { proposal } = await s.view(flight);
   expect(proposal?.ops).toHaveLength(2);
+  // As the page does: it changes the cut itself, and says what was taken.
+  const save = async (to: (cut: Cut) => Cut) => {
+    const { cut, revision } = await s.view(flight);
+    const answer = await s.call('PUT', `/api/flights/${flight}/cut`, { cut: to(cut!), revision });
+    expect(answer.status).toBe(200);
+  };
+  await save((cut) => applyOp(cut, proposal!.ops[0]!));
   await s.call('POST', `/api/flights/${flight}/proposal/decide`, { accepted: [0] });
   let v = await s.view(flight);
   expect(v).toMatchObject({ proposal: null, choices: 2, styleOffer: null });
+  // What the user changes themselves counts too.
+  await save((cut) => patchClip(cut, cut.clips.at(-1)!.id, { title: 'Low over the bay' }));
+  expect((await s.view(flight)).choices).toBe(3);
   expect((await s.run(flight, 'style')).error).toBe('');
   const text = asked().at(-1)?.text ?? '';
   expect(text).toContain('ASKED FOR: "Shorter taxi"');
   expect(text).toMatch(/ACCEPTED: .*\n- REJECTED: /);
+  expect(text).toMatch(/CHANGED BY HAND: .*Low over the bay/);
   v = await s.view(flight);
   expect(v.choices).toBe(0);
   expect(v.styleOffer?.style).toContain('Keep the taxi short.');
@@ -101,7 +112,10 @@ it('brings back what was rejected, as if it had not been', async () => {
   // While it waits there is nothing to bring back.
   expect((await s.call('POST', `${url}/back`)).status).toBe(409);
   await s.call('POST', `${url}/decide`, { accepted: [] });
-  expect(await s.view(flight)).toMatchObject({ proposal: null, choices: choices + 2 });
+  expect(await s.view(flight)).toMatchObject({
+    proposal: null,
+    choices: choices + proposal!.ops.length,
+  });
   expect((await s.call('POST', `${url}/back`)).status).toBe(200);
   expect(await s.view(flight)).toMatchObject({ proposal, choices });
   // Another proposal, or taking some of it, ends that.

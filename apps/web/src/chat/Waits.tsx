@@ -263,8 +263,8 @@ function Remember({ v }: { v: FlightView }) {
     <section className="stack">
       <h3>Remember this for next time?</h3>
       <p className="quiet">
-        Claude looks at what you took and turned down on this flight, and suggests a few lines about
-        how you like your films.
+        Claude looks at what you took, turned down and changed yourself on this flight, and suggests
+        a few lines about how you like your films.
       </p>
       {learn.error && <Trouble>{errorText(learn.error)}</Trouble>}
       <Key
