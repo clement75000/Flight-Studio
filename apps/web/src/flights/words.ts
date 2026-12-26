@@ -62,7 +62,7 @@ export function next(f: FlightSummary, jobs: readonly Job[]): Next {
 
 export interface Landed {
   readonly name: string;
-  readonly state: 'done' | 'now' | 'next' | 'failed';
+  readonly state: 'done' | 'now' | 'next' | 'failed' | 'stopped';
   readonly job: Job | null;
 }
 /** What happens after a landing, step by step. Steps that nobody asked for are not there. */
@@ -72,7 +72,13 @@ export function landed(f: FlightSummary, jobs: readonly Job[]): Landed[] {
   const step = (name: string, kind: JobKind, done: boolean): Landed => {
     const job = last(kind);
     const state =
-      job && on(job) ? 'now' : done ? 'done' : job?.state === 'failed' ? 'failed' : 'next';
+      job && on(job)
+        ? 'now'
+        : done
+          ? 'done'
+          : job?.state === 'failed' || job?.state === 'stopped'
+            ? job.state
+            : 'next';
     return { name, state, job };
   };
   const hasCut = ['cut', 'rendered', 'published'].includes(f.stage);

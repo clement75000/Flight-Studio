@@ -1,41 +1,66 @@
+import { useMutation } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import type { Recording } from '@flight-studio/core';
+import type { FlightSummary, Recording } from '@flight-studio/core';
 import { landed, type Landed } from '../flights/words';
 import { post, useAppState, useFlight } from '../shared/api';
-import { Key, Trouble } from '../shared/ui';
+import { errorText, Key, Trouble } from '../shared/ui';
 
-const SIGN = { done: '✓', now: '…', next: '', failed: '!' } as const;
-const WORD = { done: 'Done', now: 'Now', next: 'Next', failed: 'Failed' } as const;
+const SIGN = { done: '✓', now: '…', next: '', failed: '!', stopped: '–' } as const;
+const WORD = {
+  done: 'Done',
+  now: 'Now',
+  next: 'Next',
+  failed: 'Failed',
+  stopped: 'Stopped',
+} as const;
 
 /** The last recording, and what the studio does with it by itself. */
 export function AfterLanding({ r }: { r: Recording }) {
   const f = useFlight(r.flight).data;
   const jobs = useAppState().data?.jobs ?? [];
+  const stop = useMutation({ mutationFn: (id: string) => post(`/api/jobs/${id}/stop`) });
   if (!f) return null;
   const to = `/flight/${encodeURIComponent(r.flight)}`;
   const steps = landed(f, jobs);
   const cut = ['cut', 'rendered', 'published'].includes(f.stage);
+  const at = steps.find((s) => s.state === 'now')?.job;
   const failed = steps.find((s) => s.state === 'failed');
+  const stopped = steps.some((s) => s.state === 'stopped');
+  // One key stands out, and only while something waits for the user.
+  const yours = !at && !cut && Boolean(failed ?? (stopped || f.held));
   return (
     <section className="panel after" aria-label="Your last recording">
       <header className="after-head">
         <div className="grow">
           <h2>{f.title}</h2>
-          {!r.message && (
-            <p className="quiet">{cut ? 'The cut is ready' : 'The recording is saved'}</p>
+          {(cut || !r.message) && (
+            <p className="quiet" role="status">
+              {says(f, cut, Boolean(at), stopped)}
+            </p>
           )}
         </div>
         <div className="row">
-          <Link className="key" to={to}>
+          {at && (
+            <Key
+              disabled={stop.isPending}
+              onClick={() => {
+                stop.mutate(at.id);
+              }}
+            >
+              Stop this work
+            </Key>
+          )}
+          <Link className={`key ${yours ? 'main' : ''}`} to={to}>
             Open the flight
           </Link>
           {cut && (
-            <Link className="key main" to={`${to}/cut`}>
+            <Link className={`key ${f.fresh || f.changes ? 'main' : ''}`} to={`${to}/cut`}>
               Watch the cut
             </Link>
           )}
         </div>
       </header>
+      {stop.error && <Trouble>{errorText(stop.error)}</Trouble>}
       {r.message && <Trouble>{r.message}</Trouble>}
       {steps.some((s) => s.state !== 'done') && (
         <ol className="steps" aria-label="What happens by itself">
@@ -45,9 +70,19 @@ export function AfterLanding({ r }: { r: Recording }) {
         </ol>
       )}
       {failed?.job?.error && <Trouble>{failed.job.error}</Trouble>}
-      {f.held && !cut && <p>{f.held}</p>}
+      {f.held && !cut && <Trouble>{f.held}</Trouble>}
     </section>
   );
+}
+
+function says(f: FlightSummary, cut: boolean, busy: boolean, stopped: boolean): string {
+  const is = !cut
+    ? 'The recording is saved'
+    : f.changes
+      ? `The cut is ready, and ${f.changes === 1 ? '1 change waits' : `${f.changes} changes wait`} for you`
+      : 'The cut is ready';
+  if (busy) return `${is}. The rest goes by itself, you can leave this page.`;
+  return stopped && !cut ? `${is}. You stopped the rest: go on from the flight.` : is;
 }
 
 function Step({ s }: { s: Landed }) {
@@ -61,24 +96,14 @@ function Step({ s }: { s: Landed }) {
         <span>{s.name}</span>
         {s.state === 'now' && job && (
           <>
-            <span className="quiet"> {job.text}</span>
             <progress
               aria-label={s.name}
               {...(job.progress === null ? {} : { value: job.progress })}
             />
+            <span className="quiet">{job.text || 'Waiting for its turn'}</span>
           </>
         )}
       </div>
-      {s.state === 'now' && job && (
-        <Key
-          aria-label={`Stop: ${s.name}`}
-          onClick={() => {
-            void post(`/api/jobs/${job.id}/stop`).catch(() => {});
-          }}
-        >
-          Stop
-        </Key>
-      )}
     </li>
   );
 }

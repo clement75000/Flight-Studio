@@ -72,4 +72,6 @@ it('follows a landing, without the steps nobody asked for', () => {
     'done',
   ]);
   expect(states(flight({ stage: 'ready' }), [])).toEqual(['done']);
+  // One that was stopped does not come next by itself.
+  expect(states(flight({ stage: 'recorded' }), [job('prepare', 'stopped')])).toEqual(['stopped']);
 });

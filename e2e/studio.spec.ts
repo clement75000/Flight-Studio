@@ -82,7 +82,7 @@ test('from the first start to the publish kit', async ({ page }) => {
   await page.getByLabel('Name of the flight').fill('Lisbon to Madeira');
   await page.getByRole('button', { name: 'Start recording' }).click();
   await page.getByRole('button', { name: 'Mark this moment' }).click();
-  await expect(page.getByText('Marked.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Mark this moment, 1 marked' })).toBeVisible();
   // The offer is played from the phone, and given back on the PC.
   await phone.getByRole('button', { name: 'Play this shot' }).click();
   await expect(page.getByText('Your view comes back in')).toBeVisible();
