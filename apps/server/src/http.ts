@@ -328,10 +328,10 @@ export async function appRoutes(
       );
     if (formats.some((x) => x.name.toLowerCase() === f.name.toLowerCase()))
       throw new Refused(409, `There is a format called ${f.name} already. Choose another name.`);
-    const made = { id: newFormatId(), ...f };
-    config.save({ formats: [...formats, made] });
+    const id = newFormatId();
+    config.save({ formats: [...formats, { id, ...f }] });
     events.send('state');
-    return made;
+    return { id };
   });
 
   app.get('/api/flights', () => flights.list());

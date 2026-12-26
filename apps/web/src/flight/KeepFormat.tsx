@@ -1,14 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import {
-  cameraOf,
-  FORMAT,
-  shapeOf,
-  type Cut,
-  type Format,
-  type FlightView,
-} from '@flight-studio/core';
+import { cameraOf, FORMAT, shapeOf, type Cut, type FlightView } from '@flight-studio/core';
 import { keys, post, queries } from '../shared/api';
 import { errorText, Field, Key, Trouble } from '../shared/ui';
 
@@ -18,7 +11,7 @@ export function KeepFormat({ v, cut }: { v: FlightView; cut: Cut }) {
   const [name, setName] = useState('');
   const [text, setText] = useState('');
   const keep = useMutation({
-    mutationFn: () => post<Format>('/api/formats', { name, text }),
+    mutationFn: (f: { name: string; text: string }) => post<{ id: string }>('/api/formats', f),
     onSuccess: async () => {
       await queries.invalidateQueries({ queryKey: keys.state });
       setOpen(false);
@@ -28,10 +21,10 @@ export function KeepFormat({ v, cut }: { v: FlightView; cut: Cut }) {
   if (!open)
     return (
       <div className="stack">
-        {keep.data && (
+        {keep.isSuccess && (
           <p role="status">
-            {keep.data.name} is kept. You can choose it for your next flight, or change it under{' '}
-            <Link to="/settings#formats">Settings</Link>.
+            {keep.variables.name} is kept. You can choose it for your next flight, or change it
+            under <Link to="/settings#formats">Settings</Link>.
           </p>
         )}
         <Key
@@ -52,7 +45,7 @@ export function KeepFormat({ v, cut }: { v: FlightView; cut: Cut }) {
       className="stack"
       onSubmit={(e) => {
         e.preventDefault();
-        keep.mutate();
+        keep.mutate({ name: name.trim(), text });
       }}
     >
       <Field label="Name of the format">
