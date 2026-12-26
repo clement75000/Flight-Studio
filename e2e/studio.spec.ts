@@ -48,7 +48,7 @@ async function openPhone(page: Page): Promise<[Page, string]> {
   if (!context) throw new Error('no browser');
   await context.addInitScript(asOverHttp);
   const phone = await context.newPage();
-  await phone.goto(`http://127.0.0.1:${Number(process.env['E2E_PORT'] ?? 4491) + 1}/`);
+  await phone.goto(`http://127.0.0.2:${process.env['E2E_PORT'] ?? 4491}/`);
   await phone.getByLabel('6-digit code').fill(code);
   await phone.getByRole('button', { name: 'Pair' }).click();
   // The whole app, but for what belongs to the PC. The phone has a theme of its own.

@@ -12,6 +12,9 @@ import { Refused, said } from './refused';
 const COOKIE = 'flight_studio_remote';
 const CODE_MS = 10 * 60_000;
 const TRIES = 5;
+const FOLLOW_MS = 5000;
+/** The pretend network: still only this computer, but not the main server's address. */
+const MOCK_ADDRESS = '127.0.0.2';
 const PRIVATE =
   /^(::ffff:)?(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)\d+\.\d+(\.\d+)?$/;
 const devicesSchema = z.array(
@@ -35,13 +38,16 @@ const nameOf = (agent: string) =>
             : 'Computer or tablet';
 
 /**
- * The app for a laptop, phone or tablet, on a door of its own. The main server never leaves this computer;
- * this one is off until it is turned on, and answers only paired devices on this network (ADR 0009).
+ * The app for a laptop, phone or tablet, on doors of its own. The main server never leaves this computer: it has
+ * 127.0.0.1. These have the same port on the PC's network addresses, are off until they are turned on, and answer
+ * only paired devices on this network (ADR 0011).
  */
 export class Remote {
   /** Event streams of paired devices, so that a removed one hears nothing more. */
   private readonly streams = new Set<ServerResponse>();
-  private app: FastifyInstance | null = null;
+  /** The open doors, by address. Never one on every address (0.0.0.0): the main server has this port too. */
+  private readonly doors = new Map<string, FastifyInstance>();
+  private watch: NodeJS.Timeout | undefined;
   private code: { text: string; until: number; tries: number } | null = null;
   private problem = '';
   private turn: Promise<void> = Promise.resolve();
@@ -52,57 +58,82 @@ export class Remote {
     private readonly routes: (app: FastifyInstance) => Promise<void>,
   ) {}
 
-  /** Opens or closes the door, as the settings say. */
+  /** Opens or closes the doors, as the settings say. */
   apply(): Promise<void> {
     this.turn = this.turn.then(async () => {
-      const on = this.config.settings.remote;
-      if (on === (this.app !== null)) return;
-      this.problem = '';
-      if (!on) {
+      if (!this.config.settings.remote) {
         await this.shut();
         return;
       }
-      let app: FastifyInstance | null = null;
-      // Whatever goes wrong here is told in Settings: it never stops the app.
-      try {
-        app = await this.make();
-        await app.listen({ host: this.config.mock ? '127.0.0.1' : '0.0.0.0', port: this.port });
-        this.app = app;
-      } catch (e) {
-        await app?.close();
-        const taken = (e as NodeJS.ErrnoException).code === 'EADDRINUSE';
-        this.problem = `The page for your other devices could not be opened: ${
-          taken
-            ? `another program uses its place on this PC (port ${this.port}). Close that program, then turn this on again.`
-            : said(e)
-        }`;
-      }
+      // An address can come, go or change while this is on.
+      this.watch ??= setInterval(() => void this.apply(), FOLLOW_MS).unref();
+      await this.follow();
     });
     return this.turn;
   }
+  /** One door on each address of this PC, and none on an address it no longer has. */
+  private async follow(): Promise<void> {
+    const wanted = this.addresses();
+    for (const [address, door] of this.doors)
+      if (!wanted.includes(address)) {
+        this.doors.delete(address);
+        await door.close();
+      }
+    let problem = '';
+    for (const host of wanted) {
+      if (this.doors.has(host)) continue;
+      let door: FastifyInstance | null = null;
+      // Whatever goes wrong here is told in Settings: it never stops the app.
+      try {
+        door = await this.make();
+        await door.listen({ host, port: this.port });
+        this.doors.set(host, door);
+      } catch (e) {
+        await door?.close();
+        const taken = (e as NodeJS.ErrnoException).code === 'EADDRINUSE';
+        problem ||= `The page for your other devices could not be opened: ${
+          taken
+            ? `another program uses its place on this PC (${host}, port ${this.port}). Close that program, then turn this on again.`
+            : said(e)
+        }`;
+      }
+    }
+    this.problem = problem;
+  }
   private async shut(): Promise<void> {
+    clearInterval(this.watch);
+    this.watch = undefined;
     this.code = null;
+    this.problem = '';
     this.hangUp();
-    await this.app?.close();
-    this.app = null;
+    const doors = [...this.doors.values()];
+    this.doors.clear();
+    await Promise.all(doors.map((d) => d.close()));
   }
   async close(): Promise<void> {
+    clearInterval(this.watch);
     await this.turn;
     await this.shut();
+  }
+  /** On without a door is a PC on no network: the doors open once it is on one. */
+  private get on(): boolean {
+    return this.watch !== undefined && (this.doors.size > 0 || !this.problem);
   }
 
   view(): RemoteView {
     if (this.code && Date.now() > this.code.until) this.code = null;
     return {
-      on: this.app !== null,
-      addresses: this.addresses().map((a) => `http://${a}:${this.port}`),
+      on: this.on,
+      addresses: this.addresses()
+        .filter((a) => this.doors.has(a))
+        .map((a) => `http://${a}:${this.port}`),
       code: this.code && { text: this.code.text, until: this.code.until },
       devices: this.devices.map(({ id, name, at }) => ({ id, name, at })),
       problem: this.problem,
     };
   }
   newCode(): void {
-    if (!this.app) throw new Refused(409, 'Turn on remote access first.');
+    if (!this.on) throw new Refused(409, 'Turn on remote access first.');
     this.code = {
       text: String(randomInt(1_000_000)).padStart(6, '0'),
       until: Date.now() + CODE_MS,
@@ -129,7 +160,7 @@ export class Remote {
   }
   /** This computer's own addresses, the likeliest first: virtual networks last. */
   private addresses(): string[] {
-    if (this.config.mock) return ['127.0.0.1'];
+    if (this.config.mock) return [MOCK_ADDRESS];
     return Object.entries(networkInterfaces())
       .flatMap(([name, list]) =>
         (list ?? [])
