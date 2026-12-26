@@ -1,9 +1,27 @@
+# A push to main whose version in package.json has no tag yet: built, tagged and published as the latest release.
 name: Release
 on:
-  push: { tags: ['v*'] }
+  push: { branches: [main] }
 permissions: { contents: read }
+concurrency: { group: release }
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: { tag: '${{ steps.new.outputs.tag }}' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - id: new
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          tag="v$(node -p 'require("./package.json").version')"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$tag is not a version"; exit 1; }
+          found=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq ".[] | select(.ref == \"refs/tags/$tag\") | .ref")
+          if [ -z "$found" ]; then echo "tag=$tag" >> "$GITHUB_OUTPUT"; else echo "$tag is already released."; fi
   release:
+    needs: version
+    if: needs.version.outputs.tag
     runs-on: windows-latest
     timeout-minutes: 20
     permissions: { contents: write }
@@ -18,7 +36,7 @@ jobs:
       - shell: powershell
         run: ./tests/hangar.ps1 -Zip (Get-ChildItem release/*-hangar.zip).FullName
       - shell: bash
-        env: { GH_TOKEN: '${{ github.token }}' }
+        env: { GH_TOKEN: '${{ github.token }}', TAG: '${{ needs.version.outputs.tag }}' }
         run: |
-          test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
-          gh release create "$GITHUB_REF_NAME" release/*.zip release/*.sha256 --title "Flight-Studio $GITHUB_REF_NAME" --generate-notes
+          last=$(gh release view --json tagName --jq .tagName)
+          gh release create "$TAG" release/*.zip release/*.sha256 --target "$GITHUB_SHA" --latest --title "Flight-Studio $TAG" --generate-notes --notes-start-tag "$last"
