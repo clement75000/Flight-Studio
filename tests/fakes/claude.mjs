@@ -231,6 +231,50 @@ if (schema.includes('"beats"')) {
       },
     ],
   });
+} else if (schema.includes('"picture"')) {
+  const pictures = text.match(/studio\/sheets\/_short-[\w-]+\.jpg/g) ?? [];
+  for (const p of pictures) if (!existsSync(p)) throw new Error(`no picture ${p}`);
+  await tool('Read', { file_path: pictures[0] });
+  await answer({
+    clips: pictures.map((picture, i) => ({
+      picture,
+      box: i === 1 ? null : { left: 700, top: 400, right: 1100, bottom: 640 },
+    })),
+  });
+} else if (schema.includes('"shorts"')) {
+  const seg = /^- (\S+): (\d+) s/m.exec(text);
+  const last = existsSync('studio/fake.json')
+    ? JSON.parse(readFileSync('studio/fake.json', 'utf8'))
+    : null;
+  const take = seg?.[1] ?? last?.take;
+  const len = Number(seg?.[2] ?? last?.len);
+  const clip = (from, seconds, more) => {
+    const at = Math.round(from * (len - seconds - 1) * 10) / 10;
+    return {
+      ...{ seg: take, in: at, out: at + seconds, layout: 'full', inside: false },
+      ...{ title: '', sub: '', text: '', ...more },
+    };
+  };
+  const one = (name, title) => ({
+    name,
+    caption: 'One runway, one coast, one chance.',
+    tags: ['msfs', 'aviation'],
+    why: 'It asks a question that the landing answers.',
+    clips: [
+      // The first try is too slow on purpose, as a real one may be.
+      clip(0.7, before ? 2 : 3, { title, sub: 'Lisbon to Madeira' }),
+      clip(0.3, 2, {}),
+      clip(0.9, 2, { text: 'The coast comes closer in every turn' }),
+    ],
+  });
+  await answer({
+    say: 'Three small stories from one flight.',
+    shorts: [
+      one('Why is this approach so low?', 'So low?'),
+      one('It leaves before the sun', 'Awake?'),
+      one('The runway at the edge', 'The edge'),
+    ],
+  });
 } else if (schema.includes('"effects"')) {
   await answer({
     say: 'Only the coast is missing.',

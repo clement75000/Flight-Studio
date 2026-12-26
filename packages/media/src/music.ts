@@ -98,14 +98,16 @@ export async function composeScore(
   const approved = join(dirname(sample), 'approved.json');
   await music(t, python, 'score.py', ['compose', file, '--approved', approved, '--out', out], step);
 }
-/** A track the user chose, cut to the length of the film. `terms` for a file of their own. */
+/**
+ * A track the user chose, cut to the length of the film. `terms` for a file of their own; `whole` plays it from
+ * its start without a join, and fades out.
+ */
 export async function fitTrack(
   t: Tools,
   python: Python,
   track: string,
   out: string,
-  seconds: number,
-  terms: Terms | null,
+  { seconds, terms, whole }: { seconds: number; terms: Terms | null; whole: boolean },
   step: Step,
 ): Promise<void> {
   step.say('Fitting the music to the film', null);
@@ -121,6 +123,7 @@ export async function fitTrack(
       seconds.toFixed(3),
       '--out',
       out,
+      ...(whole ? ['--phrases', '0-end'] : []),
       ...(terms ? ['--licence', terms.licence] : []),
       ...(terms?.credit ? ['--credit', terms.credit] : []),
     ],

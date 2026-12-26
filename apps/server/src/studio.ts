@@ -18,10 +18,13 @@ import {
   critiqueSchema,
   describeOp,
   edlSchema,
-  FILM_SHEET,
   findingSchema,
   forEngine,
   effectIdeasSchema,
+  framesSchema,
+  shortIdeasSchema,
+  shortProblems,
+  type Short,
   musicBriefSchema,
   scriptSchema,
   MUSIC_STYLES,
@@ -74,6 +77,9 @@ import {
   firstCutPrompt,
   flightFacts,
   effectsPrompt,
+  framingPrompt,
+  shortsAgainPrompt,
+  shortsPrompt,
   musicPrompt,
   narrationPrompt,
   notePrompt,
@@ -88,6 +94,7 @@ import { Refused, said } from './refused';
 import { Effects } from './effects';
 import { Narration } from './narration';
 import { checkRoom } from './room';
+import { Shorts } from './shorts';
 import { Sound } from './sound';
 import { freeable, removeFiles } from './storage';
 
@@ -144,6 +151,7 @@ export class Studio {
   readonly sound: Sound;
   readonly effects: Effects;
   readonly narration: Narration;
+  readonly shortFilms: Shorts;
   constructor(
     private readonly config: Config,
     private readonly flights: Flights,
@@ -151,6 +159,7 @@ export class Studio {
     this.sound = new Sound(config, flights);
     this.effects = new Effects(config, flights, this.sound);
     this.narration = new Narration(config, flights);
+    this.shortFilms = new Shorts(config, flights, this.sound);
     flights.laidOn = (id) =>
       together(this.sound.stamp(id), this.effects.stamp(id), this.narration.stamp(id));
   }
@@ -586,7 +595,7 @@ export class Studio {
     const sheets = join(dir, 'studio', 'sheets');
     return existsSync(sheets)
       ? readdirSync(sheets)
-          .filter((n) => /^[\w.-]+\.jpg$/.test(n) && !n.startsWith(FILM_SHEET))
+          .filter((n) => /^[\w.-]+\.jpg$/.test(n) && !n.startsWith('_'))
           .slice(0, SHEETS * 2)
           .map((n) => `studio/sheets/${n}`)
       : [];
@@ -637,6 +646,110 @@ export class Studio {
       ].join('\n\n'),
     );
     this.sound.keepBrief(id, got.data);
+  }
+
+  /** Claude's ideas for Shorts, then where the aircraft is in each of their shots. Nothing is rendered. */
+  async shorts(id: string, words: string, step: Step, talk: Talk): Promise<void> {
+    const { dir, v, around } = this.withCut(id);
+    const { list } = this.shortFilms.all(id);
+    if (list.length > 27)
+      throw new Refused(409, 'There are 30 Shorts already. Take some out before you ask for more.');
+    const takes = this.shortFilms.takes(v);
+    const apps = takes.filter((t) => t.app).map((t) => t.seg);
+    const names = list.map((s) => s.name);
+    let text = shortsPrompt(words, names, apps, around);
+    let session: Session | undefined;
+    let got: Omit<Short, 'id'>[] = [];
+    let wrong = '';
+    for (let n = 1; n <= TRIES; n++) {
+      const a = await ask(this.config, dir, {
+        flight: id,
+        what: 'Shorts',
+        text,
+        may: around.sheets.length ? 'look' : 'none',
+        schema: shortIdeasSchema,
+        step,
+        talk,
+        ...(session ? { session } : {}),
+      });
+      session = a.session;
+      const answer = shortIdeasSchema.safeParse(a.data);
+      let stopped = !answer.success;
+      if (answer.success) {
+        const ideas = answer.data.shorts.map((s) => ({
+          ...s,
+          music: true,
+          clips: s.clips.map((c) => ({ ...c, box: null })),
+        }));
+        talk.say(
+          [answer.data.say, ideas.map((s) => `- **${s.name}:** ${s.why}`).join('\n')].join('\n\n'),
+        );
+        const problems = ideas.map((s) => ({
+          s,
+          list: shortProblems({ ...s, id: '0' }, takes),
+        }));
+        stopped = problems.some((p) => p.list.some((x) => x.stops));
+        // What can be made is kept, even if a caption is still too long after the last try.
+        got = problems.filter((p) => !p.list.some((x) => x.stops)).map((p) => p.s);
+        wrong = problems
+          .flatMap((p) =>
+            p.list.map(
+              (x) => `${p.s.name}${x.clip === null ? '' : `, shot ${x.clip + 1}`}: ${x.text}`,
+            ),
+          )
+          .join('\n');
+        if (!wrong) break;
+      } else wrong = answer.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('\n');
+      if (n === TRIES || (n > 1 && !stopped)) break;
+      text = shortsAgainPrompt(wrong);
+      talk.again(`These Shorts break a rule:\n${wrong.slice(0, 1500)}`);
+    }
+    if (!got.length)
+      throw new Error(`Claude’s Shorts can’t be made. The last reason:\n${wrong.slice(0, 1500)}`);
+    // They are there even if framing fails or is stopped: then a shot shows the whole picture.
+    let ready = got.map((s, i) => ({ ...s, id: String(i + 1) }));
+    try {
+      ready = await this.frameShorts(id, dir, ready, step);
+    } finally {
+      this.shortFilms.bring(id, ready);
+    }
+  }
+  /** Puts in where the aircraft is. A shot without a place shows the whole picture: nothing is cut off. */
+  private async frameShorts(
+    id: string,
+    dir: string,
+    shorts: Short[],
+    step: Step,
+  ): Promise<Short[]> {
+    const sheets = new Map<string, { short: Short; clip: number }>();
+    try {
+      for (const short of shorts) {
+        step.say('Making pictures to frame the aircraft', null);
+        for (const [clip, file] of await this.shortFilms.sheets(id, short, step))
+          sheets.set(file, { short, clip });
+      }
+      if (!sheets.size) return shorts;
+      const a = await ask(this.config, dir, {
+        flight: id,
+        what: 'Shorts, framing',
+        text: framingPrompt([...sheets.keys()]),
+        may: 'look',
+        schema: framesSchema,
+        step,
+      });
+      const got = framesSchema.safeParse(a.data);
+      if (!got.success) throw new Error('Claude did not say where the aircraft is.');
+      const boxes = new Map(got.data.clips.map((c) => [c.picture, c.box]));
+      const framed = shorts.map((s) => ({ ...s, clips: s.clips.map((c) => ({ ...c })) }));
+      for (const [file, { short, clip }] of sheets) {
+        const box = boxes.get(file);
+        const c = framed[shorts.indexOf(short)]?.clips[clip];
+        if (c && box && box.right > box.left && box.bottom > box.top) c.box = box;
+      }
+      return framed;
+    } finally {
+      for (const f of sheets.keys()) rmSync(join(dir, f), { force: true });
+    }
   }
 
   /** Claude says which sounds would help the film, and what to look for. */

@@ -10,6 +10,8 @@ export const FAILED: Partial<Record<JobKind, string>> = {
   render: 'The film was not rendered',
   publish: 'The publish kit was not made',
   style: 'No house style was suggested',
+  shorts: 'The Shorts were not suggested',
+  short: 'The Short was not made',
   effects: 'No sounds were suggested',
   narrate: 'No narration was written',
   voice: 'The voice was not made',

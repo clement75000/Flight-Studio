@@ -41,5 +41,6 @@ export function whatNow(job: Pick<Job, 'kind'>, v: Pick<FlightView, 'cut'>): str
       : 'What you wrote is kept. You can ask again under First cut.';
   if (['music', 'samples', 'search', 'effects', 'narrate', 'voice'].includes(job.kind))
     return 'You can try again on the Sound page.';
+  if (job.kind === 'shorts' || job.kind === 'short') return 'You can try again on the Shorts page.';
   return job.kind === 'note' ? 'Your cut is as it was. You can ask again in Claude’s panel.' : '';
 }

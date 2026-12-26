@@ -376,35 +376,70 @@ export class Sound {
   ): Promise<{ credit: string; musicEnds: number | null }> {
     if (!v.cut) throw new Refused(409, 'This flight has no cut any more.');
     const film = layout(v.cut, cameraOf(v.takes));
-    const fitted = laid && (await this.fitted(v, film, laid, picture, step));
+    const fitted = laid && (await this.fitted(v, film, laid, picture, false, step));
+    await this.mix(v, film, fitted !== null, laid?.level ?? 'under', picture, out, effects, step);
+    return { credit: fitted?.credit ?? '', musicEnds: fitted?.ends ?? null };
+  }
+  /**
+   * Lays the music of the film under a Short: in front, at its strongest, and in one piece, as a join is heard
+   * in so little time. Returns the credit it asks for.
+   */
+  async under(
+    v: FlightView,
+    short: readonly Placed[],
+    laid: Laid,
+    picture: string,
+    out: string,
+    step: Step,
+  ): Promise<string> {
+    const strong = laid.brief && {
+      ...laid.brief,
+      energy: [{ clip: short[0]?.id ?? '', level: 3 }],
+      hits: [],
+    };
+    const fitted = await this.fitted(v, short, { ...laid, brief: strong }, picture, true, step);
+    await this.mix(v, short, true, 'lead', picture, out, [], step);
+    return fitted.credit;
+  }
+  private async mix(
+    v: FlightView,
+    film: readonly Placed[],
+    music: boolean,
+    level: Chosen['level'],
+    picture: string,
+    out: string,
+    effects: readonly SoundCue[],
+    step: Step,
+  ): Promise<void> {
     const voices = joined(
       v.moments.filter((m) => m.kind === 'speech').flatMap((m) => onFilm(film, m.seg, m.t0, m.t1)),
     );
-    const music = fitted && join(v.folder, 'studio', 'music', 'music.wav');
+    const file = music ? join(v.folder, 'studio', 'music', 'music.wav') : null;
     await mixSound(
       this.config.tools,
       this.python(),
       picture,
       out,
-      { music, level: laid?.level ?? this.chosen(v.id).level, voices, effects },
+      { music: file, level, voices, effects },
       step,
     );
-    return { credit: fitted?.credit ?? '', musicEnds: fitted?.ends ?? null };
   }
-  /** Brings the music to the length of the film, in studio/music. */
+  /** Brings the music to the length of a film, in studio/music. `whole`: in one piece, when it is long enough. */
   private async fitted(
     v: FlightView,
     film: readonly Placed[],
     { track, terms, brief }: Laid,
     picture: string,
+    whole: boolean,
     step: Step,
   ): Promise<{ credit: string; ends: number | null }> {
     const t = this.config.tools;
     const python = this.python();
     const seconds = await duration(t, picture);
     const made = join(v.folder, 'studio', 'music');
-    // One film, one track: made again only when something about it changed.
-    const key = `${this.name(track, brief, '')} ${seconds.toFixed(3)} ${v.revision}`;
+    // Kept for the next mix: made again only when something about it changed.
+    const at = whole ? film.map((p) => p.from.toFixed(3)).join() : v.revision;
+    const key = `${this.name(track, brief, '')} ${seconds.toFixed(3)} ${at}`;
     const note = join(made, 'made.json');
     const before = z.object({ key: z.string() }).safeParse(readJson(note));
     if (!before.success || before.data.key !== key || !existsSync(join(made, 'music.wav'))) {
@@ -420,7 +455,9 @@ export class Sound {
       } else {
         if (track.kind === 'own' && !terms)
           throw new Refused(422, 'Say first where this music is from.');
-        await fitTrack(t, python, source, made, seconds, track.kind === 'own' ? terms : null, step);
+        const own = track.kind === 'own' ? terms : null;
+        const one = whole && (await duration(t, join(v.folder, track.file))) > seconds;
+        await fitTrack(t, python, source, made, { seconds, terms: own, whole: one }, step);
       }
       writeWhole(note, JSON.stringify({ key }));
     }
