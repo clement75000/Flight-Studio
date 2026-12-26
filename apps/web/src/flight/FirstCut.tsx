@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { FlightView } from '@flight-studio/core';
 import { useClaude } from '../chat/state';
 import { isOn, useDo, useJob } from '../shared/api';
 import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
+import { FormatPick, useFormats } from '../shared/FormatPick';
 import { Usual } from '../usage/Usual';
 import { useOrigin } from './OriginCut';
 
@@ -11,6 +13,9 @@ export function FirstCut({ v, again = false }: { v: FlightView; again?: boolean 
   const of = `${again ? 'again' : 'cut'} ${v.id}`;
   const wish = useClaude((s) => s.drafts[of]) ?? (again ? '' : v.brief);
   const draft = useClaude((s) => s.draft);
+  const formats = useFormats(v.format);
+  const [picked, pick] = useState<string | null | undefined>();
+  const format = picked === undefined ? (v.format?.id ?? null) : picked;
   const go = useNavigate();
   const make = useDo(v.id);
   const busy = isOn(useJob(v.id, 'cut'));
@@ -29,7 +34,7 @@ export function FirstCut({ v, again = false }: { v: FlightView; again?: boolean 
         onSubmit={(e) => {
           e.preventDefault();
           make.mutate(
-            { kind: 'cut', text: wish },
+            { kind: 'cut', text: wish, format },
             {
               onSuccess: () => {
                 if (again) draft(of, '');
@@ -39,6 +44,7 @@ export function FirstCut({ v, again = false }: { v: FlightView; again?: boolean 
           );
         }}
       >
+        <FormatPick formats={formats} value={format} choose={pick} />
         <Field label="Anything it should know? (optional)">
           <textarea
             rows={2}

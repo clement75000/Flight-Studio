@@ -37,6 +37,8 @@ import {
   shotSchema,
   spentRowSchema,
   changedByHand,
+  formatSchema,
+  type Format,
   styleOfferSchema,
   withIds,
   type BestTake,
@@ -74,6 +76,8 @@ interface Meta {
   story: string;
   /** What the pilot said the film is about. */
   brief: string;
+  /** A copy: changing the format later changes no film that was made with it. */
+  format: Format | null;
   /** What Claude still does by itself after landing, and why it does not (ADR 0010). */
   landing: readonly LandingStep[];
   held: string;
@@ -217,10 +221,19 @@ export class Flights {
       origin: m?.origin ?? null,
       story: m?.story ?? '',
       brief: typeof m?.brief === 'string' ? m.brief : '',
+      format: formatSchema.safeParse(m?.format).data ?? null,
       landing: Array.isArray(m?.landing) ? LANDING_STEPS.filter((s) => m.landing?.includes(s)) : [],
       held: typeof m?.held === 'string' ? m.held : '',
       fresh: m?.fresh === true,
     };
+  }
+  /** The format with this id, as it reads now. One that is gone stays as the flight has it. */
+  format(id: string | null, flight?: string): Format | null {
+    if (!id) return null;
+    const had = flight ? this.meta(flight).format : null;
+    const now = this.config.settings.formats.find((f) => f.id === id);
+    if (!now && had?.id !== id) throw new Refused(404, 'That format is not there any more.');
+    return now ?? had;
   }
   setMeta(id: string, change: Partial<Meta>): void {
     writeWhole(
@@ -569,6 +582,7 @@ export class Flights {
       ...this.summary(id),
       folder: dir,
       brief: this.meta(id).brief,
+      format: this.meta(id).format,
       choices: decided(this.choices(id)) + this.byHand(id).length,
       styleOffer: style.success ? style.data : null,
       takes: this.takes(id),

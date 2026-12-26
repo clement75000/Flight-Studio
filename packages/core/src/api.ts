@@ -4,6 +4,7 @@ import type { CopyPiece, KitChoices } from './kit';
 import type { Cut, BestTake } from './edl';
 import type { Moment, ProfilePoint } from './moments';
 import { DIRECTOR_MODES, type DirectorView, type ShotPlan } from './director';
+import { FIRST_FORMATS, FORMAT, formatSchema, type Format } from './format';
 import type { Phase } from './telemetry';
 import type { SpentRow } from './usage';
 
@@ -37,6 +38,8 @@ export const settingsSchema = z.object({
   landing: z.enum(LANDINGS).default('critic'),
   /** How the user likes their films, in words. Sent with every cut, note and critique. */
   style: z.string().max(STYLE_TEXT).default(''),
+  /** Kinds of film the user makes again and again. */
+  formats: z.array(formatSchema).max(FORMAT.most).default(FIRST_FORMATS),
   /** Who moves the camera during a recording. */
   director: z.enum(DIRECTOR_MODES).default('suggest'),
   /** Lets paired devices on this network use the app. */
@@ -153,6 +156,8 @@ export interface FlightView extends FlightSummary {
   readonly folder: string;
   /** What the pilot said the film is about. */
   readonly brief: string;
+  /** The kind of film it is, as the format read when it was chosen. */
+  readonly format: Format | null;
   /** Changes accepted, rejected or made by hand since the house style was last looked at. */
   readonly choices: number;
   readonly styleOffer: StyleOffer | null;

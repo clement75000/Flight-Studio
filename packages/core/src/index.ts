@@ -17,3 +17,4 @@ export * from './effects';
 export * from './shorts';
 export * from './highlight';
 export * from './by-hand';
+export * from './format';

@@ -44,6 +44,7 @@ import {
   transcript,
   withIds,
   type Cut,
+  type Format,
   type FlightView,
   type TakeInfo,
   kitChoicesSchema,
@@ -340,6 +341,7 @@ export class Studio {
       camera: cameraOf(r.v.takes),
       style: this.config.settings.style,
       brief: r.v.brief,
+      format: r.v.format,
       sheets: this.sheets(r.dir),
     };
     return { ...r, cut: r.v.cut, around };
@@ -349,7 +351,10 @@ export class Studio {
   async firstCut(id: string, wish: string, step: Step, talk: Talk): Promise<void> {
     const { dir, v, facts } = this.ready(id);
     const sheets = await this.makeSheets(dir, v.takes, step);
-    const text = firstCutPrompt(facts, sheets, wish.slice(0, 2000), this.config.settings.style);
+    const text = firstCutPrompt(facts, sheets, wish.slice(0, 2000), {
+      style: this.config.settings.style,
+      format: v.format,
+    });
     const ways = { what: 'First cut', best: v.best, wrong: () => '' };
     const { story, cut } = await this.askCut(v, text, ways, step, talk);
     this.flights.saveCut(id, cut, null);
@@ -448,7 +453,13 @@ export class Studio {
   }
 
   /** The shots Claude would film on the coming flight, for the live director to follow. */
-  async planShots(words: string, moves: readonly Move[], step: Step, talk: Talk): Promise<void> {
+  async planShots(
+    words: string,
+    format: Format | null,
+    moves: readonly Move[],
+    step: Step,
+    talk: Talk,
+  ): Promise<void> {
     const dir = join(this.config.data, NEXT);
     mkdirSync(join(dir, 'studio'), { recursive: true });
     const phases = PHASES.filter((p) => movesFor(moves, p).length > 0);
@@ -467,7 +478,7 @@ export class Studio {
     const a = await ask(this.config, dir, {
       flight: 'next',
       what: 'Shot plan',
-      text: shotPlanPrompt(words, phases, moves),
+      text: shotPlanPrompt(words, phases, moves, format),
       may: 'none',
       schema: answer,
       step,
@@ -638,6 +649,7 @@ export class Studio {
             before,
             style: this.config.settings.style,
             brief: flight?.v.brief ?? '',
+            format: flight?.v.format ?? null,
           }),
       may: sheets.length ? 'look' : 'none',
       book: dir,

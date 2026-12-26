@@ -69,7 +69,11 @@ was asked, what Claude did, its answer and the cost. Hiding the panel doesn't st
 reject. Conversations are kept in the flight's folder, under `studio/chats`.
 
 Under **Settings**, **Your house style** says how your films should feel. Claude reads it before every cut, note and
-critique. After three changes accepted or rejected on a flight, it can suggest a new text from what you chose.
+critique. After three changes accepted, rejected or made yourself on a flight, it can suggest a new text from what you chose.
+
+**Formats** are kinds of film you make again and again, such as **Airline route** or **Scenic hop**. Choose one on the Record
+page or with a first cut, and change them under **Settings**. To make a format of a film you like, choose **Keep as a format**
+on the flight's Log page.
 
 ### The camera while you fly
 
