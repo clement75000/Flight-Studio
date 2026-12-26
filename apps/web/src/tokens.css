@@ -24,7 +24,8 @@
 
   --target: 44px; /* the least a finger needs */
   --target-big: 64px; /* the keys used while flying */
-  --bar: calc(var(--target) + 2 * var(--space-1)); /* the top bar's height */
+  /* The top bar's height. */
+  --bar: calc(var(--target) + 2 * var(--space-1) + env(safe-area-inset-top));
 
   --page: 1280px; /* how wide a page of words and forms gets */
   --page-narrow: 720px;
@@ -32,7 +33,7 @@
 
   --layer-raised: 1; /* above its neighbours, in one part of a page */
   --layer-dock: 2; /* Claude's panel */
-  --layer-pop: 3; /* what a button of the bar opens, and notices */
+  --layer-pop: 3; /* the top bar with what its buttons open, and notices */
   --layer-sheet: 4; /* the same on a narrow screen */
   --layer-skip: 5;
 
@@ -47,5 +48,11 @@
 @media (max-width: 700px) {
   :root {
     --gutter: var(--space-4);
+  }
+}
+/* On a phone held upright it has two lines (topbar.css). */
+@media (max-width: 640px) {
+  :root {
+    --bar: calc(2 * var(--target) + 3 * var(--space-1) + env(safe-area-inset-top));
   }
 }
