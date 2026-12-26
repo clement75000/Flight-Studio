@@ -6,7 +6,9 @@ import { barName, count, inWords, money } from './words';
 /** The cost of each day. Pointing, touching or the arrow keys read one day out; the table has them all. */
 export function Days({ bars, step }: Pick<UsageReport, 'bars' | 'step'>) {
   const [picked, setPicked] = useState<number | null>(null);
-  const at = Math.min(picked ?? bars.length - 1, bars.length - 1);
+  // First the newest one with something to tell.
+  const used = bars.findLastIndex((b) => b.requests > 0);
+  const at = Math.min(picked ?? (used < 0 ? bars.length - 1 : used), bars.length - 1);
   const bar = bars[at];
   const [first, last] = [bars[0], bars.at(-1)];
   const most = Math.max(...bars.map((b) => b.cost));
@@ -18,7 +20,7 @@ export function Days({ bars, step }: Pick<UsageReport, 'bars' | 'step'>) {
         <strong>{barName(bar, step)}</strong> <span className="time">{inWords(bar)}</span>
       </p>
       <div className="bars" style={{ '--n': bars.length } as CSSProperties}>
-        <span className="most quiet time">{money(most)}</span>
+        <span className="quiet time">Highest: {money(most)}</span>
         <div className="plot">
           <div className="columns" aria-hidden="true">
             {bars.map((b, i) => (

@@ -1,0 +1,215 @@
+import { Link } from 'react-router';
+import { MODELS, STYLE_TEXT } from '@flight-studio/core';
+import { Choice } from '../shared/Choice';
+import { Field, Panel } from '../shared/ui';
+import { Usual } from '../usage/Usual';
+import type { Saved } from './draft';
+import { LANDING } from './landing';
+
+export interface PartProps {
+  s: Saved;
+  put: <K extends keyof Saved>(k: K, v: Saved[K]) => void;
+}
+
+const MODEL: Record<(typeof MODELS)[number], string> = {
+  '': 'Claude Code’s own choice',
+  opus: 'Opus',
+  sonnet: 'Sonnet (costs less)',
+  haiku: 'Haiku (costs least)',
+  fable: 'Fable (most capable, costs most)',
+};
+
+export const ClaudePart = ({ s, put }: PartProps) => (
+  <Panel title="Claude" id="claude">
+    <Choice
+      className="three"
+      legend="When you land"
+      name="landing"
+      options={LANDING}
+      value={s.landing}
+      choose={(v) => {
+        put('landing', v);
+      }}
+    />
+    <Usual
+      of={[
+        { kind: 'First cut', name: 'First cut' },
+        { kind: 'Critic', name: 'Critic' },
+      ]}
+      first="A cut and a critic each use Claude."
+    />
+    <Field
+      label="Your house style"
+      hint="How your films should feel. Claude reads it before every cut, note and critique."
+    >
+      <textarea
+        rows={4}
+        maxLength={STYLE_TEXT}
+        value={s.style}
+        onChange={(e) => {
+          put('style', e.target.value);
+        }}
+        placeholder="Short taxi, whole landings. Titles in few words."
+      />
+    </Field>
+    <Field label="Model">
+      <select
+        value={s.model}
+        onChange={(e) => {
+          const m = MODELS.find((x) => x === e.target.value);
+          if (m !== undefined) put('model', m);
+        }}
+      >
+        {MODELS.map((m) => (
+          <option key={m} value={m}>
+            {MODEL[m]}
+          </option>
+        ))}
+      </select>
+    </Field>
+    <div className="fields" id="spending">
+      <Field
+        label="Most one request may cost, in dollars"
+        hint="Empty: no limit. A request that reaches it stops, and what it used still counts."
+      >
+        <input
+          type="number"
+          inputMode="decimal"
+          min={0.05}
+          max={1000}
+          step="any"
+          value={s.cap ?? ''}
+          onChange={(e) => {
+            put('cap', e.target.value === '' ? null : Number(e.target.value));
+          }}
+        />
+      </Field>
+      <Field
+        label="Tell me when a month passes, in dollars"
+        hint="Empty: never. It only tells you, and stops nothing."
+      >
+        <input
+          type="number"
+          inputMode="decimal"
+          min={1}
+          max={100_000}
+          step="any"
+          value={s.monthly ?? ''}
+          onChange={(e) => {
+            put('monthly', e.target.value === '' ? null : Number(e.target.value));
+          }}
+        />
+      </Field>
+    </div>
+    <Link className="key" to="/usage">
+      See what Claude used
+    </Link>
+  </Panel>
+);
+
+export const FoldersPart = ({ s, put, onPc }: PartProps & { onPc: boolean }) => (
+  <Panel title="Folders" id="folders">
+    {!onPc && <p className="quiet">Folders are changed on the PC itself.</p>}
+    <Field
+      label="Flights folder"
+      hint="Where new flights go. Choosing another moves nothing: the flights in this one stay there, and show again when you choose it again."
+    >
+      <input
+        disabled={!onPc}
+        value={s.library}
+        onChange={(e) => {
+          put('library', e.target.value);
+        }}
+        required
+        spellCheck={false}
+      />
+    </Field>
+    <Field label="Remote Cockpit folder" hint="Only needed to film the app too.">
+      <input
+        disabled={!onPc}
+        value={s.remoteCockpit}
+        onChange={(e) => {
+          put('remoteCockpit', e.target.value);
+        }}
+        spellCheck={false}
+      />
+    </Field>
+    <Link className="key" to="/storage">
+      See what your flights take
+    </Link>
+  </Panel>
+);
+
+const MONITORS = [
+  'First',
+  'Second',
+  'Third',
+  'Fourth',
+  'Fifth',
+  'Sixth',
+  'Seventh',
+  'Eighth',
+  'Ninth',
+];
+
+export const RecordingPart = ({ s, put }: PartProps) => (
+  <Panel title="Recording" id="recording">
+    <p className="quiet">
+      Used from the next recording on. A short test on the Record page tells if they are right.
+    </p>
+    <div className="fields">
+      <Field
+        label="Monitor the game is on"
+        hint="If the test shows another screen, try the next one."
+      >
+        <select
+          value={s.monitor}
+          onChange={(e) => {
+            put('monitor', Number(e.target.value));
+          }}
+        >
+          {MONITORS.map((name, i) => (
+            <option key={name} value={i}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Sound device" hint="Part of the name of the device you hear the game on.">
+        <input
+          value={s.audioDevice}
+          onChange={(e) => {
+            put('audioDevice', e.target.value);
+          }}
+        />
+      </Field>
+      <Field
+        label="Capture method"
+        hint="The whole screen also films what covers the game, such as a notice."
+      >
+        <select
+          value={s.capture}
+          onChange={(e) => {
+            put('capture', e.target.value === 'gfxcapture' ? 'gfxcapture' : 'ddagrab');
+          }}
+        >
+          <option value="ddagrab">Whole screen (recommended)</option>
+          <option value="gfxcapture">Game window only (new)</option>
+        </select>
+      </Field>
+      <Field
+        label="Position of the Remote Cockpit window"
+        hint="Left and top in pixels, such as 1920,0. Empty: placed for you."
+      >
+        <input
+          value={s.appWindow}
+          pattern="(-?\d+,-?\d+)?"
+          title="Two whole numbers with a comma between them, such as 1920,0"
+          onChange={(e) => {
+            put('appWindow', e.target.value);
+          }}
+        />
+      </Field>
+    </div>
+  </Panel>
+);

@@ -13,16 +13,19 @@ export const Key = ({ look, big, className = '', ...p }: KeyProps) => (
 
 export const Panel = ({
   title,
+  id,
   aside,
   children,
   className = '',
 }: {
   title?: string;
+  /** Where a link on or to this page leads. */
+  id?: string;
   aside?: ReactNode;
   children: ReactNode;
   className?: string;
 }) => (
-  <section className={`panel ${className}`}>
+  <section id={id} className={`panel ${className}`}>
     {title && (
       <header className="panel-head">
         <h2>{title}</h2>

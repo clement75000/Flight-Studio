@@ -69,7 +69,7 @@ export function ThemePicker() {
 }
 
 export const AppearancePanel = () => (
-  <Panel title="Appearance" className="appearance">
+  <Panel title="Appearance" id="appearance" className="appearance">
     <p className="quiet">Applies at once, on this device only. The picture stays on black.</p>
     <ThemePicker />
   </Panel>

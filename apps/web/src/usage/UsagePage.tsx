@@ -15,11 +15,11 @@ import { errorText, Key, Panel, Trouble } from '../shared/ui';
 import { Days } from './Days';
 import { Limits } from './Limits';
 import { MonthWarning } from './Usual';
-import { count, moment, money, PERIOD, requests, short } from './words';
+import { count, inWords, moment, money, PERIOD, requests, short } from './words';
 
 export function UsagePage() {
   const [period, setPeriod] = useState<Period>('month');
-  const { data, error, isPlaceholderData } = useQuery({
+  const { data, error, isPlaceholderData, isFetching, refetch } = useQuery({
     queryKey: [...keys.usage, period],
     queryFn: () => call<UsageReport>('GET', `/api/usage?period=${period}`),
     placeholderData: keepPreviousData,
@@ -33,7 +33,7 @@ export function UsagePage() {
           <Limits limits={data.limits} month={data.month} />
         </>
       )}
-      <div className="tabs" role="group" aria-label="Period">
+      <div className="tabs periods" role="group" aria-label="Period">
         {PERIODS.map((p) => (
           <button
             key={p}
@@ -47,24 +47,47 @@ export function UsagePage() {
           </button>
         ))}
       </div>
-      {error && <Trouble>{errorText(error)}</Trouble>}
+      <p className="only-spoken" role="status">
+        {data && !isPlaceholderData && `${PERIOD[data.period]}: ${inWords(data.total)}`}
+      </p>
+      {error && (
+        <Trouble
+          action={
+            <Key disabled={isFetching} onClick={() => void refetch()}>
+              Try again
+            </Key>
+          }
+        >
+          {errorText(error)}
+        </Trouble>
+      )}
+      {!data && !error && <p className="quiet">Adding up what Claude used</p>}
       {data && (
         <>
           <div
             className={`stack usage ${isPlaceholderData ? 'waiting' : ''}`}
             aria-busy={isPlaceholderData}
           >
-            <div className="two">
-              <div className="stack">
-                <Total total={data.total} period={data.period} />
-                {data.bars.length > 1 && data.total.requests > 0 && (
-                  <Days key={data.period} bars={data.bars} step={data.step} />
-                )}
-              </div>
-              {data.total.requests > 0 && <Groups key={data.period} data={data} />}
-            </div>
-            {data.total.requests > 0 && (
-              <Requests key={data.period} list={data.requests} of={data.total.requests} />
+            {data.total.requests === 0 ? (
+              <Nothing
+                period={data.period}
+                all={() => {
+                  setPeriod('all');
+                }}
+              />
+            ) : (
+              <>
+                <div className="two">
+                  <div className="stack">
+                    <Total total={data.total} period={data.period} />
+                    {data.bars.length > 1 && (
+                      <Days key={data.period} bars={data.bars} step={data.step} />
+                    )}
+                  </div>
+                  <Groups key={data.period} data={data} />
+                </div>
+                <Requests key={data.period} list={data.requests} of={data.total.requests} />
+              </>
             )}
           </div>
           <p className="quiet">
@@ -78,55 +101,70 @@ export function UsagePage() {
   );
 }
 
+/** Nothing in this time, or nothing ever. */
+const Nothing = ({ period, all }: { period: Period; all: () => void }) => (
+  <div className="empty">
+    <h2>{PERIOD[period]}</h2>
+    <p>Nothing was asked of Claude{period === 'all' ? ' yet' : ' in this time'}.</p>
+    {period === 'all' ? (
+      <>
+        <p>
+          What a flight asks of Claude is added up here: its cut, your notes, the critic and the
+          words to post it with.
+        </p>
+        <Link className="key" to="/">
+          Go to your flights
+        </Link>
+      </>
+    ) : (
+      <Key onClick={all}>Show all time</Key>
+    )}
+  </div>
+);
+
 function Total({ total: t, period }: { total: UsageTotal; period: Period }) {
   const { split } = t;
   return (
     <Panel title={PERIOD[period]}>
-      {t.requests === 0 ? (
-        <p>Nothing was asked of Claude{period === 'all' ? ' yet' : ' in this time'}.</p>
-      ) : (
-        <>
-          <dl className="figures">
-            <div>
-              <dt>Estimated cost</dt>
-              <dd>{money(t.cost)}</dd>
+      <dl className="figures">
+        <div>
+          <dt>Estimated cost</dt>
+          <dd>{money(t.cost)}</dd>
+        </div>
+        <div>
+          <dt>Tokens</dt>
+          <dd>{short(t.tokens)}</dd>
+        </div>
+        <div>
+          <dt>Requests</dt>
+          <dd>{count(t.requests)}</dd>
+        </div>
+      </dl>
+      <details>
+        <summary>Tokens by sort</summary>
+        <dl className="figures split" aria-label="Tokens by sort">
+          {[
+            ['Input', split.in],
+            ['Output', split.out],
+            ['Cache read', split.read],
+            ['Cache write', split.write],
+            ...(t.unsplit > 0 ? [['Not split', t.unsplit] as const] : []),
+          ].map(([name, n]) => (
+            <div key={name}>
+              <dt>{name}</dt>
+              <dd className="time">{count(Number(n))}</dd>
             </div>
-            <div>
-              <dt>Tokens</dt>
-              <dd>{short(t.tokens)}</dd>
-            </div>
-            <div>
-              <dt>Requests</dt>
-              <dd>{count(t.requests)}</dd>
-            </div>
-          </dl>
-          <details>
-            <summary>Tokens by sort</summary>
-            <dl className="figures split" aria-label="Tokens by sort">
-              {[
-                ['Input', split.in],
-                ['Output', split.out],
-                ['Cache read', split.read],
-                ['Cache write', split.write],
-                ...(t.unsplit > 0 ? [['Not split', t.unsplit] as const] : []),
-              ].map(([name, n]) => (
-                <div key={name}>
-                  <dt>{name}</dt>
-                  <dd className="time">{count(Number(n))}</dd>
-                </div>
-              ))}
-            </dl>
-            {t.unsplit > 0 && (
-              <p className="quiet">
-                Not split: older requests, for which only the total was written down.
-              </p>
-            )}
-          </details>
-        </>
-      )}
+          ))}
+        </dl>
+        {t.unsplit > 0 && (
+          <p className="quiet">
+            Not split: older requests, for which only the total was written down.
+          </p>
+        )}
+      </details>
       <p className="quiet">
         Costs are estimates at API prices. With a Claude subscription, this use counts against your
-        plan rather than being billed.
+        plan, and only extra usage is billed.
       </p>
     </Panel>
   );
