@@ -2,18 +2,21 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { post, useAppState } from '../shared/api';
 import { useServerLink } from '../shared/server-link';
-import { rowsOf, sumUp, type Mark, type Row } from './connections';
-import { PlugIcon } from './icons';
+import { rowsOf, serverSign, sumUp, type Mark, type Row } from './connections';
+import { PlugIcon, ServerIcon } from './icons';
 
 const SIGN: Record<Mark, string> = { ok: '✓', off: '–', bad: '!', unknown: '?' };
 /** Long enough that a link which comes straight back is not spoken of. */
 const SETTLED_MS = 2000;
 
-/** What Flight-Studio is connected to: a word in the bar, and the whole list when pressed. */
+/** The server's state, then what it is connected to: a sign and a word each in the bar, and the whole list when pressed. */
 export function ConnectionButton() {
   const link = useServerLink((s) => s.state);
   const rows = rowsOf(link, useAppState().data);
   const { mark, word } = sumUp(link, rows);
+  const server = serverSign(link);
+  const linked = link === 'open';
+  const name = `Connections: ${linked ? `server connected, ${word.toLowerCase()}` : word}`;
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -53,8 +56,8 @@ export function ConnectionButton() {
         className="bar-key"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        aria-label={`Connections: ${word}`}
-        title={`Connections: ${word}`}
+        aria-label={name}
+        title={name}
         onClick={() => {
           setOpen(!open);
           // Someone may have just signed in or installed something.
@@ -62,10 +65,20 @@ export function ConnectionButton() {
         }}
       >
         <span className="badged">
-          <PlugIcon />
-          <Sign mark={mark} />
+          <ServerIcon />
+          <Sign mark={server.mark} />
         </span>
-        <span className="word">{word}</span>
+        <span className={linked ? 'word server-ok' : 'word'}>{server.word}</span>
+        {/* Without the server nothing is known of the rest. */}
+        {linked && (
+          <>
+            <span className="badged">
+              <PlugIcon />
+              <Sign mark={mark} />
+            </span>
+            <span className="word">{word}</span>
+          </>
+        )}
       </button>
       {open && (
         <List
