@@ -1,0 +1,363 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link } from 'react-router';
+import {
+  highlightLength,
+  moveBy,
+  patchClip,
+  removeClip,
+  type Bookend,
+  type Cut,
+  type FlightView,
+  type Highlight,
+  type HighlightView,
+  type Job,
+} from '@flight-studio/core';
+import {
+  blocks,
+  call,
+  flightUrl,
+  isOn,
+  keys,
+  media,
+  post,
+  queries,
+  useDo,
+  useJob,
+} from '../shared/api';
+import { clock, size } from '../shared/format';
+import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
+import { Usual } from '../usage/Usual';
+import { useDraft } from './draft';
+import { Still } from './Framed';
+import { Seconds } from './Place';
+import { useCutPlayer } from './player';
+import { FileKey } from './PostList';
+import { Screen } from './Screen';
+import { TextField } from './TextField';
+import { Words } from './Words';
+
+/** The highlight: a short film with a cut of its own, that plays here before it is made. */
+export function HighlightPart({ v }: { v: FlightView }) {
+  const { data, error } = useQuery({
+    queryKey: keys.highlight(v.id),
+    queryFn: () => call<HighlightView>('GET', `${flightUrl(v.id)}/highlight`),
+  });
+  if (blocks(error, data)) return <Trouble>{errorText(error)}</Trouble>;
+  if (!data) return null;
+  if (!v.cut && !data.highlight)
+    return (
+      <div className="empty">
+        <h2>A highlight comes after the cut</h2>
+        <p>The cut tells Claude what this flight is about.</p>
+        <Link className="key main" to={`/flight/${encodeURIComponent(v.id)}/cut`}>
+          Go to the cut
+        </Link>
+      </div>
+    );
+  return (
+    <div className="two aside">
+      <section className="stack" aria-labelledby="highlight">
+        <h2 id="highlight">Highlight of this flight</h2>
+        {data.highlight ? (
+          <Made key={`${v.id} ${data.highlight.story}`} v={v} saved={data} now={data.highlight} />
+        ) : (
+          <p className="quiet">
+            None yet: the flight in one or two minutes, for where nobody watches the whole film.
+          </p>
+        )}
+      </section>
+      <aside className="stack">
+        <Ask v={v} again={data.highlight !== null} />
+      </aside>
+    </div>
+  );
+}
+
+function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Highlight }) {
+  const edit = useDraft<Highlight>(v.id, 'highlight', now);
+  const { cut, music } = edit.value;
+  const p = useCutPlayer(v, cut);
+  const make = useMutation({
+    mutationFn: () => post<Job>(`${flightUrl(v.id)}/highlight/make`),
+    onSettled: () => queries.invalidateQueries({ queryKey: keys.state }),
+  });
+  const busy = isOn(useJob(v.id)) || make.isPending;
+  const set = (to: Cut) => {
+    p.pause();
+    edit.change({ cut: to });
+  };
+  const length = highlightLength(cut, v);
+  return (
+    <>
+      {edit.error && <Trouble>Your last change is not saved. {errorText(edit.error)}</Trouble>}
+      <p>{now.story}</p>
+      <div className="highlight-screen">
+        <Screen v={v} p={p} said="" />
+      </div>
+      <div className="row">
+        <Key
+          onClick={() => {
+            if (p.playing) p.pause();
+            else p.play();
+          }}
+        >
+          {p.playing ? 'Pause' : 'Play'}
+        </Key>
+        <span className="grow time">
+          {clock(p.where.at)} of {clock(p.seconds)}
+        </span>
+        {!saved.current && (
+          <Key
+            look="main"
+            disabled={busy || saved.problems.length > 0}
+            onClick={() => {
+              make.mutate();
+            }}
+          >
+            {saved.file ? 'Make the video again' : 'Make the video'}
+          </Key>
+        )}
+        {saved.file && <FileKey id={v.id} path={saved.file} at={saved.at} name="the highlight" />}
+      </div>
+      <p className="quiet">
+        {saved.file === null
+          ? 'Not made yet: this plays the previews'
+          : saved.current
+            ? 'The video is up to date'
+            : 'You changed it since the video was made'}
+      </p>
+      {make.error && <Trouble>{errorText(make.error)}</Trouble>}
+      {(saved.problems.length > 0 || length) && (
+        <Trouble>
+          <strong>
+            {saved.problems.length ? 'It can’t be made like this' : 'It could be stronger'}
+          </strong>
+          <ul>
+            {saved.problems.map((x) => (
+              <li key={x.text}>{x.text}.</li>
+            ))}
+            {length && <li>{length}</li>}
+          </ul>
+        </Trouble>
+      )}
+      {saved.file && (
+        <details>
+          <summary>The finished video, {size(saved.bytes)}</summary>
+          <video
+            className="screen"
+            controls
+            preload="metadata"
+            aria-label="The highlight"
+            src={media(v.id, saved.file, Math.round(saved.at))}
+          />
+          {saved.credit && <Words words={[saved.credit]} />}
+        </details>
+      )}
+      {saved.music && (
+        <label className="tick">
+          <input
+            type="checkbox"
+            checked={music}
+            onChange={(e) => {
+              edit.change({ music: e.target.checked });
+            }}
+          />
+          <span>With the music of the film</span>
+        </label>
+      )}
+      <Clips
+        v={v}
+        cut={cut}
+        set={set}
+        show={(id) => {
+          const at = p.placed.find((x) => x.id === id);
+          if (at) p.show({ kind: 'film', at: at.from });
+        }}
+      />
+    </>
+  );
+}
+
+function Clips({
+  v,
+  cut,
+  set,
+  show,
+}: {
+  v: FlightView;
+  cut: Cut;
+  set: (to: Cut) => void;
+  show: (id: string) => void;
+}) {
+  const end = (which: 'intro' | 'outro', to: Partial<Bookend>) => {
+    set({ ...cut, [which]: { ...cut[which], ...to } });
+  };
+  return (
+    <ol className="stack" aria-label="Clips of the highlight">
+      <Clip
+        v={v}
+        name="Opening"
+        c={cut.intro}
+        needed
+        show={() => {
+          show('intro');
+        }}
+        set={(to) => {
+          end('intro', to);
+        }}
+      />
+      {cut.clips.map((c, i) => (
+        <Clip
+          key={c.id}
+          v={v}
+          name={`Clip ${i + 1}`}
+          c={c}
+          show={() => {
+            show(c.id);
+          }}
+          set={(to) => {
+            set(patchClip(cut, c.id, to));
+          }}
+        >
+          {i > 0 && (
+            <Key
+              look="quiet"
+              aria-label={`Move clip ${i + 1} earlier`}
+              onClick={() => {
+                set(moveBy(cut, c.id, -1));
+              }}
+            >
+              Earlier
+            </Key>
+          )}
+          {cut.clips.length > 1 && (
+            <Key
+              look="quiet"
+              aria-label={`Leave out clip ${i + 1}`}
+              onClick={() => {
+                set(removeClip(cut, c.id));
+              }}
+            >
+              Leave out
+            </Key>
+          )}
+        </Clip>
+      ))}
+      <Clip
+        v={v}
+        name="Ending"
+        c={cut.outro}
+        needed
+        show={() => {
+          show('outro');
+        }}
+        set={(to) => {
+          end('outro', to);
+        }}
+      />
+    </ol>
+  );
+}
+
+function Clip({
+  v,
+  name,
+  c,
+  needed = false,
+  set,
+  show,
+  children,
+}: {
+  v: FlightView;
+  name: string;
+  c: { seg: string; in: number; out: number; title?: string | undefined; why?: string | undefined };
+  /** It can't be without a title. */
+  needed?: boolean;
+  set: (to: { in?: number; out?: number; title?: string }) => void;
+  show: () => void;
+  children?: React.ReactNode;
+}) {
+  return (
+    <li className="panel highlight-clip">
+      <div className="frame-pick">
+        <Still id={v.id} seg={c.seg} at={(c.in + c.out) / 2} />
+      </div>
+      <div className="stack">
+        <div className="row">
+          <h3 className="grow">
+            {name} <span className="quiet time">{clock(c.out - c.in, true)}</span>
+          </h3>
+          <Key look="quiet" aria-label={`Show ${name.toLowerCase()}`} onClick={show}>
+            Show
+          </Key>
+          {children}
+        </div>
+        {c.why && <p>{c.why}</p>}
+        <TextField
+          label="Title on the picture"
+          value={c.title ?? ''}
+          max={80}
+          needed={needed}
+          set={(title) => {
+            set({ title });
+          }}
+        />
+        <div className="script-place">
+          <Seconds
+            label="Starts at, in seconds"
+            value={c.in}
+            max={Math.max(0, c.out - 1)}
+            set={(s) => {
+              set({ in: s ?? 0 });
+            }}
+          />
+          <Seconds
+            label="Ends at, in seconds"
+            value={c.out}
+            max={v.takes.find((t) => t.seg === c.seg)?.seconds ?? c.out}
+            set={(s) => {
+              if (s !== null) set({ out: s });
+            }}
+          />
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function Ask({ v, again }: { v: FlightView; again: boolean }) {
+  const [text, setText] = useState('');
+  const ask = useDo(v.id);
+  const busy = isOn(useJob(v.id)) || ask.isPending || !v.cut;
+  return (
+    <Panel title={again ? 'Another highlight' : 'The best of it'}>
+      <p>
+        Claude cuts the strongest moments of all the footage to one or two minutes.
+        {again && ' The new one takes the place of this one, with your changes to it.'}
+      </p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          ask.mutate({ kind: 'highlight', text });
+        }}
+      >
+        <Field label="What must be in it? You can leave this empty">
+          <input
+            value={text}
+            maxLength={500}
+            placeholder="The turn over the bay"
+            onChange={(e) => {
+              setText(e.target.value);
+            }}
+          />
+        </Field>
+        <Key type="submit" {...(again ? {} : { look: 'main' as const })} disabled={busy}>
+          {again ? 'Ask Claude again' : 'Ask Claude'}
+        </Key>
+      </form>
+      {ask.error && <Trouble>{errorText(ask.error)}</Trouble>}
+      <Usual of={[{ kind: 'Highlight' }]} />
+    </Panel>
+  );
+}

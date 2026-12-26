@@ -1,0 +1,15 @@
+# 0017: A highlight is a second cut
+
+The flight in one or two minutes, for the places where nobody watches the whole film.
+
+- **It is an ordinary cut**, so the same rules and the edit engine check it, Claude is asked in the same way as for the first
+  cut (`askCut`), and `edit.mjs` renders it. Nothing about it touches the film's cut.
+- **Shots set up for the film may be shortened in it.** They are listed in its `dropShots`, so the engine lets them go.
+- **It is edited on a page of its own**, not in the cutting room: titles, edges, order, and what to leave out. That is enough
+  for ten clips. It plays with the cutting room's player.
+- **There is one.** Another takes its place, with the user's changes, and the page says so before. The video stays until a new
+  one is made.
+- **It has the film's music in front**, as a Short does ([0016](0016-shorts.md)), and neither effects nor narration.
+
+It is in `studio/highlight.json`, the video is `shorts/highlight.mp4`. The studio skill writes a `highlight.mp4` beside the
+film: that one is the user's, and is never replaced.

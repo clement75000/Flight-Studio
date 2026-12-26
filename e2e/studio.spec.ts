@@ -417,6 +417,19 @@ test('from the first start to the publish kit', async ({ page }) => {
   await third.getByRole('button', { name: /^Delete/ }).click();
   await third.getByRole('button', { name: 'Yes, delete it' }).click();
   await expect(third).toHaveCount(0);
+  // The highlight: a cut of its own, played before it is made.
+  await page.getByRole('button', { name: 'Highlight', exact: true }).click();
+  await page.getByRole('button', { name: 'Ask Claude', exact: true }).click();
+  const best = page.getByRole('list', { name: 'Clips of the highlight' });
+  await expect(best.getByRole('listitem')).toHaveCount(5);
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await best.getByRole('button', { name: 'Leave out clip 3' }).click();
+  await expect(best.getByRole('listitem')).toHaveCount(4);
+  await inThemes(page, '08h-highlight');
+  await page.getByRole('button', { name: 'Make the video', exact: true }).click();
+  await expect(page.getByText('The video is up to date')).toBeVisible();
+  await shot(page, '08i-highlight-made');
   await page.getByRole('link', { name: 'Publish' }).click();
   await expect(page.getByText('This is your latest cut.')).toBeVisible();
   await page.getByRole('button', { name: 'Make the publish kit' }).click();
@@ -512,6 +525,7 @@ for (const [name, width, height] of [
       `${flight}/sound?part=effects`,
       `${flight}/sound?part=narration`,
       `${flight}/shorts`,
+      `${flight}/shorts?part=highlight`,
       `${flight}/publish`,
     ]) {
       await page.goto(path);

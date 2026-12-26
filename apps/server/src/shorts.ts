@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { z } from 'zod';
 import {
   filmBytes,
   layoutShort,
@@ -17,16 +16,12 @@ import {
 } from '@flight-studio/core';
 import { framingSheets, renderShort, type Step } from '@flight-studio/media';
 import { readJson, writeWhole, type Config } from './config';
-import { bytes, type Flights } from './flights';
+import type { Flights } from './flights';
+import type { MadeVideos } from './made';
 import { Refused } from './refused';
 import { noRoom, roomFor } from './room';
 import type { Sound } from './sound';
 
-/** What each finished video was made of, by the Short's id. */
-const madeSchema = z.record(
-  z.string(),
-  z.object({ key: z.string(), credit: z.string(), bytes: z.number() }),
-);
 const fileOf = (id: string) => `shorts/short-${Number(id)}.mp4`;
 
 /** Vertical Shorts: stories of their own from the footage of a flight (ADR 0016). */
@@ -35,6 +30,7 @@ export class Shorts {
     private readonly config: Config,
     private readonly flights: Flights,
     private readonly sound: Sound,
+    private readonly made: MadeVideos,
   ) {}
   private path(id: string, name: string): string {
     return join(this.flights.folder(id), 'studio', name);
@@ -42,10 +38,6 @@ export class Shorts {
   all(id: string): All {
     const r = shortsSchema.safeParse(readJson(this.path(id, 'shorts.json')) ?? {});
     return r.success ? r.data : shortsSchema.parse({});
-  }
-  private made(id: string): z.infer<typeof madeSchema> {
-    const r = madeSchema.safeParse(readJson(this.path(id, 'shorts-made.json')));
-    return r.success ? r.data : {};
   }
   private keep(id: string, all: All): void {
     writeWhole(this.path(id, 'shorts.json'), JSON.stringify(all, null, 2));
@@ -59,11 +51,7 @@ export class Shorts {
   }
   /** Deletes a Short, with the video that was made of it. */
   remove(id: string, short: string): void {
-    const { [short]: was, ...made } = this.made(id);
-    if (was) {
-      rmSync(join(this.flights.folder(id), fileOf(short)), { force: true });
-      writeWhole(this.path(id, 'shorts-made.json'), JSON.stringify(made));
-    }
+    this.made.remove(id, short, fileOf(short));
     this.keep(id, { list: this.all(id).list.filter((s) => s.id !== short) });
   }
   /** Adds Claude's. The ones that are there stay as they are. */
@@ -73,7 +61,7 @@ export class Shorts {
     // Never the name of a video that is there.
     const next = (): string => {
       do last++;
-      while (existsSync(join(this.flights.folder(id), fileOf(String(last)))));
+      while (this.made.has(id, fileOf(String(last))));
       return String(last);
     };
     this.keep(id, { list: [...list, ...ideas.map((s) => ({ ...s, id: next() }))] });
@@ -95,22 +83,13 @@ export class Shorts {
     const v = this.flights.view(id);
     const takes = this.takes(v);
     const shorts = this.all(id);
-    const made = this.made(id);
     const stamp = this.sound.stamp(id);
     return {
       shorts,
-      views: shorts.list.map((s) => {
-        const file = join(v.folder, fileOf(s.id));
-        const m = made[s.id];
-        const there = m !== undefined && existsSync(file);
-        return {
-          ...{ id: s.id, seconds: shortSeconds(s, takes), problems: shortProblems(s, takes) },
-          file: there ? fileOf(s.id) : null,
-          at: there ? statSync(file).mtimeMs : 0,
-          current: there && m.key === this.key(s, stamp) && m.bytes === bytes(file),
-          credit: there ? m.credit : '',
-        };
-      }),
+      views: shorts.list.map((s) => ({
+        ...{ id: s.id, seconds: shortSeconds(s, takes), problems: shortProblems(s, takes) },
+        ...this.made.view(id, s.id, fileOf(s.id), this.key(s, stamp)),
+      })),
       apps: takes.filter((t) => t.app).map((t) => t.seg),
       music: stamp !== '',
     };
@@ -152,29 +131,18 @@ export class Shorts {
     const key = this.key(s, laid?.stamp ?? '');
     const file = this.path(v.id, 'short.json');
     writeWhole(file, JSON.stringify(shortSpec(s), null, 2));
-    let made = this.path(v.id, 'short-render.mp4');
+    const picture = this.path(v.id, 'short-render.mp4');
     const app = s.clips.some((c) => c.layout === 'split');
     const t = this.config.tools;
-    await renderShort(t, v.folder, file, made, { clips: s.clips.length, app, name: s.name }, step);
-    let credit = '';
-    if (laid) {
-      const picture = made;
-      made = this.path(v.id, 'mix.mp4');
-      credit = await this.sound.under(v, layoutShort(s, takes), laid, picture, made, step);
-      rmSync(picture, { force: true });
-    }
-    mkdirSync(join(v.folder, 'shorts'), { recursive: true });
-    const out = join(v.folder, fileOf(s.id));
-    try {
-      renameSync(made, out);
-    } catch {
-      throw new Error(
-        `The Short is made, but ${fileOf(s.id)} is open in another program. Close it and try again.`,
-      );
-    }
-    writeWhole(
-      this.path(v.id, 'shorts-made.json'),
-      JSON.stringify({ ...this.made(v.id), [s.id]: { key, credit, bytes: bytes(out) } }),
+    await renderShort(
+      t,
+      v.folder,
+      file,
+      picture,
+      { clips: s.clips.length, app, name: s.name },
+      step,
     );
+    const placed = layoutShort(s, takes);
+    await this.made.finish(v, { name: s.id, file: fileOf(s.id), key, picture, placed, laid }, step);
   }
 }

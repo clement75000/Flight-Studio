@@ -1,5 +1,6 @@
 import {
   FITS,
+  HIGHLIGHT,
   filmSeconds,
   layout,
   mayPropose,
@@ -201,6 +202,31 @@ ${wants(style, brief)}${RULES}
 ${facts}
 
 ${cutText(cut, camera)}`;
+}
+
+/** A short film of a flight, for the places where nobody watches the long one. */
+export function highlightPrompt(
+  words: string,
+  { facts, cut, camera, style, brief, sheets }: Around,
+): string {
+  return `You are the editor of a flight film made in Microsoft Flight Simulator. The film is cut. Now make its highlight: a film of its own of 60 to ${HIGHLIGHT.most} seconds, for people who will never watch the long one.
+
+${words ? `THE PILOT ASKS: ${JSON.stringify(words)}\n\n` : ''}${wants(style, brief)}${sheetsText(sheets)}
+How it is made:
+- The intro is the strongest exterior of the flight, 4 to 6 s, and its title makes one want to know more. The outro is a calm one, 4 to 6 s.
+- Between them 6 to 12 clips of 3 to 10 s: four to six moments that matter, always with the takeoff and the landing when they were filmed. Next to each, about 5 s of the best camera move around the aircraft in that part of the flight.
+- An excerpt starts just before its moment and ends just after it. Movement in every clip. Never two alike beside each other.
+- It may use any footage, also what the film leaves out.
+
+${RULES}
+Two of these rules are different here. Rule 4 does not count: a LOCKED shot may be cut to its best seconds. The lengths in rule 2 are the ones above.
+
+${facts}
+
+THE FILM IT BELONGS TO:
+${cutText(cut, camera)}
+
+Answer with what it tells in one or two plain sentences for the pilot, and its cut. "why" says in one short sentence what each clip brings.`;
 }
 
 /** Vertical Shorts from the footage of a flight. The rules are the studio skill's (references/flight-cut.md). */

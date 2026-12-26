@@ -14,3 +14,4 @@ export * from './sound';
 export * from './narration';
 export * from './effects';
 export * from './shorts';
+export * from './highlight';

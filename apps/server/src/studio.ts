@@ -21,6 +21,9 @@ import {
   findingSchema,
   forEngine,
   effectIdeasSchema,
+  highlightLength,
+  HIGHLIGHT,
+  filmSeconds,
   framesSchema,
   shortIdeasSchema,
   shortProblems,
@@ -78,6 +81,7 @@ import {
   flightFacts,
   effectsPrompt,
   framingPrompt,
+  highlightPrompt,
   shortsAgainPrompt,
   shortsPrompt,
   musicPrompt,
@@ -94,6 +98,8 @@ import { Refused, said } from './refused';
 import { Effects } from './effects';
 import { Narration } from './narration';
 import { checkRoom } from './room';
+import { Highlight } from './highlight';
+import { MadeVideos } from './made';
 import { Shorts } from './shorts';
 import { Sound } from './sound';
 import { freeable, removeFiles } from './storage';
@@ -152,6 +158,7 @@ export class Studio {
   readonly effects: Effects;
   readonly narration: Narration;
   readonly shortFilms: Shorts;
+  readonly highlights: Highlight;
   constructor(
     private readonly config: Config,
     private readonly flights: Flights,
@@ -159,7 +166,9 @@ export class Studio {
     this.sound = new Sound(config, flights);
     this.effects = new Effects(config, flights, this.sound);
     this.narration = new Narration(config, flights);
-    this.shortFilms = new Shorts(config, flights, this.sound);
+    const made = new MadeVideos(flights, this.sound);
+    this.shortFilms = new Shorts(config, flights, this.sound, made);
+    this.highlights = new Highlight(config, flights, this.sound, made);
     flights.laidOn = (id) =>
       together(this.sound.stamp(id), this.effects.stamp(id), this.narration.stamp(id));
   }
@@ -337,16 +346,59 @@ export class Studio {
   /** Claude's first cut, checked by the edit engine and sent back until it passes. */
   async firstCut(id: string, wish: string, step: Step, talk: Talk): Promise<void> {
     const { dir, v, facts } = this.ready(id);
-    const t = this.config.tools;
     const sheets = await this.makeSheets(dir, v.takes, step);
+    const text = firstCutPrompt(facts, sheets, wish.slice(0, 2000), this.config.settings.style);
+    const ways = { what: 'First cut', best: v.best, wrong: () => '' };
+    const { story, cut } = await this.askCut(v, text, ways, step, talk);
+    this.flights.saveCut(id, cut, null);
+    this.flights.setMeta(id, { story, held: '', fresh: false });
+    for (const f of ['proposal.json', 'rejected.json', 'critique.json'])
+      rmSync(join(dir, 'studio', f), { force: true });
+  }
+  /** A short film beside the film, with a cut of its own. It takes the place of the one before. */
+  async highlight(id: string, words: string, step: Step, talk: Talk): Promise<void> {
+    const { v, around } = this.withCut(id);
+    const text = highlightPrompt(words.slice(0, 2000), around);
+    const ways = {
+      ...{ what: 'Highlight', best: [] },
+      drop: v.best.map((b) => b.id),
+      // One that is too short may be all the footage gives.
+      wrong: (cut: Cut) =>
+        filmSeconds(cut, cameraOf(v.takes)) > HIGHLIGHT.most ? highlightLength(cut, v) : '',
+    };
+    const { story, cut } = await this.askCut(v, text, ways, step, talk);
+    this.highlights.put(id, { story, music: true, cut });
+  }
+  renderHighlight(id: string, step: Step): Promise<void> {
+    return this.highlights.render(id, (dir, cut) => this.engineCut(dir, cut), step);
+  }
+
+  /** Asks for a whole cut, and sends it back until our rules and the edit engine let it pass. */
+  private async askCut(
+    v: FlightView,
+    first: string,
+    ways: {
+      readonly what: string;
+      /** Shots that must stay whole. */
+      readonly best: FlightView['best'];
+      /** Shots that need not. */
+      readonly drop?: string[];
+      /** What else is wrong with it. */
+      readonly wrong: (cut: Cut) => string;
+    },
+    step: Step,
+    talk: Talk,
+  ): Promise<{ story: string; cut: Cut }> {
+    const dir = v.folder;
     const lengths = Object.fromEntries(v.takes.map((x) => [x.seg, x.seconds]));
-    let text = firstCutPrompt(facts, sheets, wish.slice(0, 2000), this.config.settings.style);
+    const file = join(dir, 'studio', 'candidate.json');
+    let text = first;
     let session: Session | undefined;
     let problems = '';
     for (let n = 1; n <= TRIES; n++) {
       const a = await ask(this.config, dir, {
-        flight: id,
-        what: n === 1 ? 'First cut' : 'First cut, corrected',
+        flight: v.id,
+        what: n === 1 ? ways.what : `${ways.what}, corrected`,
         text,
         may: 'look',
         schema: firstCutSchema,
@@ -361,34 +413,28 @@ export class Studio {
       else {
         const { story, ...edl } = got.data;
         talk.say(cutWords(story, edl.clips));
-        const cut = withIds(edlSchema.parse({ logo: false, ...edl }));
-        problems = checkCut(cut, lengths, v.best)
-          .map((p) => `${p.clip ?? ''} ${p.text}`.trim())
+        const drop = ways.drop ? { dropShots: ways.drop } : {};
+        const cut = withIds(edlSchema.parse({ logo: false, ...edl, ...drop }));
+        problems = [
+          ...checkCut(cut, lengths, ways.best).map((p) => `${p.clip ?? ''} ${p.text}`.trim()),
+          ways.wrong(cut),
+        ]
+          .filter(Boolean)
           .join('\n');
         if (!problems) {
-          const file = join(dir, 'studio', 'candidate.json');
           writeWhole(file, JSON.stringify(cut, null, 2));
           step.say('The edit engine checks the cut', null);
           try {
-            await planCut(
-              t,
-              dir,
-              file,
-              v.takes.some((x) => x.hasApp),
-              step.signal,
-            );
+            const app = v.takes.some((x) => x.hasApp);
+            await planCut(this.config.tools, dir, file, app, step.signal);
           } catch (e) {
             if (step.signal.aborted) throw e;
             problems = said(e);
+          } finally {
+            rmSync(file, { force: true });
           }
         }
-        if (!problems) {
-          this.flights.saveCut(id, cut, null);
-          this.flights.setMeta(id, { story, held: '', fresh: false });
-          for (const f of ['proposal.json', 'rejected.json', 'critique.json', 'candidate.json'])
-            rmSync(join(dir, 'studio', f), { force: true });
-          return;
-        }
+        if (!problems) return { story, cut };
       }
       text = againPrompt(problems);
       if (n < TRIES) talk.again(`The edit engine refused this cut:\n${problems.slice(0, 1500)}`);
