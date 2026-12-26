@@ -98,6 +98,12 @@ export function Inspector({
   return (
     <Panel title={clipName(v, clip)} className="inspector">
       {clip.why && <p>{clip.why}</p>}
+      {p.placed.find((x) => x.id === clip.id)?.parts.length === 0 && (
+        <p>
+          The film leaves this clip out: the camera changes before any shot in it has lasted a
+          second. Make it longer, or remove it.
+        </p>
+      )}
       {notes}
       <Text
         label="Title"

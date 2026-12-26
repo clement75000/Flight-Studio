@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { cutSeconds, edlSchema, withIds, type Cut } from './edl';
+import { edlSchema, withIds, type Cut } from './edl';
+import { filmSeconds, type CameraChanges } from './film';
 
 /** A take's or segment's name: part of file names, so never a path. */
 export const SEGMENT = /^[A-Za-z0-9][\w.-]{0,100}$/;
@@ -325,9 +326,9 @@ export interface CutFound {
   readonly clips: number;
   readonly seconds: number;
 }
-export const cutFound = (cut: Cut): CutFound => ({
+export const cutFound = (cut: Cut, camera: CameraChanges): CutFound => ({
   clips: cut.clips.length,
-  seconds: cutSeconds(cut),
+  seconds: filmSeconds(cut, camera),
 });
 
 /** What is remembered of a cut that was brought in, in studio/cut-from.json. */

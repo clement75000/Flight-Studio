@@ -92,7 +92,7 @@ it('opens a folder with its cut, plays what came along, and renders it', async (
   const dir = session('north');
   const before = everything(dir);
   expect((await s.call('POST', '/api/inspect', { path: dir })).body).toMatchObject({
-    cut: { clips: 2, seconds: 12 },
+    cut: { clips: 2, seconds: 10.4 },
     trouble: '',
     films: ['final-music.mp4'],
   });
@@ -147,7 +147,7 @@ it('brings it into a flight that is open already, and gives the old cut back', a
   const id = await open(dir, false);
   let v = await settled(id);
   expect(v.cut).toBeNull();
-  expect((await origin(id)).offer).toEqual({ clips: 2, seconds: 12, again: false });
+  expect((await origin(id)).offer).toEqual({ clips: 2, seconds: 10.4, again: false });
   expect((await s.run(id, 'cut')).error).toBe('');
   v = await s.view(id);
   const mine = v.cut;

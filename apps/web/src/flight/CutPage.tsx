@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import {
   checkCut,
-  cutSeconds,
   moveBy,
   removeClip,
   split,
@@ -151,7 +150,7 @@ function useKeys(v: FlightView, cut: Cut, p: Player) {
 }
 
 function Room({ v, cut }: { v: FlightView; cut: Cut }) {
-  const p = useCutPlayer(v.id, cut);
+  const p = useCutPlayer(v, cut);
   useKeys(v, cut, p);
   const { cut: past, save, error, undo, redo, takeTheirs, pane, show } = useEditor();
   const problems = checkCut(
@@ -208,7 +207,7 @@ function Room({ v, cut }: { v: FlightView; cut: Cut }) {
             <span className="time">
               {p.where.kind === 'film' ? (
                 <>
-                  {clock(p.where.at)} of {clock(cutSeconds(cut))}
+                  {clock(p.where.at)} of {clock(p.seconds)}
                 </>
               ) : (
                 <>Raw footage {clock(p.where.at)}</>

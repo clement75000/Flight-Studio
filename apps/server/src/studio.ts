@@ -30,6 +30,7 @@ import {
   type Kit,
   type Move,
   type NextPlan,
+  cameraOf,
 } from '@flight-studio/core';
 import {
   contactSheets,
@@ -48,6 +49,7 @@ import {
 import { brought, cameAlong, giveUp, setBrought } from './bring-cut';
 import { NEXT, type Chats } from './chats';
 import { ask, type Session, type Talk } from './claude';
+import { cameraChanges } from './camera';
 import { readJson, writeWhole, type Config } from './config';
 import { readLines, type Flights } from './flights';
 import {
@@ -244,21 +246,11 @@ export class Studio {
   }
   /** The file the edit engine reads: the cut itself, unless it has a title sequence to explain. */
   private engineCut(dir: string, cut: Cut): string {
-    const next = forEngine(cut, (seg) => this.changesIn(dir, seg));
+    const next = forEngine(cut, (seg) => cameraChanges(dir, seg));
     if (next === cut) return join(dir, 'edl.json');
     const file = join(dir, 'studio', 'engine.json');
     writeWhole(file, JSON.stringify(next, null, 2));
     return file;
-  }
-  private changesIn(dir: string, seg: string): number[] {
-    const r = z
-      .object({ cuts: z.array(z.number()) })
-      .safeParse(readJson(join(dir, 'segments', `${seg}.game.mp4.cuts.json`)));
-    return r.success ? r.data.cuts : [];
-  }
-
-  private cameraCuts(dir: string, v: FlightView): Record<string, number[]> {
-    return Object.fromEntries(v.takes.map((t) => [t.seg, this.changesIn(dir, t.seg)]));
   }
   private ready(id: string): { dir: string; v: FlightView; facts: string } {
     const v = this.flights.view(id);
@@ -269,12 +261,12 @@ export class Studio {
       );
     if (v.takes.length === 0 || v.takes.some((t) => !t.ready))
       throw new Refused(409, 'The footage is not ready yet.');
-    return { dir: v.folder, v, facts: flightFacts(v, this.cameraCuts(v.folder, v)) };
+    return { dir: v.folder, v, facts: flightFacts(v, cameraOf(v.takes)) };
   }
   private withCut(id: string) {
     const r = this.ready(id);
     if (!r.v.cut) throw new Refused(409, 'Make a first cut before this.');
-    return { ...r, cut: r.v.cut };
+    return { ...r, cut: r.v.cut, camera: cameraOf(r.v.takes) };
   }
 
   /** Claude's first cut, checked by the edit engine and sent back until it passes. */
@@ -402,11 +394,11 @@ export class Studio {
   }
 
   async note(id: string, note: string, step: Step, talk: Talk): Promise<void> {
-    const { dir, facts, cut } = this.withCut(id);
+    const { dir, facts, cut, camera } = this.withCut(id);
     const a = await ask(this.config, dir, {
       flight: id,
       what: 'Note to the editor',
-      text: notePrompt(facts, cut, note.slice(0, 4000)),
+      text: notePrompt(facts, cut, camera, note.slice(0, 4000)),
       may: 'none',
       schema: proposalSchema,
       step,
@@ -437,6 +429,7 @@ export class Studio {
     const dir = chats.home(id);
     const flight = id === NEXT ? null : this.ready(id);
     const cut = flight?.v.cut ?? null;
+    const camera = cameraOf(flight?.v.takes ?? []);
     const sheets = flight && home === 'flight' ? this.sheets(dir) : [];
     const on = fresh ? null : session;
     const before =
@@ -446,8 +439,14 @@ export class Studio {
       flight: id,
       what: kind === 'question' && !before ? 'Question' : 'Reply in a chat',
       text: on
-        ? replyPrompt(kind, words, cut)
-        : talkPrompt(kind, words, { facts: flight?.facts ?? '', cut, sheets, before }),
+        ? replyPrompt(kind, words, cut, camera)
+        : talkPrompt(kind, words, {
+            facts: flight?.facts ?? '',
+            cut,
+            camera,
+            sheets,
+            before,
+          }),
       may: sheets.length ? 'look' : 'none',
       book: dir,
       step,
@@ -471,11 +470,11 @@ export class Studio {
   }
 
   async critic(id: string, step: Step, talk: Talk): Promise<void> {
-    const { dir, facts, cut } = this.withCut(id);
+    const { dir, facts, cut, camera } = this.withCut(id);
     const a = await ask(this.config, dir, {
       flight: id,
       what: 'Critic',
-      text: criticPrompt(facts, cut),
+      text: criticPrompt(facts, cut, camera),
       may: 'none',
       schema: critiqueSchema,
       step,

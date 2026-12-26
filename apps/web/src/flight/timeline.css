@@ -27,6 +27,12 @@
   flex: none;
   padding-inline-end: 2px;
 }
+/* Not in the film, so it takes no room in it, but it can still be found. */
+.clip.left-out {
+  z-index: var(--layer-raised);
+  min-width: var(--space-2);
+  margin-inline: calc(var(--space-2) / -2);
+}
 .clip button {
   display: grid;
   align-content: start;
@@ -68,7 +74,12 @@
   flex: none;
   background-repeat: no-repeat;
 }
+.waves {
+  display: flex;
+  overflow: hidden;
+}
 .wave {
+  flex: none;
   height: 20px;
   background-repeat: no-repeat;
   filter: var(--wave);

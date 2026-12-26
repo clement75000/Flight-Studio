@@ -3,13 +3,11 @@ import {
   applyOps,
   checkCut,
   commit,
-  cutSeconds,
   describeOp,
   detectPhases,
   edlSchema,
   history,
   insertAfter,
-  layout,
   letGo,
   momentsOf,
   moveBy,
@@ -227,16 +225,6 @@ describe('the cut', () => {
       'n',
     );
     expect('title' in patchClip(cut(), 'c2', { title: undefined }).clips[1]!).toBe(false);
-  });
-  it('measures the film', () => {
-    expect(cutSeconds(cut())).toBe(55);
-    expect(layout(cut()).map((p) => [p.id, p.from, p.to])).toEqual([
-      ['intro', 0, 10],
-      ['c1', 10, 15],
-      ['c2', 15, 35],
-      ['c3', 35, 45],
-      ['outro', 45, 55],
-    ]);
   });
   it('checks the engine’s rules', () => {
     expect(checkCut(cut(), { a: 100 }, [])).toEqual([]);

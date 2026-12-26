@@ -51,6 +51,8 @@ function edited(): void {
         { seg, in: 12, out: 16, phase: 'Climb', title: 'Over the bay' },
         { seg, in: 16, out: 90, title: 'Long view' },
       ],
+      // The camera changes twice in the second clip, half a second apart.
+      cuts: { [seg]: { add: [8, 8.5] } },
       outro: { seg: 'closing', in: 0, out: 3, title: 'THANK YOU', drawn: true },
     }),
   );
@@ -171,6 +173,19 @@ test('goes on with a cut made elsewhere', async ({ page }) => {
   await page.getByRole('button', { name: 'Replace my cut' }).click();
   await page.getByRole('link', { name: 'Cut', exact: true }).click();
   await expect(clips).toHaveCount(4);
+
+  // The film is as long as its render: clips overlap in the dissolves, and the short shot is left out.
+  const place = page.getByLabel('Place in the film');
+  const seconds = Number(await place.getAttribute('max'));
+  expect(Math.abs(seconds - 11.5)).toBeLessThan(0.2);
+  await shot(page, 'length');
+  await place.fill('5');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect
+    .poll(async () => Number(await place.inputValue()), { timeout: 15_000 })
+    .toBeGreaterThan(seconds - 0.2);
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+
   await note.getByRole('button', { name: 'Put my cut back' }).click();
   await expect(clips).toHaveCount(6);
   expect(errors).toEqual([]);

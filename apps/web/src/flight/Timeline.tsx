@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import {
-  cutSeconds,
+  takeTime,
   THUMB,
   trim,
   type Cut,
@@ -44,7 +44,7 @@ export function Timeline({
       o.disconnect();
     };
   }, []);
-  const total = cutSeconds(cut);
+  const total = p.seconds;
   const pps = (Math.max(200, width - 4) / Math.max(1, total)) * zoom;
   const top = useMemo(() => Math.max(1, ...v.profile.map((x) => x.alt)), [v.profile]);
   const pencil = new Set((v.proposal?.ops ?? []).flatMap((o) => ('clip' in o ? [o.clip] : [])));
@@ -141,7 +141,7 @@ function ClipBlock({
   const edit = useEditor((s) => s.edit);
   const take = v.takes.find((t) => t.seg === c.clip.seg);
   const w = (c.to - c.from) * pps;
-  const speed = (c.clip.out - c.clip.in) / Math.max(0.01, c.to - c.from);
+  const speed = typeof c.clip['speed'] === 'number' ? c.clip['speed'] : 1;
   const points = v.profile.filter((x) => x.seg === c.clip.seg);
   const locked = v.best.find(
     (b) => b.seg === c.clip.seg && b.t0 >= c.clip.in - 1 && b.t1 <= c.clip.out + 1,
@@ -153,7 +153,7 @@ function ClipBlock({
     ? Array.from({ length: Math.min(80, Math.ceil(w / TILE.w)) }, (_, i) =>
         Math.min(
           (take.thumbs?.count ?? 1) - 1,
-          Math.floor((c.clip.in + ((i + 0.5) * TILE.w * speed) / pps) / every),
+          Math.floor(takeTime(c, c.from + ((i + 0.5) * TILE.w) / pps) / every),
         ),
       )
     : [];
@@ -181,14 +181,14 @@ function ClipBlock({
   });
   return (
     <li
-      className={`clip ${selected ? 'selected' : ''} ${pencil ? 'pencil' : ''}`}
+      className={`clip ${c.parts.length ? '' : 'left-out'} ${selected ? 'selected' : ''} ${pencil ? 'pencil' : ''}`}
       style={{ width: w }}
     >
       <button
         type="button"
         aria-pressed={selected}
         onClick={choose}
-        aria-label={`${name}, ${clock(c.from)} to ${clock(c.to)}${locked ? ', holds a shot you set up' : ''}${problem ? ', has a problem' : ''}${pencil ? ', Claude proposes a change' : ''}`}
+        aria-label={`${name}, ${clock(c.from)} to ${clock(c.to)}${locked ? ', holds a shot you set up' : ''}${c.parts.length ? '' : ', left out of the film'}${problem ? ', has a problem' : ''}${pencil ? ', Claude proposes a change' : ''}`}
       >
         <span className="clip-name">
           {problem && <b className="sign">!</b>}
@@ -209,14 +209,20 @@ function ClipBlock({
             />
           ))}
         </span>
-        <span
-          className="wave"
-          style={{
-            backgroundImage: `url("${media(v.id, `studio/takes/${c.clip.seg}.wave.png`)}")`,
-            backgroundSize: `${((take?.seconds ?? 0) / speed) * pps}px 100%`,
-            backgroundPosition: `-${(c.clip.in / speed) * pps}px 0`,
-          }}
-        />
+        <span className="waves">
+          {c.parts.map((x) => (
+            <span
+              key={x.in}
+              className="wave"
+              style={{
+                width: (x.to - x.from) * pps,
+                backgroundImage: `url("${media(v.id, `studio/takes/${c.clip.seg}.wave.png`)}")`,
+                backgroundSize: `${((take?.seconds ?? 0) / speed) * pps}px 100%`,
+                backgroundPosition: `-${(x.in / speed) * pps}px 0`,
+              }}
+            />
+          ))}
+        </span>
         <Profile points={points} from={c.clip.in} to={c.clip.out} top={top} />
       </button>
       {selected && !end && (

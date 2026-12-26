@@ -1,7 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
-  layout,
   notShown,
   type Cut,
   type FlightView,
@@ -156,7 +155,7 @@ export function BroughtNote({
                           p.pause();
                           p.show({
                             kind: 'film',
-                            at: layout(cut).find((c) => c.id === id)?.from ?? 0,
+                            at: p.placed.find((c) => c.id === id)?.from ?? 0,
                           });
                         }}
                       >

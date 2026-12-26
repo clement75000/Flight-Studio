@@ -1,7 +1,8 @@
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
-  cutSeconds,
+  cameraOf,
+  filmSeconds,
   roomState,
   prepareNeed,
   renderNeed,
@@ -117,7 +118,7 @@ export async function needToPrepare(
 }
 async function needToRender(flights: Flights, id: string): Promise<Need> {
   const cut = flights.cut(id);
-  const seconds = cut ? cutSeconds(cut) : 0;
+  const seconds = cut ? filmSeconds(cut, cameraOf(flights.takes(id))) : 0;
   // The last render's working files are written over.
   const { files } = await readTree(join(flights.folder(id), 'edit'));
   return renderNeed(
