@@ -74,6 +74,8 @@ may ask about the network: allow private networks only. The page isn't encrypted
 keeps its own, so a phone can be on Night while the PC is not: its choice is at the bottom of its page.
 
 **Open footage** brings in a sim-session folder, a finished Sim-Pilot run or any video. The originals are only read.
+A folder that was already edited with the studio skill brings its cut (`edl.json`) too, with its title sequences and pictures; the
+Cut page says what doesn't carry over. For a flight that is open already, the Log page offers it. The cut you had is kept.
 
 Closing the page or the app never ends a recording. Open it again to stop.
 

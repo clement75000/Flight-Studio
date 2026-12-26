@@ -9,8 +9,15 @@ const at = z.object({ id: z.string() });
 export function storageRoutes(app: FastifyInstance, storage: Storage, events: Events): void {
   app.get('/api/storage', () => storage.view());
   app.post('/api/storage/opening', (q) => {
-    const b = parse(z.object({ path: z.string().min(1), takes: z.array(z.string()) }), q.body);
-    return storage.opening(b.path, b.takes);
+    const b = parse(
+      z.object({
+        path: z.string().min(1),
+        takes: z.array(z.string()),
+        cut: z.boolean().default(false),
+      }),
+      q.body,
+    );
+    return storage.opening(b.path, b.takes, b.cut);
   });
   app.get('/api/flights/:id/free', (q) => storage.freePlan(parse(at, q.params).id));
   app.post('/api/flights/:id/free', async (q) => {

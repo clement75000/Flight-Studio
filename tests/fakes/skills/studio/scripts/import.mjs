@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { ENCODE, duration, ffmpeg, opt } from './ff.mjs';
 
@@ -24,3 +24,7 @@ ffmpeg([
   ...ENCODE,
   join(project, 'segments', `${opt('--name')}.game.mp4`),
 ]);
+copyFileSync(
+  join(project, 'segments', `${opt('--name')}.game.mp4`),
+  join(project, 'segments', `${opt('--name')}.mp4`),
+);

@@ -18,6 +18,7 @@ import { errorText, Key, Trouble, Working } from '../shared/ui';
 import { MakeAgain } from '../storage/MakeAgain';
 
 const FAILED: Partial<Record<JobKind, string>> = {
+  import: 'What came with the cut could not be prepared',
   prepare: 'The footage could not be prepared',
   cut: 'The first cut was not made',
   note: 'The note was not answered',
@@ -123,7 +124,7 @@ function Failure({ job }: { job: Job }) {
           {canRetry && (
             <Key
               onClick={() => {
-                again.mutate({ kind: job.kind });
+                again.mutate({ kind: job.kind === 'import' ? 'prepare' : job.kind });
               }}
             >
               Try again

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   clipSeconds,
+  isDrawn,
   letGo,
   moveBy,
   patchClip,
@@ -57,19 +58,23 @@ export function Inspector({
       <Panel title={name === 'intro' ? 'Opening' : 'Ending'} className="inspector">
         {notes}
         <Text
-          label="Title"
+          label={isDrawn(end) ? 'Name in the chapters' : 'Title'}
           value={end.title}
           save={(title) => {
             if (title) set({ title });
           }}
         />
-        <Text
-          label="Line under it"
-          value={end.sub ?? ''}
-          save={(sub) => {
-            set({ sub });
-          }}
-        />
+        {isDrawn(end) ? (
+          <p className="quiet">Its title is in the picture already, so none is added.</p>
+        ) : (
+          <Text
+            label="Line under it"
+            value={end.sub ?? ''}
+            save={(sub) => {
+              set({ sub });
+            }}
+          />
+        )}
         <Edges
           key={name}
           c={end}

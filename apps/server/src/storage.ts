@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { lstat, realpath, rename, rm, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { z } from 'zod';
@@ -17,13 +18,14 @@ import {
   type StorageView,
 } from '@flight-studio/core';
 import { noBin, pretendBin, windowsBin, type Bin } from './bin';
+import { cutOf } from './bring-cut';
 import { readJson, type Config } from './config';
 import { disk, readTree, type FileOf, type Tree } from './disk';
 import type { Flights, Found } from './flights';
 import type { Jobs } from './jobs';
 import type { Recordings } from './recording';
 import { Refused } from './refused';
-import { lengthOf, noRoom, roomFor, sizeOf } from './room';
+import { lengthOf, needAlong, noRoom, roomFor, sizeOf } from './room';
 
 type Going = FileOf & { readonly kind: Again };
 interface Freeable {
@@ -294,7 +296,13 @@ export class Storage {
     }
     const along = new Set(cameWithCut(root, tree.files)?.files);
     const original = (path: string): string | null => {
-      if (along.has(path)) return local && join(local, path);
+      if (along.has(path)) {
+        const there = local && join(local, path);
+        // A segment with one file there has two names here.
+        return there && !existsSync(there)
+          ? there.replace(/(\.game)?\.mp4$/, (_, g) => (g ? '.mp4' : '.game.mp4'))
+          : there;
+      }
       const [, take = '', name = ''] = /^video\/([^/]+)\/([^/]+)$/.exec(path) ?? [];
       if (take) return local && join(local, 'video', take, name);
       const seg = /^studio\/source\/([^/]+)\.\w+$/.exec(path)?.[1];
@@ -397,8 +405,8 @@ export class Storage {
   }
 
   // Opening footage ---------------------------------------------------------------------------------
-  /** What opening these takes will write. Reads only. */
-  async opening(path: string, chosen: readonly string[]): Promise<OpeningRoom> {
+  /** What opening these takes will write, with the folder's cut or without. Reads only. */
+  async opening(path: string, chosen: readonly string[], withCut = false): Promise<OpeningRoom> {
     const found = this.flights.inspect(path);
     const here = await disk.device(this.config.library);
     let copy = 0;
@@ -424,7 +432,18 @@ export class Storage {
         };
       }),
     );
-    const need = { sure: copy, ...prepareNeed(footage) };
+    const cut = withCut ? cutOf(found.folder, found.title) : null;
+    const along =
+      cut && typeof cut !== 'string'
+        ? await needAlong(
+            this.config,
+            cut,
+            found.takes.map((t) => t.name),
+          )
+        : { copy: 0, pictures: 0, footage: [] };
+    copy += along.copy;
+    const { guess, known } = prepareNeed([...footage, ...along.footage]);
+    const need = { sure: copy, guess: guess + along.pictures, known };
     const { free, state } = await roomFor(this.config, need);
     return {
       copy,
@@ -435,8 +454,8 @@ export class Storage {
       from: disk.name(found.folder),
     };
   }
-  async mayOpen(path: string, chosen: readonly string[]): Promise<void> {
-    const r = await this.opening(path, chosen);
+  async mayOpen(path: string, chosen: readonly string[], withCut: boolean): Promise<void> {
+    const r = await this.opening(path, chosen, withCut);
     if (r.state === 'no')
       throw noRoom(
         this.config,

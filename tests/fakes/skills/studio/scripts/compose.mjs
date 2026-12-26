@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { ENCODE, ffmpeg, opt } from './ff.mjs';
 
@@ -16,5 +16,6 @@ for (const take of readdirSync(join(dir, 'video')).filter((t) => !skip.includes(
     ...ENCODE,
     join(dir, 'segments', `${take}.game.mp4`),
   ]);
+  copyFileSync(join(dir, 'segments', `${take}.game.mp4`), join(dir, 'segments', `${take}.mp4`));
   ffmpeg(['-i', join(v, 'app.mkv'), ...ENCODE, join(dir, 'segments', `${take}.pip.mp4`)]);
 }
