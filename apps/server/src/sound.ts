@@ -100,9 +100,7 @@ export class Sound {
   constructor(
     private readonly config: Config,
     private readonly flights: Flights,
-  ) {
-    flights.laidOn = (id) => this.stamp(id);
-  }
+  ) {}
 
   chosen(id: string): Chosen {
     const r = soundSchema.safeParse(

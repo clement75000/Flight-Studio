@@ -3,7 +3,7 @@
 A film can have music. The app says what to look for, and the user brings it: a file of their own, a free recording it
 found, or a piece composed on this PC. Making and mixing is the `music` skill's work; the app calls its scripts.
 
-- **Nothing is laid on a film that the user did not choose.** The choice on the Music page is what the skill calls
+- **Nothing is laid on a film that the user did not choose.** The choice on the Sound page is what the skill calls
   approval, so a whole track is composed or fitted only after it. No music is a choice too, and the one a film starts with.
 - **Everything to choose from is in the flight's `music/` folder**: `samples/`, `library/` and `own/`, the first two laid out
   as the skill does. A file dropped into `own/` by hand is as good as one sent through the page.
@@ -14,7 +14,7 @@ found, or a piece composed on this PC. Making and mixing is the `music` skill's 
 - **The picture is rendered once.** With music, the edit engine's film is kept as `studio/picture.mp4`, and another track
   or level is only another mix, and no music again is the picture as it is. The picture and the fitted track can be made again, so they are on the list of
   [0008](0008-what-may-be-deleted.md). A film without music keeps no second copy.
-- **A render keeps to the music chosen when it started.** Another choice meanwhile leaves the film behind, and it is pointed
+- **A render keeps to the music and the narration it started with.** Another choice meanwhile leaves the film behind, and it is pointed
   out as such.
 - A track that is too short, with no stretch the skill can repeat, ends in silence. The pages say where.
 - `studio/rendered.json` says what the film was made of, so a film older than its music is pointed out like one older than

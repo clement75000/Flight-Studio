@@ -7,8 +7,8 @@ import { duration, type Step, type Tools } from './prepare';
 /** The command that runs the music skill's scripts: a Python with numpy. */
 export type Python = readonly string[];
 
-/** The Python set up for music, when numpy is in it. */
-export function findMusicPython(dataDir: string): Python | null {
+/** The Python set up for music and voices, when a package is in it. */
+export function findMusicPython(dataDir: string, name: 'numpy' | 'edge_tts'): Python | null {
   const given = process.env['FS_PYTHON'];
   if (given) return given.endsWith('.mjs') ? [process.execPath, given] : [given];
   const venv = join(dataDir, 'music-venv');
@@ -20,7 +20,7 @@ export function findMusicPython(dataDir: string): Python | null {
     : existsSync(lib)
       ? readdirSync(lib).map((d) => join(lib, d, 'site-packages'))
       : [];
-  return existsSync(python) && packages.some((p) => existsSync(join(p, 'numpy'))) ? [python] : null;
+  return existsSync(python) && packages.some((p) => existsSync(join(p, name))) ? [python] : null;
 }
 
 const musicScript = (t: Tools, name: string) => join(t.skills, 'music', 'scripts', name);
@@ -29,12 +29,20 @@ export const hasMusicSkill = (skills: string): boolean =>
     existsSync(join(skills, 'music', 'scripts', f)),
   );
 /** UTF-8 whatever Windows is set to: titles have any letter, and one that can't be printed ends the script. */
-const music = (t: Tools, python: Python, name: string, args: readonly string[], step: Step) =>
-  run(python[0] ?? '', [...python.slice(1), '-I', '-X', 'utf8', musicScript(t, name), ...args], {
+export const runPython = (
+  t: Tools,
+  python: Python,
+  file: string,
+  args: readonly string[],
+  step: Step,
+): Promise<string> =>
+  run(python[0] ?? '', [...python.slice(1), '-I', '-X', 'utf8', file, ...args], {
     // The scripts look for ffmpeg on the PATH only.
     env: { PATH: `${dirname(t.ffmpeg)}${delimiter}${process.env['PATH'] ?? ''}`, FFMPEG: t.ffmpeg },
     signal: step.signal,
   });
+const music = (t: Tools, python: Python, name: string, args: readonly string[], step: Step) =>
+  runPython(t, python, musicScript(t, name), args, step);
 
 /** Short pieces to choose from, one for each style, in folders named by style and seed. */
 export async function composeSamples(

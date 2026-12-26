@@ -26,6 +26,7 @@ import { whatNow } from './log';
 const COSTS: Partial<Record<JobKind, string>> = {
   critic: 'Critic',
   music: 'Music',
+  narrate: 'Narration',
   publish: 'Publish kit',
   style: 'House style',
 };
@@ -141,7 +142,7 @@ function Head({ v }: { v: FlightView }) {
             Log
           </NavLink>
           <NavLink to={`${to}/cut`}>Cut</NavLink>
-          <NavLink to={`${to}/music`}>Music</NavLink>
+          <NavLink to={`${to}/sound`}>Sound</NavLink>
           <NavLink to={`${to}/publish`}>Publish</NavLink>
         </nav>
         <Cost v={v} />
@@ -179,7 +180,8 @@ function Failure({ job, v }: { job: Job; v: FlightView }) {
   const there = onLog && v.takes.some((t) => !t.ready && !t.freed);
   const footage = job.kind === 'import' || job.kind === 'prepare';
   const canRetry =
-    !['note', 'cut', 'music', 'samples', 'search'].includes(job.kind) && !(footage && there);
+    !['note', 'cut', 'music', 'samples', 'search', 'narrate', 'voice'].includes(job.kind) &&
+    !(footage && there);
   const now = whatNow(job, v);
   const costs = COSTS[job.kind];
   return (

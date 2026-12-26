@@ -1,0 +1,163 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link, useSearchParams } from 'react-router';
+import type { FlightView, NarrationView, SoundView } from '@flight-studio/core';
+import { blocks, call, flightUrl, isOn, keys, useDo, useJob } from '../shared/api';
+import { errorText, Trouble } from '../shared/ui';
+import { useView } from './FlightFrame';
+import { DoKey } from './KitKeys';
+import { AddOwn, Compose, Search, Suggest } from './MusicFrom';
+import { tooShort } from './music';
+import { MusicList } from './MusicList';
+import { useScript } from './narration';
+import { Script } from './Script';
+import { Quotes, Speak, Write } from './ScriptFrom';
+
+const PARTS = [
+  { id: 'music', name: 'Music' },
+  { id: 'narration', name: 'Narration' },
+] as const;
+
+/** What the film sounds like beyond the flight itself. Each part can be left out. */
+export function SoundPage() {
+  const v = useView();
+  const [params, setParams] = useSearchParams();
+  const open = params.get('part') === 'narration' ? 'narration' : 'music';
+  if (!v.cut)
+    return (
+      <div className="empty">
+        <h2>Sound comes after the cut</h2>
+        <p>Music and narration follow the film: what it shows, and how long it lasts.</p>
+        <Link className="key main" to={`/flight/${encodeURIComponent(v.id)}/cut`}>
+          Go to the cut
+        </Link>
+      </div>
+    );
+  return (
+    <>
+      <div className="tabs" role="group" aria-label="What to add">
+        {PARTS.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            aria-pressed={p.id === open}
+            onClick={() => {
+              setParams(p.id === 'music' ? {} : { part: p.id }, { replace: true });
+            }}
+          >
+            {p.name}
+          </button>
+        ))}
+      </div>
+      <Film v={v} />
+      {open === 'music' ? <Music v={v} /> : <Spoken v={v} />}
+    </>
+  );
+}
+
+const Missing = ({ what, fix }: { what: string; fix: string }) => (
+  <Trouble>
+    <strong>This needs one more thing on this PC</strong>
+    <p>{what}</p>
+    <p className="fix">{fix}</p>
+  </Trouble>
+);
+
+/** The music: ideas and places to get it from, and what there is to listen to and choose. */
+function Music({ v }: { v: FlightView }) {
+  const { data, error } = useQuery({
+    queryKey: keys.sound(v.id),
+    queryFn: () => call<SoundView>('GET', `${flightUrl(v.id)}/sound`),
+    // A file dropped into the folder is there when the user comes back to the page.
+    refetchOnWindowFocus: 'always',
+  });
+  const ask = useDo(v.id);
+  const busy = isOn(useJob(v.id)) || ask.isPending;
+  if (blocks(error, data)) return <Trouble>{errorText(error)}</Trouble>;
+  if (!data) return null;
+  return (
+    <div className="two aside">
+      <div className="stack">
+        {data.missing && (
+          <Missing
+            what="You can listen and add files, but no music can be composed, found or mixed yet."
+            fix={data.missing}
+          />
+        )}
+        <MusicList v={v} sound={data} />
+      </div>
+      <aside className="stack">
+        <Suggest
+          brief={data.brief}
+          busy={busy}
+          error={ask.error}
+          ask={(text) => {
+            ask.mutate({ kind: 'music', text });
+          }}
+        />
+        <AddOwn id={v.id} />
+        <Search
+          key={data.brief?.search.join() ?? ''}
+          id={v.id}
+          words={data.brief?.search ?? []}
+          busy={busy || data.missing !== ''}
+        />
+        <Compose id={v.id} brief={data.brief} busy={busy || data.missing !== ''} />
+      </aside>
+    </div>
+  );
+}
+
+/** What a voice says over the film, and the words on the picture. */
+function Spoken({ v }: { v: FlightView }) {
+  const { data, error } = useQuery({
+    queryKey: keys.narration(v.id),
+    queryFn: () => call<NarrationView>('GET', `${flightUrl(v.id)}/narration`),
+  });
+  if (blocks(error, data)) return <Trouble>{errorText(error)}</Trouble>;
+  return data ? <Narrated key={v.id} v={v} saved={data} /> : null;
+}
+function Narrated({ v, saved }: { v: FlightView; saved: NarrationView }) {
+  const busy = isOn(useJob(v.id));
+  const edit = useScript(v.id, saved);
+  const { n } = edit;
+  return (
+    <div className="two aside">
+      <div className="stack">
+        {n.missing && (
+          <Missing
+            what="You can write the narration, but no voice can speak it yet."
+            fix={n.missing}
+          />
+        )}
+        <Script v={v} edit={edit} />
+      </div>
+      <aside className="stack">
+        <Write id={v.id} n={n} busy={busy} />
+        <Speak id={v.id} edit={edit} busy={busy} />
+        <Quotes edit={edit} />
+      </aside>
+    </div>
+  );
+}
+
+/** Whether the film has what was chosen here, and the way to get there. */
+function Film({ v }: { v: FlightView }) {
+  const film = v.films[0];
+  if (!film) return null;
+  return (
+    <div className="verdict" role="status">
+      <p>
+        {film.current
+          ? tooShort(film) || 'The film is up to date with your choices.'
+          : 'The film does not have your last changes yet. If the cut is the same, only the sound and the captions are made again.'}
+      </p>
+      {film.current ? (
+        <Link className="key" to={`/flight/${encodeURIComponent(v.id)}/publish`}>
+          Watch the film
+        </Link>
+      ) : (
+        <DoKey id={v.id} kind="render" again main />
+      )}
+    </div>
+  );
+}

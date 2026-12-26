@@ -98,6 +98,8 @@ export type JobKind =
   | 'music'
   | 'samples'
   | 'search'
+  | 'narrate'
+  | 'voice'
   | 'chat';
 export interface Job {
   readonly id: string;
@@ -172,6 +174,8 @@ export interface FlightView extends FlightSummary {
     readonly current: boolean;
     /** Second of the film at which its music ends too early; null when it lasts, or there is none. */
     readonly musicEnds: number | null;
+    /** There is a subtitle file beside it. */
+    readonly subtitles: boolean;
   }[];
   readonly spent: Spent;
 }

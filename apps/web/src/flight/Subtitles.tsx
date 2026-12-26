@@ -1,0 +1,9 @@
+import { FileKey } from './PostList';
+
+/** Beside the film, for the site it is posted on. */
+export const Subtitles = ({ id, at }: { id: string; at: number }) => (
+  <div className="row">
+    <span className="grow">Subtitles for what is spoken, to add where you post it.</span>
+    <FileKey id={id} path="final.srt" at={at} name="the subtitles" />
+  </div>
+);

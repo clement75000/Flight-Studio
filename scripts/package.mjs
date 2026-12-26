@@ -1,13 +1,18 @@
-// Makes release/flight-studio-<version>-win-x64.zip: the built app, the official node.exe, and a shortcut to start it.
+// Makes two zips in release/ with the same files: the built app, the official node.exe, and a shortcut to start it.
+//   flight-studio-<version>-win-x64.zip   one folder, to unpack by hand
+//   flight-studio-<version>-hangar.zip    no folder around it, and hangar.json: what Hangar installs
+// `--name dev` stands for the version in the files' names.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
 import { packages } from './notices.mjs';
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
 const NODE = `v${readFileSync('.nvmrc', 'utf8').trim().replace(/^v/, '')}`;
-const name = `flight-studio-${version}-win-x64`;
+const { values } = parseArgs({ options: { name: { type: 'string', default: version } } });
+const name = `flight-studio-${values.name}-win-x64`;
 const dir = join('release', name);
 rmSync('release', { recursive: true, force: true });
 mkdirSync(dir, { recursive: true });
@@ -56,11 +61,16 @@ writeFileSync(
   ].join('\r\n'),
 );
 // Windows' own tar: Git's can't write zip files.
-execFileSync(
-  join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'),
-  ['-a', '-c', '-f', `${name}.zip`, name],
-  { cwd: 'release' },
-);
-const zip = readFileSync(join('release', `${name}.zip`));
-writeFileSync(join('release', `${name}.zip.sha256`), `${sha(zip)}  ${name}.zip\n`);
-console.log(`release/${name}.zip, ${(zip.length / 1e6).toFixed(0)} MB`);
+const pack = (file, cwd, entries) => {
+  execFileSync(
+    join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'),
+    ['-a', '-c', '-f', resolve('release', file), ...entries],
+    { cwd },
+  );
+  const zip = readFileSync(join('release', file));
+  writeFileSync(join('release', `${file}.sha256`), `${sha(zip)}  ${file}\n`);
+  console.log(`release/${file}, ${(zip.length / 1e6).toFixed(0)} MB`);
+};
+pack(`${name}.zip`, 'release', [name]);
+cpSync('hangar.json', join(dir, 'hangar.json'));
+pack(`flight-studio-${values.name}-hangar.zip`, dir, readdirSync(dir));

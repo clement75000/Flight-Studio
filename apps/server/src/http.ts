@@ -71,6 +71,7 @@ const SHOWN: Record<string, string> = {
   '.opus': 'audio/ogg',
   '.md': 'text/plain; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
+  '.srt': 'text/plain; charset=utf-8',
 };
 const CSP =
   "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -391,12 +392,23 @@ export async function appRoutes(
     critic: (id, _w, s, t) => studio.critic(id, s, t),
     style: (id, _w, s, t) => studio.learnStyle(id, s, t),
     music: (id, w, s, t) => studio.music(id, w, s, t),
+    narrate: (id, w, s, t) => studio.narrate(id, w, s, t),
     publish: (id, _w, s, t) => studio.publish(id, s, t),
   };
   app.post('/api/flights/:id/do/:kind', async (q) => {
     const { id, kind } = parse(
       at.extend({
-        kind: z.enum(['prepare', 'cut', 'note', 'critic', 'render', 'publish', 'style', 'music']),
+        kind: z.enum([
+          'prepare',
+          'cut',
+          'note',
+          'critic',
+          'render',
+          'publish',
+          'style',
+          'music',
+          'narrate',
+        ]),
       }),
       q.params,
     );
@@ -465,6 +477,38 @@ export async function appRoutes(
     app.delete('/api/remote/:id', (q) => {
       remote.forget(parse(at, q.params).id);
       return remote.view();
+    });
+    // What Hangar, which installs and starts the app, reads and asks: `docs/hangar-json.md` there. Times in seconds.
+    const forHangar = () => {
+      const { on, addresses, code, devices, problem } = remote.view();
+      return {
+        on,
+        port: remote.port,
+        error: problem || null,
+        addresses,
+        code: code && { digits: code.text, until: Math.floor(code.until / 1000) },
+        devices: devices.map((d) => ({ ...d, at: Math.floor(d.at / 1000) })),
+      };
+    };
+    app.get('/api/hangar', forHangar);
+    app.put('/api/hangar', async (q) => {
+      config.save({ remote: parse(z.object({ on: z.boolean() }), q.body).on });
+      await remote.apply();
+      events.send('state');
+      return forHangar();
+    });
+    app.post('/api/hangar', (q) => {
+      const asked = parse(
+        z.union([
+          z.strictObject({ code: z.literal(true) }),
+          z.strictObject({ remove: z.string().min(1) }),
+        ]),
+        q.body,
+      );
+      if ('code' in asked) remote.newCode();
+      else if (asked.remove === 'all') for (const d of remote.view().devices) remote.forget(d.id);
+      else remote.forget(asked.remove);
+      return forHangar();
     });
     const explorer = (what: string) => {
       if (process.platform === 'win32' && !config.mock)

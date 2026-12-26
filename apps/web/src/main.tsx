@@ -8,8 +8,8 @@ import { App } from './App';
 import { CutPage } from './flight/CutPage';
 import { FlightFrame } from './flight/FlightFrame';
 import { LogPage } from './flight/LogPage';
-import { MusicPage } from './flight/MusicPage';
 import { PublishPage } from './flight/PublishPage';
+import { SoundPage } from './flight/SoundPage';
 import { FlightsPage } from './flights/FlightsPage';
 import { RecordPage } from './record/RecordPage';
 import { SettingsPage } from './settings/SettingsPage';
@@ -36,7 +36,7 @@ if (root)
               <Route path="flight/:id" element={<FlightFrame />}>
                 <Route index element={<LogPage />} />
                 <Route path="cut" element={<CutPage />} />
-                <Route path="music" element={<MusicPage />} />
+                <Route path="sound" element={<SoundPage />} />
                 <Route path="publish" element={<PublishPage />} />
               </Route>
               <Route

@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "flight-studio",
+  "name": "Flight Studio",
+  "description": "Record your flights and edit them into films with Claude.",
+  "asset": "flight-studio-*-hangar.zip",
+  "run": {
+    "command": "node.exe",
+    "args": ["dist/server.js"],
+    "env": { "FS_PORT": "{port}" },
+    "port": 4480,
+    "ready": { "output": "^Flight-Studio \\S+ is running\\. Open (http://127\\.0\\.0\\.1:\\S+)" }
+  },
+  "pairing": { "path": "/api/hangar", "port": 4480 },
+  "needs": ["ffmpeg", "claude-code", "plugin:media@clement75000/Claude-Skills", "msfs?"]
+}

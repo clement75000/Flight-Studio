@@ -126,8 +126,8 @@ async function needToRender(flights: Flights, id: string): Promise<Need> {
     seconds,
     files.reduce((n, f) => n + f.bytes, 0),
   );
-  // With music, the picture is kept beside the film.
-  return flights.laidOn(id) ? { ...need, guess: need.guess + filmBytes(seconds) } : need;
+  // With something laid on it, the picture is kept, and there may be one more on the way to the film.
+  return flights.laidOn(id) ? { ...need, guess: need.guess + 2 * filmBytes(seconds) } : need;
 }
 
 export const roomFor = async (
