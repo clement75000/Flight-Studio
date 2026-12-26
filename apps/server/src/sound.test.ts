@@ -182,10 +182,48 @@ it('never adds a file through a folder that leads out of the flight', async () =
   renameSync(`${own}-kept`, own);
 });
 
-it('goes back to a film without music', async () => {
+it('says where music that is too short ends', async () => {
+  const wav = readFileSync(join(dir, (await sound()).tracks[0]!.file));
+  await send('Short song.wav', wav);
+  await choose({ music: 'own/Short song.wav', terms: { licence: 'own' } });
+  expect((await s.run(id, 'render')).error).toBe('');
+  const { musicEnds } = await film();
+  expect(musicEnds).toBeCloseTo(4, 0);
+  // One that is as short, with a part that can be repeated, lasts to the end.
+  await choose({ music: 'own/By hand.wav' });
+  expect((await s.run(id, 'render')).error).toBe('');
+  expect(await film()).toMatchObject({ current: true, musicEnds: null });
+}, 60_000);
+
+it('keeps to the music that a render started with', async () => {
+  const [mine, other] = ['own/By hand.wav', 'own/Short song.wav'];
+  const during = async (music: string | null) => {
+    const { id: job } = (await s.call<Job>('POST', `/api/flights/${id}/do/render`)).body;
+    expect((await choose({ music })).status).toBe(200);
+    return until(() =>
+      s.jobs.list.find((j) => j.id === job && !['waiting', 'running'].includes(j.state)),
+    );
+  };
+  await choose({ music: mine });
+  expect((await during(other)).error).toBe('');
+  expect(await film()).toMatchObject({ current: false });
+  await choose({ music: mine });
+  // It has no other track in it: the short one would tell where it ends.
+  expect(await film()).toMatchObject({ current: true, musicEnds: null });
+  expect((await during(null)).error).toBe('');
+  expect(await film()).toMatchObject({ current: false });
+  await choose({ music: mine });
+  expect(await film()).toMatchObject({ current: true });
+}, 60_000);
+
+it('goes back to a film without music, with the picture that is there', async () => {
+  const encoded = statSync(join(dir, 'edit', 'clip-00.mp4')).mtimeMs;
+  const chapters = readFileSync(join(dir, 'final.chapters.txt'), 'utf8');
   await choose({ music: null });
   expect(await film()).toMatchObject({ current: false });
   expect((await s.run(id, 'render')).error).toBe('');
-  expect(await film()).toMatchObject({ current: true });
+  expect(await film()).toMatchObject({ current: true, musicEnds: null });
   expect(existsSync(join(dir, 'studio', 'picture.mp4'))).toBe(false);
+  expect(statSync(join(dir, 'edit', 'clip-00.mp4')).mtimeMs).toBe(encoded);
+  expect(readFileSync(join(dir, 'final.chapters.txt'), 'utf8')).toBe(chapters);
 }, 40_000);

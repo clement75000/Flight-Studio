@@ -6,6 +6,7 @@ import { size } from '../shared/format';
 import { errorText, Trouble } from '../shared/ui';
 import { Before, Pictures, Text, Titles } from './Choose';
 import { DoKey, KitCost } from './KitKeys';
+import { tooShort } from './music';
 import { PostList, type PostFilm } from './PostList';
 import { postingNotes, settled, takes } from './posting';
 
@@ -86,6 +87,11 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
         </section>
         <div className="stack desk-choose">
           {save.error && <Trouble>{errorText(save.error)}</Trouble>}
+          {tooShort(v.films[0]) && (
+            <Trouble>
+              <p>{tooShort(v.films[0])}</p>
+            </Trouble>
+          )}
           {kit.problems && (
             <Trouble>
               <p className="wrap">{kit.problems}</p>

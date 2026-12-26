@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { delimiter, dirname, join } from 'node:path';
 import type { ScoreSpec, Terms } from '@flight-studio/core';
 import { run } from './run';
-import type { Step, Tools } from './prepare';
+import { duration, type Step, type Tools } from './prepare';
 
 /** The command that runs the music skill's scripts: a Python with numpy. */
 export type Python = readonly string[];
@@ -126,6 +126,26 @@ export function creditOf(out: string): string {
   } catch {
     return '';
   }
+}
+
+/** A film may end this long without music before it is worth a word, in seconds. */
+const QUIET_END = 3;
+/**
+ * The second at which fitted music ends before its film does. The skill repeats a stretch of a track that is
+ * too short; when it finds none it adds silence, and only its report tells.
+ */
+export async function musicEnds(t: Tools, out: string): Promise<number | null> {
+  let made: { file?: string; duration?: number; edits?: readonly object[] };
+  try {
+    made = JSON.parse(readFileSync(join(out, 'music.json'), 'utf8')) as typeof made;
+  } catch {
+    return null;
+  }
+  // Composed music has no edits: it is as long as the film.
+  if (!made.file || !made.duration || !made.edits || made.edits.some((e) => 'repeat' in e))
+    return null;
+  const track = await duration(t, made.file);
+  return made.duration - track > QUIET_END ? track : null;
 }
 
 export interface Mix {

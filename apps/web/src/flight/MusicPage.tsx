@@ -6,6 +6,7 @@ import { errorText, Trouble } from '../shared/ui';
 import { useView } from './FlightFrame';
 import { DoKey } from './KitKeys';
 import { AddOwn, Compose, Search, Suggest } from './MusicFrom';
+import { tooShort } from './music';
 import { MusicList } from './MusicList';
 
 /** The music of the film: ideas and places to get it from, and what there is to listen to and choose. */
@@ -72,7 +73,10 @@ function Film({ v, chosen }: { v: FlightView; chosen: boolean }) {
   if (film?.current)
     return (
       <div className="verdict" role="status">
-        <p>{chosen ? 'The film has this music.' : 'The film has its own sound only.'}</p>
+        <p>
+          {tooShort(film) ||
+            (chosen ? 'The film has this music.' : 'The film has its own sound only.')}
+        </p>
         <Link className="key" to={`/flight/${encodeURIComponent(v.id)}/publish`}>
           Watch the film
         </Link>

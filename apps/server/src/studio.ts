@@ -626,12 +626,12 @@ export class Studio {
 
   /**
    * The picture first, then the sound that is laid on it. The picture is kept beside a film with music, so
-   * another track costs a mix, not a render.
+   * another track, or none, costs a mix or nothing, not a render. The music is the one chosen at the start.
    */
   async render(id: string, step: Step): Promise<void> {
     const { dir, v, cut } = this.withCut(id);
     const { revision } = v;
-    const sound = this.sound.stamp(id);
+    const laid = this.sound.plan(id);
     const studio = (name: string) => join(dir, 'studio', name);
     const final = join(dir, 'final.mp4');
     const picture = studio('picture.mp4');
@@ -640,7 +640,7 @@ export class Studio {
     const last = renderedSchema.safeParse(readJson(studio('rendered.json')));
     // The film as it was rendered has this very picture, and no music yet.
     if (
-      sound &&
+      laid &&
       last.success &&
       last.data.revision === revision &&
       !last.data.sound &&
@@ -654,7 +654,7 @@ export class Studio {
     }
     const kept = pictured.safeParse(readJson(studio('picture.json')));
     let made = picture;
-    if (!sound || !existsSync(picture) || !kept.success || kept.data.revision !== revision) {
+    if (!existsSync(picture) || !kept.success || kept.data.revision !== revision) {
       made = studio('render.mp4');
       step.say('The edit engine checks the cut', null);
       await renderCut(
@@ -669,17 +669,17 @@ export class Studio {
       const chapters = studio('render.chapters.txt');
       writeWhole(studio('chapters.txt'), nameChapters(readFileSync(chapters, 'utf8'), cut));
       rmSync(chapters, { force: true });
-      if (sound) {
+      if (laid) {
         rmSync(studio('picture.json'), { force: true });
         renameSync(made, picture);
         writeWhole(studio('picture.json'), JSON.stringify({ revision }));
         made = picture;
       }
     }
-    let credit = '';
-    if (sound) {
+    let heard: { credit: string; musicEnds: number | null } = { credit: '', musicEnds: null };
+    if (laid) {
       made = studio('mix.mp4');
-      credit = await this.sound.finish(v, picture, made, step);
+      heard = await this.sound.finish(v, laid, picture, made, step);
     }
     try {
       renameSync(made, final);
@@ -688,12 +688,12 @@ export class Studio {
         'The film is rendered, but final.mp4 is open in another program. Close it and render again.',
       );
     }
-    if (!sound) for (const f of ['picture.mp4', 'picture.json']) rmSync(studio(f), { force: true });
+    if (!laid) for (const f of ['picture.mp4', 'picture.json']) rmSync(studio(f), { force: true });
     if (existsSync(studio('chapters.txt')))
       renameSync(studio('chapters.txt'), join(dir, 'final.chapters.txt'));
     writeWhole(
       studio('rendered.json'),
-      JSON.stringify({ revision, sound, credit, bytes: bytes(final) }),
+      JSON.stringify({ revision, sound: laid?.stamp ?? '', ...heard, bytes: bytes(final) }),
     );
   }
 
