@@ -16,6 +16,7 @@ import {
   checkCut,
   clipSchema,
   critiqueSchema,
+  applyOp,
   describeOp,
   edlSchema,
   findingSchema,
@@ -352,6 +353,7 @@ export class Studio {
     const ways = { what: 'First cut', best: v.best, wrong: () => '' };
     const { story, cut } = await this.askCut(v, text, ways, step, talk);
     this.flights.saveCut(id, cut, null);
+    this.flights.leftByClaude(id, cut);
     this.flights.setMeta(id, { story, held: '', fresh: false });
     for (const f of ['proposal.json', 'rejected.json', 'critique.json'])
       rmSync(join(dir, 'studio', f), { force: true });
@@ -557,6 +559,13 @@ export class Studio {
         why: o.why,
       })),
     );
+    // What is accepted is Claude's too, not a change by hand.
+    const claude = this.flights.byClaude(id);
+    if (claude)
+      this.flights.leftByClaude(
+        id,
+        p.ops.filter((_, i) => accepted.includes(i)).reduce(applyOp, claude),
+      );
     const dir = join(this.flights.folder(id), 'studio');
     if (accepted.length) rmSync(join(dir, 'rejected.json'), { force: true });
     else writeWhole(join(dir, 'rejected.json'), JSON.stringify({ at, proposal: p }, null, 2));
@@ -577,11 +586,14 @@ export class Studio {
   async learnStyle(id: string, step: Step, talk: Talk): Promise<void> {
     const dir = this.flights.folder(id);
     const choices = newChoices(this.flights.choices(id));
-    if (!choices.length) throw new Refused(409, 'There is nothing new to learn from here.');
+    const byHand = this.flights.byHand(id);
+    const now = this.flights.cut(id);
+    if (!choices.length && !byHand.length)
+      throw new Refused(409, 'There is nothing new to learn from here.');
     const a = await ask(this.config, dir, {
       flight: id,
       what: 'House style',
-      text: stylePrompt(this.config.settings.style, choices),
+      text: stylePrompt(this.config.settings.style, choices, byHand),
       may: 'none',
       schema: styleOfferSchema,
       step,
@@ -592,6 +604,8 @@ export class Studio {
     talk.say(got.data.say);
     writeWhole(join(dir, 'studio', 'style.json'), JSON.stringify(got.data, null, 2));
     this.flights.addChoices(id, [{ did: 'learned', what: '', why: '' }]);
+    // Learned from once: from here on only what is changed after it counts.
+    if (now && this.flights.byClaude(id)) this.flights.leftByClaude(id, now);
   }
 
   /**

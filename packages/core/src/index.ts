@@ -16,3 +16,4 @@ export * from './captions';
 export * from './effects';
 export * from './shorts';
 export * from './highlight';
+export * from './by-hand';

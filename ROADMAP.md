@@ -79,7 +79,7 @@ autopilot was read correctly on the FlyByWire A32NX.
 
 ## 0.4: house style
 
-- [ ] Learns from the changes you accept and reject
+- [x] Learns from the changes you accept, reject and make yourself
 - [ ] Formats you can use again, such as "airline route" or "scenic hop"
 - [ ] One button from landing to finished film
 
