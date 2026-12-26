@@ -93,8 +93,15 @@ const commands = {
     mkdirSync(out, { recursive: true });
     tone(join(out, 'music.wav'), Number(opt('--duration')), 440);
     const credit = found ? found.licence === 'by' && found.credit : opt('--credit');
+    // A track with "short" in its name has nothing that can be repeated: the real one adds silence.
+    const file = found ? join(rest[0], 'track.mp3') : resolve(rest[0]);
+    const edits = /short/i.test(basename(file))
+      ? [{ note: 'too short and no repeatable stretch: padded with silence' }]
+      : [{ repeat: [1, 5], times: 2, rhythmMatch: 0.9 }];
     if (credit) writeFileSync(join(out, 'credit.txt'), `${credit}\n`);
-    save(join(out, 'music.json'), { duration: Number(opt('--duration')), credit: credit || null });
+    save(join(out, 'music.json'), {
+      ...{ file, duration: Number(opt('--duration')), credit: credit || null, edits },
+    });
   },
   'aerial.py mix': () => {
     const [video, music] = rest;

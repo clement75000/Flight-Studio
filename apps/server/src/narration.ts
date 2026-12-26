@@ -158,8 +158,7 @@ export class Narration {
   }
 
   /** Names what is laid on the film; empty when nothing is. */
-  stamp(id: string): string {
-    const s = this.script(id);
+  stamp(id: string, s = this.script(id)): string {
     const lines = s.on ? s.lines.filter((l) => l.text) : [];
     const quotes = s.quotes.filter((q) => q.text);
     if (!lines.length && !quotes.length) return '';
@@ -169,8 +168,7 @@ export class Narration {
       .slice(0, 16);
   }
   /** What can't be laid on the film as it is, before a long render finds out. */
-  check(v: FlightView): void {
-    const s = this.script(v.id);
+  check(v: FlightView, s: Script): void {
     if (!s.on) return;
     const lines = this.lines(v, s).filter((l) => l.at !== null && l.text);
     if (lines.some((l) => !l.file))
@@ -184,9 +182,8 @@ export class Narration {
         'The narration goes on after the film ends. Shorten its last lines on the Sound page, or move them earlier.',
       );
   }
-  /** Lays the voice and the words on a film. Returns the file that has them: `film` when there was nothing to add. */
-  async finish(v: FlightView, film: string, step: Step): Promise<string> {
-    const s = this.script(v.id);
+  /** Lays the voice and the words of a script on a film. Returns the file that has them: `film` when there was nothing to add. */
+  async finish(v: FlightView, s: Script, film: string, step: Step): Promise<string> {
     const lines = s.on ? this.lines(v, s) : [];
     const cues = lines
       .flatMap((l): Cue[] =>

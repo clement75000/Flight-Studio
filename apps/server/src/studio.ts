@@ -136,6 +136,9 @@ const cutWords = (story: string, clips: z.infer<typeof firstCutSchema>['clips'])
 /** A proposal that was rejected whole, and when: its choices are taken back with it. */
 const rejectedSchema = z.object({ at: z.number(), proposal: proposalSchema });
 
+/** One name for everything that is laid on a film; empty when nothing is. */
+const together = (...stamps: string[]) => stamps.filter(Boolean).join('+');
+
 /** The work behind each button, one method per job. */
 export class Studio {
   readonly sound: Sound;
@@ -149,9 +152,7 @@ export class Studio {
     this.effects = new Effects(config, flights, this.sound);
     this.narration = new Narration(config, flights);
     flights.laidOn = (id) =>
-      [this.sound.stamp(id), this.effects.stamp(id), this.narration.stamp(id)]
-        .filter(Boolean)
-        .join('+');
+      together(this.sound.stamp(id), this.effects.stamp(id), this.narration.stamp(id));
   }
 
   /** `asked`: the user wants the editing files that were removed back. Otherwise those takes are left alone. */
@@ -682,15 +683,19 @@ export class Studio {
   }
 
   /**
-   * The picture first, then the sound that is laid on it. The picture is kept beside a film with music, so
-   * another track costs a mix, not a render.
+   * The picture first, then the sound that is laid on it. The picture is kept beside a film with music
+   * or a voice, so another track costs a mix, and none costs nothing. A render takes minutes and the user may
+   * choose again meanwhile: music, effects and narration are the ones it started with.
    */
   async render(id: string, step: Step): Promise<void> {
     const { dir, v, cut } = this.withCut(id);
     const { revision } = v;
-    const sound = this.flights.laidOn(id);
-    this.narration.check(v);
-    await this.effects.check(v);
+    const laid = this.sound.plan(id);
+    const effects = this.effects.plan(v);
+    const script = this.narration.script(id);
+    const sound = together(laid?.stamp ?? '', effects.stamp, this.narration.stamp(id, script));
+    this.narration.check(v, script);
+    await this.effects.check(effects.cues);
     const studio = (name: string) => join(dir, 'studio', name);
     const final = join(dir, 'final.mp4');
     const picture = studio('picture.mp4');
@@ -713,7 +718,7 @@ export class Studio {
     }
     const kept = pictured.safeParse(readJson(studio('picture.json')));
     let made = picture;
-    if (!sound || !existsSync(picture) || !kept.success || kept.data.revision !== revision) {
+    if (!existsSync(picture) || !kept.success || kept.data.revision !== revision) {
       made = studio('render.mp4');
       step.say('The edit engine checks the cut', null);
       await renderCut(
@@ -735,15 +740,15 @@ export class Studio {
         made = picture;
       }
     }
-    let credit = '';
+    let heard: { credit: string; musicEnds: number | null } = { credit: '', musicEnds: null };
     if (sound) {
-      const { cues, credits } = this.effects.cues(v);
-      if (this.sound.stamp(id) || cues.length) {
+      const { cues, credits } = effects;
+      if (laid || cues.length) {
         made = studio('mix.mp4');
-        credits.unshift(await this.sound.finish(v, picture, made, cues, step));
+        heard = await this.sound.finish(v, laid, picture, made, cues, step);
+        heard.credit = [heard.credit, ...credits].filter(Boolean).join('\n');
       }
-      credit = credits.filter(Boolean).join('\n');
-      made = await this.narration.finish(v, made, step);
+      made = await this.narration.finish(v, script, made, step);
       // Nothing of it is in this cut: the film is the picture, which stays.
       if (made === picture) {
         made = studio('mix.mp4');
@@ -766,7 +771,7 @@ export class Studio {
       renameSync(studio('chapters.txt'), join(dir, 'final.chapters.txt'));
     writeWhole(
       studio('rendered.json'),
-      JSON.stringify({ revision, sound, credit, bytes: bytes(final) }),
+      JSON.stringify({ revision, sound, ...heard, bytes: bytes(final) }),
     );
   }
 

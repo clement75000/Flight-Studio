@@ -2,8 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import type { Effect, Effects, EffectsView } from '@flight-studio/core';
-import { TestServer } from './testing';
+import type { Effect, Effects, EffectsView, Job } from '@flight-studio/core';
+import { TestServer, until } from './testing';
 
 const s = new TestServer();
 let id = '';
@@ -73,6 +73,19 @@ it('plays a file of the user’s once they have said whose it is', async () => {
   expect(await film()).toMatchObject({ current: true });
   expect(rendered().credit).toBe('Surf by Ana, CC BY 4.0');
   expect(existsSync(join(dir, 'studio', 'mix.mp4.effects.json'))).toBe(false);
+}, 40_000);
+
+it('keeps to the effects that a render started with', async () => {
+  const { effects } = await view();
+  const { id: job } = (await s.call<Job>('POST', `/api/flights/${id}/do/render`)).body;
+  await change({ list: effects.list.map((e) => ({ ...e, file: null })) });
+  const done = await until(() =>
+    s.jobs.list.find((j) => j.id === job && !['waiting', 'running'].includes(j.state)),
+  );
+  expect(done.error).toBe('');
+  expect(await film()).toMatchObject({ current: false });
+  await change(effects);
+  expect(await film()).toMatchObject({ current: true });
 }, 40_000);
 
 it('keeps what has a file when Claude has new ideas', async () => {

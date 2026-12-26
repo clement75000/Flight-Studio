@@ -26,6 +26,7 @@ import {
   type FlightView,
   type MusicBrief,
   type MusicStyle,
+  type Placed,
   type Sound as Chosen,
   type SoundView,
   type Terms,
@@ -39,6 +40,7 @@ import {
   fitTrack,
   hasMusicSkill,
   mixSound,
+  musicEnds,
   run,
   searchMusic,
   type Python,
@@ -88,6 +90,16 @@ const webPage = (s: string) => (/^https?:\/\//i.test(s) ? s : '');
 /** The user's own music, and their own effects. */
 export const OWN_FOLDERS = ['own', 'effects'] as const;
 export type OwnFolder = (typeof OWN_FOLDERS)[number];
+
+/** The music of one render, as it was chosen when the render started. */
+export interface Laid {
+  readonly track: Track;
+  readonly level: Chosen['level'];
+  readonly terms: Terms | null;
+  readonly brief: MusicBrief | null;
+  /** Names all of it, so a film made before a change is known. */
+  readonly stamp: string;
+}
 
 /** Music for a film: what there is to choose from, what was chosen, and the mix (ADR 0012). */
 export class Sound {
@@ -326,79 +338,92 @@ export class Sound {
     );
   }
 
-  private name(id: string, track: Track, more: string): string {
+  private name(track: Track, brief: MusicBrief | null, more: string): string {
     const what = [track.id, track.at, track.licence, track.credit, more];
-    if (track.kind === 'composed') what.push(JSON.stringify(this.brief(id)));
+    if (track.kind === 'composed') what.push(JSON.stringify(brief));
     return createHash('sha256').update(JSON.stringify(what)).digest('hex').slice(0, 16);
   }
-  /** Names what is laid on the film, so a film made before a change is known; empty when nothing is. */
-  stamp(id: string): string {
-    const s = this.chosen(id);
-    if (s.music === null) return '';
-    const track = this.tracks(id).find((t) => t.id === s.music);
-    return track ? this.name(id, track, s.level) : '';
+  /** What is to be laid on the film as things are now; null for its own sound only. */
+  plan(id: string): Laid | null {
+    const { music, level, terms } = this.chosen(id);
+    const track = music === null ? undefined : this.tracks(id).find((t) => t.id === music);
+    if (!track) return null;
+    const brief = this.brief(id);
+    return {
+      track,
+      level,
+      terms: Object.hasOwn(terms, track.id) ? (terms[track.id] ?? null) : null,
+      brief,
+      stamp: this.name(track, brief, level),
+    };
   }
-  /** Lays the chosen music and the effects on the finished picture. Returns the credit the music asks for. */
+  /** Names what is laid on the film; empty when nothing is. */
+  stamp(id: string): string {
+    return this.plan(id)?.stamp ?? '';
+  }
+  /**
+   * Lays music and effects on the finished picture. A render takes minutes and the user may choose again
+   * meanwhile, so this goes by the plan it started with. Returns the credit the music asks for, and where it
+   * ends too early.
+   */
   async finish(
     v: FlightView,
+    laid: Laid | null,
     picture: string,
     out: string,
     effects: readonly SoundCue[],
     step: Step,
-  ): Promise<string> {
-    const s = this.chosen(v.id);
-    const fitted = this.stamp(v.id) ? await this.fitted(v, picture, step) : null;
-    const film = v.cut ? layout(v.cut, cameraOf(v.takes)) : [];
+  ): Promise<{ credit: string; musicEnds: number | null }> {
+    if (!v.cut) throw new Refused(409, 'This flight has no cut any more.');
+    const film = layout(v.cut, cameraOf(v.takes));
+    const fitted = laid && (await this.fitted(v, film, laid, picture, step));
     const voices = joined(
       v.moments.filter((m) => m.kind === 'speech').flatMap((m) => onFilm(film, m.seg, m.t0, m.t1)),
     );
+    const music = fitted && join(v.folder, 'studio', 'music', 'music.wav');
     await mixSound(
       this.config.tools,
       this.python(),
       picture,
       out,
-      { music: fitted && join(fitted, 'music.wav'), level: s.level, voices, effects },
+      { music, level: laid?.level ?? this.chosen(v.id).level, voices, effects },
       step,
     );
-    return fitted ? creditOf(fitted) : '';
+    return { credit: fitted?.credit ?? '', musicEnds: fitted?.ends ?? null };
   }
-  /** The chosen music at the length of the film: the folder it is in. */
-  private async fitted(v: FlightView, picture: string, step: Step): Promise<string> {
-    const s = this.chosen(v.id);
-    const track = this.tracks(v.id).find((t) => t.id === s.music);
-    if (!track || !v.cut) throw new Refused(409, 'The music of this film is not there any more.');
+  /** Brings the music to the length of the film, in studio/music. */
+  private async fitted(
+    v: FlightView,
+    film: readonly Placed[],
+    { track, terms, brief }: Laid,
+    picture: string,
+    step: Step,
+  ): Promise<{ credit: string; ends: number | null }> {
     const t = this.config.tools;
     const python = this.python();
     const seconds = await duration(t, picture);
-    const film = layout(v.cut, cameraOf(v.takes));
     const made = join(v.folder, 'studio', 'music');
     // One film, one track: made again only when something about it changed.
-    const key = `${this.name(v.id, track, '')} ${seconds.toFixed(3)} ${v.revision}`;
+    const key = `${this.name(track, brief, '')} ${seconds.toFixed(3)} ${v.revision}`;
     const note = join(made, 'made.json');
     const before = z.object({ key: z.string() }).safeParse(readJson(note));
     if (!before.success || before.data.key !== key || !existsSync(join(made, 'music.wav'))) {
+      const source = join(v.folder, 'music', track.id);
+      if (!existsSync(source))
+        throw new Refused(409, `“${track.title}” is not there any more. Choose other music.`);
       rmSync(made, { recursive: true, force: true });
       mkdirSync(made, { recursive: true });
-      const source = join(v.folder, 'music', track.id);
       if (track.kind === 'composed') {
         const { bpm, meter } = sampleFile.parse(readJson(join(source, 'sample.json')));
         const tempo = { bpm, beats: meter[0] ?? 4 };
-        await composeScore(
-          t,
-          python,
-          source,
-          made,
-          scoreSpec(this.brief(v.id), film, seconds, tempo),
-          step,
-        );
+        await composeScore(t, python, source, made, scoreSpec(brief, film, seconds, tempo), step);
       } else {
-        const terms = track.kind === 'own' ? (s.terms[track.id] ?? null) : null;
         if (track.kind === 'own' && !terms)
           throw new Refused(422, 'Say first where this music is from.');
-        await fitTrack(t, python, source, made, seconds, terms, step);
+        await fitTrack(t, python, source, made, seconds, track.kind === 'own' ? terms : null, step);
       }
       writeWhole(note, JSON.stringify({ key }));
     }
-    return made;
+    return { credit: creditOf(made), ends: await musicEnds(t, made) };
   }
 }

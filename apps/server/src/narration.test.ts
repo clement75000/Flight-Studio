@@ -120,6 +120,16 @@ it('refuses what can’t be laid on the film, and leaves out what has no place',
   await change({ lines: [{ ...a!, clip: 'gone' }], quotes: [], captions: false });
   expect((await s.run(id, 'render')).error).toBe('');
   expect(await film()).toMatchObject({ current: true, subtitles: false });
+  // Changed while it renders: the film has the words it started with, and is behind.
+  const { quotes } = await view();
+  const { seg, t0 } = quotes[0]!;
+  await change({ quotes: [{ seg, t0, text: 'First words' }] });
+  const { id: job } = (await s.call<Job>('POST', url('do/render'))).body;
+  await change({ quotes: [{ seg, t0, text: 'Other words' }] });
+  await until(() => s.jobs.list.find((j) => j.id === job && j.state === 'done'));
+  expect(readFileSync(join(dir, 'final.srt'), 'utf8')).toContain('First words');
+  expect(await film()).toMatchObject({ current: false });
+  await change({ quotes: [] });
   await change({ on: false });
   expect((await s.run(id, 'render')).error).toBe('');
   expect(await film()).toMatchObject({ current: true, subtitles: false });

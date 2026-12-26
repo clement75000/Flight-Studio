@@ -12,8 +12,11 @@ found, or a piece composed on this PC. Making and mixing is the `music` skill's 
 - **Claude's brief names clips, not seconds** (`studio/music-brief.json`), so it still fits after the cut has changed. The
   seconds are worked out at the render, on the bars and beats of the chosen sample.
 - **The picture is rendered once.** With music, the edit engine's film is kept as `studio/picture.mp4`, and another track
-  or level is only another mix. The picture and the fitted track can be made again, so they are on the list of
+  or level is only another mix, and no music again is the picture as it is. The picture and the fitted track can be made again, so they are on the list of
   [0008](0008-what-may-be-deleted.md). A film without music keeps no second copy.
+- **A render keeps to the music and the narration it started with.** Another choice meanwhile leaves the film behind, and it is pointed
+  out as such.
+- A track that is too short, with no stretch the skill can repeat, ends in silence. The pages say where.
 - `studio/rendered.json` says what the film was made of, so a film older than its music is pointed out like one older than
   its cut.
 

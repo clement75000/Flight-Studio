@@ -88,9 +88,10 @@ export class Effects {
     if (!what.length) return '';
     return createHash('sha256').update(JSON.stringify(what)).digest('hex').slice(0, 16);
   }
-  /** Where they play in this cut, and the credits they ask for. */
-  cues(v: FlightView): { cues: SoundCue[]; credits: string[] } {
-    if (!v.cut) return { cues: [], credits: [] };
+  /** What a render lays on the film: where they play in this cut, and the credits they ask for. */
+  plan(v: FlightView): { stamp: string; cues: SoundCue[]; credits: string[] } {
+    const stamp = this.stamp(v.id);
+    if (!v.cut) return { stamp, cues: [], credits: [] };
     const film = layout(v.cut, cameraOf(v.takes));
     const { terms } = this.chosen(v.id);
     const playing = this.ready(v.id).flatMap((e) => {
@@ -98,6 +99,7 @@ export class Effects {
       return on ? [{ e, on }] : [];
     });
     return {
+      stamp,
       cues: playing
         .map(({ e, on }) => ({
           id: e.name,
@@ -118,8 +120,8 @@ export class Effects {
     };
   }
   /** What can't be mixed, before a long render finds out. */
-  async check(v: FlightView): Promise<void> {
-    for (const c of this.cues(v).cues) {
+  async check(cues: readonly SoundCue[]): Promise<void> {
+    for (const c of cues) {
       const seconds = await duration(this.config.tools, c.file).catch(() => 0);
       if (c.from >= seconds - 0.05)
         throw new Refused(
