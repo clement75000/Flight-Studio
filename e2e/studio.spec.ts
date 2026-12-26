@@ -258,7 +258,7 @@ test('from the first start to the publish kit', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(page.getByRole('region', { name: 'Shortcuts' })).toBeHidden();
   await page.getByRole('button', { name: /^Rotation/ }).click();
-  await page.getByRole('button', { name: 'Ends at: one second earlier' }).click();
+  await page.getByRole('button', { name: 'Footage to: one second earlier' }).click();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   await shot(page, '06-cut');
   await page.getByRole('button', { name: 'Edit clip' }).click();

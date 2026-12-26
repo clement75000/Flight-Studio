@@ -165,7 +165,7 @@ test('goes on with a cut made elsewhere', async ({ page }) => {
   await page.getByRole('link', { name: 'Cut', exact: true }).click();
   await expect(clips).toHaveCount(6);
   await page.getByRole('button', { name: /^Early start/ }).click();
-  await page.getByRole('button', { name: 'Ends at: one second earlier' }).click();
+  await page.getByRole('button', { name: 'Footage to: one second earlier' }).click();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Log', exact: true }).click();
   await expect(page.getByText('was changed since you brought it in')).toBeVisible();
