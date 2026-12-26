@@ -16,6 +16,9 @@ The order can change. A release has no date: it ships when everything under "Don
 
 Released as [v0.1.0](https://github.com/clement75000/Flight-Studio/releases/tag/v0.1.0).
 
+[v0.1.1](https://github.com/clement75000/Flight-Studio/releases/tag/v0.1.1) is the first that Hangar can install. It carries what is
+built of 0.2 and 0.3 so far, which has not been checked in the simulator.
+
 - [x] Record the game, with or without Remote Cockpit
 - [x] A test take that measures freezes and sound gaps
 - [x] A flight log computed from telemetry
