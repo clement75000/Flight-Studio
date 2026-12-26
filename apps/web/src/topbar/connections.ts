@@ -123,7 +123,7 @@ export function rowsOf(link: Link, s: AppState | undefined): Row[] {
     { id: 'camera', name: 'Shot Director', ...of(shotDirector) },
     { id: 'claude', name: 'Claude Code', ...of(claude) },
     ...(cockpit ? [{ id: 'remote-cockpit', name: 'Remote Cockpit', ...cockpit }] : []),
-    { id: 'phone', name: 'Phone or tablet', ...of(phone) },
+    { id: 'phone', name: 'Remote access', ...of(phone) },
   ];
 }
 

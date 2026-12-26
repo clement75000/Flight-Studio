@@ -119,7 +119,7 @@ input.title:not([type]):focus {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr));
   gap: var(--space-2);
 }
-.pictures button {
+.pictures :is(a, button) {
   display: block;
   width: 100%;
   border-radius: 0;

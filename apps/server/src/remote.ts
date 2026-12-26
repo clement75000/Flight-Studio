@@ -1,13 +1,12 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
+import type { ServerResponse } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { RemoteView } from '@flight-studio/core';
 import { readJson, writeWhole, type Config } from './config';
-import type { Director } from './director';
-import { base, Events, liveRoutes, parse, webFiles } from './http';
-import type { Recordings } from './recording';
+import { base, parse } from './http';
 import { Refused, said } from './refused';
 
 const COOKIE = 'flight_studio_remote';
@@ -32,21 +31,21 @@ const nameOf = (agent: string) =>
         : 'Computer or tablet';
 
 /**
- * The recording page for a phone or tablet, on a door of its own. The main server never leaves this computer;
- * this one is off until it is turned on, answers only this network, and knows nothing but the live recording.
+ * The app for a laptop, phone or tablet, on a door of its own. The main server never leaves this computer;
+ * this one is off until it is turned on, and answers only paired devices on this network (ADR 0009).
  */
 export class Remote {
-  readonly events = new Events();
+  /** Event streams of paired devices, so that a removed one hears nothing more. */
+  private readonly streams = new Set<ServerResponse>();
   private app: FastifyInstance | null = null;
   private code: { text: string; until: number; tries: number } | null = null;
   private problem = '';
   private turn: Promise<void> = Promise.resolve();
   constructor(
     private readonly config: Config,
-    private readonly recordings: Recordings,
-    private readonly director: Director,
-    private readonly web: string,
     readonly port: number,
+    /** Adds the app's own routes. */
+    private readonly routes: (app: FastifyInstance) => Promise<void>,
   ) {}
 
   /** Opens or closes the door, as the settings say. */
@@ -67,14 +66,14 @@ export class Remote {
         this.app = app;
       } catch (e) {
         await app?.close();
-        this.problem = `The page for your phone or tablet could not be opened: ${said(e)}`;
+        this.problem = `The page for your other devices could not be opened: ${said(e)}`;
       }
     });
     return this.turn;
   }
   private async shut(): Promise<void> {
     this.code = null;
-    this.events.close();
+    this.hangUp();
     await this.app?.close();
     this.app = null;
   }
@@ -94,7 +93,7 @@ export class Remote {
     };
   }
   newCode(): void {
-    if (!this.app) throw new Refused(409, 'Turn on the phone or tablet remote first.');
+    if (!this.app) throw new Refused(409, 'Turn on remote access first.');
     this.code = {
       text: String(randomInt(1_000_000)).padStart(6, '0'),
       until: Date.now() + CODE_MS,
@@ -103,7 +102,10 @@ export class Remote {
   }
   forget(id: string): void {
     this.devices = this.devices.filter((d) => d.id !== id);
-    this.events.close(); // each page asks again, and this one is refused
+    this.hangUp(); // each page asks again, and this one is refused
+  }
+  private hangUp(): void {
+    for (const r of this.streams) r.end();
   }
 
   private get file(): string {
@@ -145,11 +147,15 @@ export class Remote {
         return r.code(403).send({ error: 'Open this page by the address Flight-Studio shows.' });
       if (q.method !== 'GET' && q.headers.origin !== `http://${host}`)
         return r.code(403).send({ error: 'This request came from another page.' });
-      if (q.url === '/') return r.redirect('/remote');
       // By the route that was found, not by the address: that can be spelled in many ways.
       const route = q.routeOptions.url ?? '';
-      if (route.startsWith('/api') && route !== '/api/pair' && !known(q.headers.cookie))
-        return r.code(401).send({ error: 'This device is not paired.' });
+      if (!/^\/(api|media)/.test(route) || route === '/api/pair') return;
+      if (!known(q.headers.cookie))
+        return r.code(401).send({ error: 'This device is not paired.', pair: true });
+      if (route === '/api/events') {
+        this.streams.add(r.raw);
+        r.raw.on('close', () => this.streams.delete(r.raw));
+      }
     });
     app.post('/api/pair', (q, r) => {
       const given = parse(z.object({ code: z.string().regex(/^\d{6}$/) }), q.body).code;
@@ -182,8 +188,9 @@ export class Remote {
         )
         .send({ ok: true });
     });
-    liveRoutes(app, this.recordings, this.director, this.events);
-    await webFiles(app, this.web, (url) => url.split('?')[0] === '/remote');
+    // Where the page was before it became the whole app.
+    app.get('/remote', (_q, r) => r.redirect('/'));
+    await this.routes(app);
     return app;
   }
 }

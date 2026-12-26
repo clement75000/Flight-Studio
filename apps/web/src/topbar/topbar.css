@@ -125,24 +125,3 @@
     clip-path: inset(50%);
   }
 }
-
-/* The paired phone, when it lost the PC. */
-.lost-pc {
-  position: sticky;
-  inset-block-start: 0;
-  z-index: var(--layer-pop);
-}
-.lost-pc > p {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  max-width: none;
-  padding: var(--space-2) var(--gutter-end) var(--space-2) var(--gutter-start);
-  background: var(--ink);
-  color: var(--on-ink);
-  font-weight: 600;
-}
-.lost-pc .badge {
-  background: var(--well);
-  color: var(--ink);
-}

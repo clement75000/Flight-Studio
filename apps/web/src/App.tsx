@@ -1,14 +1,16 @@
 import { Link, NavLink, Outlet } from 'react-router';
 import { errorText, Trouble } from './shared/ui';
-import { blocks, useAppState, useEvents, useNow } from './shared/api';
+import { ApiError, blocks, useAppState, useEvents, useNow } from './shared/api';
 import { clock } from './shared/format';
 import { BarTools } from './topbar/BarTools';
 import { ChatDock } from './chat/ChatDock';
 import { hear } from './chat/data';
+import { Pair } from './remote/Pair';
 
 export function App() {
   useEvents(hear);
   const { data, error } = useAppState();
+  if (error instanceof ApiError && error.pair) return <Pair />;
   const r = data?.recording;
   const on = r && ['starting', 'recording', 'finishing'].includes(r.state);
   return (

@@ -74,11 +74,3 @@ export const AppearancePanel = () => (
     <ThemePicker />
   </Panel>
 );
-
-/** The same, folded away: for the phone or tablet. */
-export const AppearanceFold = () => (
-  <details className="appearance-fold">
-    <summary>Appearance</summary>
-    <ThemePicker />
-  </details>
-);

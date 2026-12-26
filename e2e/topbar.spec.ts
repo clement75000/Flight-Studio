@@ -63,7 +63,13 @@ test('shows what it is connected to', async ({ page }) => {
   await button(page).press('Enter');
   await expect(button(page)).toHaveAttribute('aria-expanded', 'true');
   await expect(panel(page)).toBeFocused();
-  for (const name of ['Flight-Studio', 'Simulator', 'Shot Director', 'Claude Code', 'Phone'])
+  for (const name of [
+    'Flight-Studio',
+    'Simulator',
+    'Shot Director',
+    'Claude Code',
+    'Remote access',
+  ])
     await expect(panel(page).getByRole('listitem').filter({ hasText: name }).first()).toBeVisible();
   await expect(panel(page).getByText('Signed in')).toBeVisible();
   await shot(page, 'panel');
