@@ -109,6 +109,8 @@ export const renderedSchema = z.object({
   revision: z.string(),
   sound: z.string().default(''),
   credit: z.string().default(''),
+  /** Where music that is too short for the film ends. */
+  musicEnds: z.number().nullable().default(null),
   /** Of the film, to know whether it is still the one that was rendered. */
   bytes: z.number().default(0),
 });
@@ -561,6 +563,7 @@ export class Flights {
             rendered.success &&
             rendered.data.revision === revision &&
             rendered.data.sound === this.laidOn(id),
+          musicEnds: rendered.success ? rendered.data.musicEnds : null,
           subtitles: existsSync(join(dir, 'final.srt')),
         })),
       spent: this.spent(id),

@@ -6,6 +6,7 @@ import { errorText, Panel, Trouble } from '../shared/ui';
 import { useView } from './FlightFrame';
 import { Kit } from './Kit';
 import { DoKey, KitCost } from './KitKeys';
+import { tooShort } from './music';
 import { FileKey } from './PostList';
 import { Subtitles } from './Subtitles';
 
@@ -58,6 +59,7 @@ function Making({ v, making }: { v: FlightView; making: boolean }) {
                 ? 'This is your latest cut.'
                 : 'You changed the cut or the sound since this render. Render it again before you go on.'}
             </p>
+            {tooShort(film) && <p>{tooShort(film)}</p>}
             <div className="row">
               <DoKey id={v.id} kind="render" again main={!film.current} />
               <FileKey id={v.id} path={film.file} at={film.at} name="the film" />

@@ -6,6 +6,7 @@ import { errorText, Trouble } from '../shared/ui';
 import { useView } from './FlightFrame';
 import { DoKey } from './KitKeys';
 import { AddOwn, Compose, Search, Suggest } from './MusicFrom';
+import { tooShort } from './music';
 import { MusicList } from './MusicList';
 import { useScript } from './narration';
 import { Script } from './Script';
@@ -147,7 +148,7 @@ function Film({ v }: { v: FlightView }) {
     <div className="verdict" role="status">
       <p>
         {film.current
-          ? 'The film is up to date with your choices.'
+          ? tooShort(film) || 'The film is up to date with your choices.'
           : 'The film does not have your last changes yet. If the cut is the same, only the sound and the captions are made again.'}
       </p>
       {film.current ? (
