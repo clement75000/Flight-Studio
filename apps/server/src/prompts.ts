@@ -229,6 +229,7 @@ Make the publish kit for the finished film \`final.mp4\` in this folder (the pro
 
 - Make publish/ as references/publish-layout.md says: README.md, videos/${slug}.mp4 (a copy of final.mp4), miniatures/ with five distinct thumbnails of the 16:9 film made with thumb.mjs, and youtube-${slug}.md. Only the long film: no Shorts, no highlight, no other posts.
 - youtube-${slug}.md has the headings "Titles" (a numbered list of ten, the best first), "Description" (between --- lines, with the chapters) and "Tags" (in a code block).
+- Above those headings, name the thumbnail you would use, as \`Thumbnail: miniatures/<file>\`, then in a few short lines what to know before posting: YouTube's settings, licences, what you could not check.
 - ${product === 'remote-cockpit' ? 'The app on screen is Remote Cockpit.' : 'This film shows a flight, not a product: no product name, logo or download link in the thumbnails or the copy.'}
 - Nobody can answer you: decide, and leave what only the pilot knows (livery author, scenery) as a placeholder in capitals between brackets.
 - State only what the edit, the log and the frames show. Never upload anything, and change nothing outside publish/ and package/.

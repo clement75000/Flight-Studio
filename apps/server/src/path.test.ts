@@ -1,3 +1,5 @@
+import { appendFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { Kit, Recording } from '@flight-studio/core';
 import { TestServer, until } from './testing';
@@ -76,6 +78,18 @@ it('records, cuts, edits, renders and makes the kit', async () => {
   expect((await s.call('PUT', `/api/flights/${v.id}/kit`, choices)).status).toBe(200);
   const again = (await s.call<Kit>('GET', `/api/flights/${v.id}/kit`)).body;
   expect(again).toEqual({ ...kit, choices });
+  expect(kit).toMatchObject({ stale: false, pieces: [{ pick: 'miniatures/02.jpg' }] });
+
+  // Other posts come after the long film, which the pictures belong to. A new render leaves the kit behind.
+  const posts = join(s.flights.folder(v.id), 'publish');
+  writeFileSync(join(posts, 'social.md'), '# Social\n\n## Discord\n> New film\n');
+  appendFileSync(join(s.flights.folder(v.id), 'final.mp4'), 'x');
+  const later = (await s.call<Kit>('GET', `/api/flights/${v.id}/kit`)).body;
+  expect(later.stale).toBe(true);
+  expect(later.pieces.map((p) => [p.title, p.pictures.length])).toEqual([
+    ['YouTube: Lisbon to Madeira', 5],
+    ['Social', 0],
+  ]);
 }, 90_000);
 
 it('shows only films, pictures and texts from inside a flight', async () => {

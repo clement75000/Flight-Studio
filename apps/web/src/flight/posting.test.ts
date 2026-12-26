@@ -1,0 +1,96 @@
+import { expect, it } from 'vitest';
+import { kitChoicesSchema, readCopy } from '@flight-studio/core';
+import { around, named, nearLimit, postingNotes, settled, takes, tooLong } from './posting';
+
+const none = kitChoicesSchema.parse({});
+const piece = readCopy(
+  'youtube-x.md',
+  `# My film
+
+- Thumbnail: \`miniatures/b.jpg\`, then \`miniatures/a.jpg\`
+- Category: Gaming
+
+## Titles
+
+1. One
+2. Two by [LIVERY AUTHOR]
+
+## Description
+
+---
+Hello, [LIVERY AUTHOR] and [SCENERY]
+---
+
+## Tags
+
+\`\`\`
+a, b
+\`\`\`
+`,
+);
+
+it('takes Claude’s pick until the user chooses', () => {
+  expect(settled(piece, none)).toMatchObject({
+    title: { text: 'One' },
+    picture: 'miniatures/b.jpg',
+  });
+  const mine = {
+    titles: { 'youtube-x.md': 'Two by [LIVERY AUTHOR]' },
+    pictures: { 'youtube-x.md': 'miniatures/a.jpg' },
+    fills: { '[LIVERY AUTHOR]': 'Ana' },
+  };
+  const p = settled(piece, mine);
+  expect(p).toMatchObject({
+    title: { text: 'Two by Ana', blanks: [] },
+    picture: 'miniatures/a.jpg',
+  });
+  expect(p.texts[0]?.blanks).toEqual(['[SCENERY]']);
+  // A choice of an earlier kit that is no longer there.
+  const gone = {
+    ...none,
+    titles: { 'youtube-x.md': 'Old' },
+    pictures: { 'youtube-x.md': 'x.jpg' },
+  };
+  expect(settled(piece, gone)).toMatchObject({
+    title: { text: 'One' },
+    picture: 'miniatures/b.jpg',
+  });
+});
+
+it('hands over in the order YouTube asks', () => {
+  expect(takes(settled(piece, none), true).map((x) => x.name)).toEqual([
+    'Title',
+    'Description',
+    'Thumbnail',
+    'Tags',
+  ]);
+  const social = readCopy('social.md', '# Social\n\n## Reddit\n> one\n\n## Discord\n> two\n');
+  expect(takes(settled(social, none), false).map((x) => x.name)).toEqual(['Reddit', 'Discord']);
+  const card = { ...social, pictures: ['miniatures/card.jpg'] };
+  expect(takes(settled(card, none), false)[0]).toMatchObject({ name: 'Picture' });
+});
+
+it('keeps what Claude says beside the texts, and what the index asks to check', () => {
+  const index =
+    '# Kit\n\n| a | b |\n\n## Before posting (yours)\n- The livery\n\n## Order\nFilm first\n';
+  const notes = postingNotes(piece, { index });
+  expect(notes).toContain('Category: Gaming');
+  expect(notes).toContain('- The livery');
+  expect(notes).not.toMatch(/Film first|\| a|Titles|Hello/);
+  expect(postingNotes({ ...piece, notes: '' }, { index: '# Kit\n\nOne film.\n' })).toBe('');
+});
+
+it('marks what is open, and lengths that matter', () => {
+  expect(named('[LIVERY AUTHOR]')).toBe('Livery author');
+  expect(
+    around('By [A A], [B B] and [A A].', ['[A A]', '[B B]']).filter((x) => x.blank),
+  ).toHaveLength(3);
+  expect(around('No gaps', [])).toEqual([{ text: 'No gaps', blank: false }]);
+  const long = (count: number, limit: number | null) => ({ label: 'x', text: '', count, limit });
+  expect([nearLimit(long(81, 100)), nearLimit(long(80, 100)), nearLimit(long(9, null))]).toEqual([
+    true,
+    false,
+    false,
+  ]);
+  expect([tooLong(long(101, 100)), tooLong(long(100, 100))]).toEqual([true, false]);
+});

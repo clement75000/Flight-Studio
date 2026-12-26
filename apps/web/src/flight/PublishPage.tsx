@@ -1,94 +1,81 @@
-import { flightUrl, isOn, media, post, useDo, useJob, useOnPc } from '../shared/api';
+import { Link } from 'react-router';
+import type { FlightView } from '@flight-studio/core';
+import { blocks, isOn, media, useJob, useKit } from '../shared/api';
 import { size } from '../shared/format';
-import { errorText, Key, Panel, Trouble } from '../shared/ui';
-import { Usual } from '../usage/Usual';
+import { errorText, Panel, Trouble } from '../shared/ui';
 import { useView } from './FlightFrame';
 import { Kit } from './Kit';
+import { DoKey, KitCost } from './KitKeys';
+import { FileKey } from './PostList';
 
+/** First the film, then its kit, then a desk to post from. */
 export function PublishPage() {
   const v = useView();
-  const act = useDo(v.id);
+  const { data: kit, error } = useKit(v.id);
   const job = useJob(v.id);
-  const busy = isOn(job);
-  const film = v.films[0];
-  const onPc = useOnPc();
+  // While Claude writes, the folder holds half a kit.
+  const making = job?.kind === 'publish' && isOn(job);
+  if (blocks(error, kit)) return <Trouble>{errorText(error)}</Trouble>;
+  if (!kit) return null;
+  if (kit.pieces.length && !making) return <Kit v={v} kit={kit} />;
   if (!v.cut)
     return (
       <div className="empty">
-        <p>The film can be rendered when it has a cut.</p>
+        <h2>The film needs a cut first</h2>
+        <p>When you are happy with the cut, render it here and get what you need to post it.</p>
+        <Link className="key main" to={`/flight/${encodeURIComponent(v.id)}/cut`}>
+          Go to the cut
+        </Link>
       </div>
     );
+  return <Making v={v} making={making} />;
+}
+
+function Making({ v, making }: { v: FlightView; making: boolean }) {
+  const film = v.films[0];
   return (
     <div className="two aside">
-      <div className="stack">
-        {film ? (
-          <video className="screen" controls src={media(v.id, film.file, Math.round(film.at))} />
-        ) : (
-          <div className="empty">
-            <h2>Render the film to see it here</h2>
-            <p>
-              The render makes the finished video in full quality, with its titles and chapters.
-            </p>
-          </div>
-        )}
-        <Kit v={v} />
-      </div>
+      {film ? (
+        <video
+          className="screen"
+          controls
+          aria-label="The film"
+          src={media(v.id, film.file, Math.round(film.at))}
+        />
+      ) : (
+        <div className="empty film-place">
+          <h2>Render the film to see it here</h2>
+          <p>The render makes the finished video in full quality, with its titles and chapters.</p>
+          <DoKey id={v.id} kind="render" main />
+        </div>
+      )}
       <aside className="stack">
-        <Panel title="The film">
-          {film && (
+        {film && (
+          <Panel title="The film" aside={<span className="quiet time">{size(film.bytes)}</span>}>
             <p>
-              {film.current ? 'This is your latest cut.' : 'You changed the cut since this render.'}{' '}
-              <span className="quiet time">{size(film.bytes)}</span>
+              {film.current
+                ? 'This is your latest cut.'
+                : 'You changed the cut since this render. Render it again before you go on.'}
             </p>
-          )}
-          <Key
-            {...(film?.current ? {} : { look: 'main' as const })}
-            disabled={busy}
-            onClick={() => {
-              act.mutate({ kind: 'render' });
-            }}
-          >
-            {film ? 'Render again' : 'Render the film'}
-          </Key>
-          {film && !onPc && (
-            <a className="key" href={media(v.id, film.file, Math.round(film.at))} download>
-              Download the film
-            </a>
-          )}
-          {film && onPc && (
-            <Key
-              onClick={() => {
-                void post(`${flightUrl(v.id)}/reveal`, { path: film.file }).catch(() => {});
-              }}
-            >
-              Show in its folder
-            </Key>
-          )}
-        </Panel>
-        <Panel title="Publish kit">
+            <div className="row">
+              <DoKey id={v.id} kind="render" again main={!film.current} />
+              <FileKey id={v.id} path={film.file} at={film.at} name="the film" />
+            </div>
+          </Panel>
+        )}
+        <Panel title={film ? 'Publish kit' : 'Then, the publish kit'}>
           <p>
-            {v.stage === 'published'
-              ? 'You post it yourself: the studio never uploads anything.'
-              : 'Claude makes five thumbnails, titles, a description with chapters, and tags. You post them yourself: the studio never uploads anything.'}
+            Claude makes five thumbnails, titles, a description with chapters, and tags. You post
+            them yourself: the studio never uploads anything.
           </p>
-          {v.stage !== 'published' && (
-            <p className="quiet">
-              This is Claude’s longest job: about 10 minutes, and $3 to $4 at API prices for a short
-              film with Opus. A smaller model, under Settings, costs less.
-            </p>
+          {making && <p>Claude is making it now. You can leave this page, it goes on.</p>}
+          {film && !making && (
+            <>
+              <DoKey id={v.id} kind="publish" main={film.current} />
+              <KitCost />
+            </>
           )}
-          <Key
-            {...(film?.current && v.stage !== 'published' ? { look: 'main' as const } : {})}
-            disabled={busy || !film}
-            onClick={() => {
-              act.mutate({ kind: 'publish' });
-            }}
-          >
-            {v.stage === 'published' ? 'Make it again' : 'Make the publish kit'}
-          </Key>
-          <Usual of={[{ kind: 'Publish kit' }]} />
         </Panel>
-        {act.error && <Trouble>{errorText(act.error)}</Trouble>}
       </aside>
     </div>
   );
