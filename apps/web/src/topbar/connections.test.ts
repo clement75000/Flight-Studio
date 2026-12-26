@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { AppState, Connections } from '@flight-studio/core';
-import { rowsOf, sumUp, type Link } from './connections';
+import { rowsOf, serverSign, sumUp, type Link } from './connections';
 
 const ALL: Connections = {
   simulator: 'up',
@@ -26,6 +26,12 @@ it.each([
   [{ claude: 'missing', camera: 'silent', remoteCockpit: 'down' }, 'Connected'],
 ] as [Partial<Connections>, string][])('sums up %o', (c, said) => {
   expect(word('open', state(c))).toBe(said);
+});
+
+it('always shows how the server is, apart from the simulator', () => {
+  expect(serverSign('open')).toEqual({ mark: 'ok', word: 'Server' });
+  expect(serverSign('connecting')).toEqual({ mark: 'unknown', word: 'Connecting' });
+  expect(serverSign('lost')).toEqual({ mark: 'bad', word: 'Reconnecting' });
 });
 
 it('claims nothing about the rest when the server is lost', () => {

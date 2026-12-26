@@ -85,6 +85,9 @@ test('says what to do when something is wrong', async ({ page }) => {
   });
   await enter(page);
   await expect(button(page)).toHaveText(/1 to check/);
+  // The server is fine, and the bar says so apart from the rest.
+  await expect(button(page)).toHaveText(/Server/);
+  await expect(button(page)).toHaveAccessibleName(/server connected/);
   await button(page).click();
   await expect(panel(page).getByText('sign in with /login')).toBeVisible();
   await expect(panel(page).getByText('Waits for the simulator')).toBeVisible();
@@ -103,6 +106,7 @@ test('keeps the page when the server is lost, and comes back by itself', async (
     await expect(button(page)).toHaveText(/Connected/);
     await between.cut();
     await expect(button(page)).toHaveText(/Reconnecting/);
+    await expect(button(page)).not.toHaveText(/Server|Connected/);
     await expect(page.getByRole('status').filter({ hasText: 'Reconnecting' })).toHaveCount(1);
     await expect(page.getByLabel('Flights folder')).toBeVisible();
     await button(page).click();
