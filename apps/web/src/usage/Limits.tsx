@@ -5,10 +5,8 @@ import { Panel } from '../shared/ui';
 import { inOrder, limitName, limitText, moment, money } from './words';
 
 export function Limits({ limits, month }: Pick<UsageReport, 'limits' | 'month'>) {
-  const now = useNow();
-  const cap = useAppState().data?.settings.cap ?? null;
   return (
-    <div className="stack">
+    <div className="two level">
       <Panel title="Your plan’s limits">
         {limits.length === 0 ? (
           <p>
@@ -16,47 +14,92 @@ export function Limits({ limits, month }: Pick<UsageReport, 'limits' | 'month'>)
             in with a Claude subscription.
           </p>
         ) : (
-          <>
-            <ul className="limits">
-              {inOrder(limits).map((l) => {
-                const { used, text } = limitText(l, now);
-                return (
-                  <li key={l.kind}>
-                    <h3>{limitName(l.kind)}</h3>
-                    {used !== null && (
-                      <progress aria-label={limitName(l.kind)} value={Math.min(1, used)} />
-                    )}
-                    <p>{text}</p>
-                    <p className="quiet">Last seen {moment(l.at)}</p>
-                  </li>
-                );
-              })}
-            </ul>
-            <p className="quiet">
-              Seen during requests made here. What you use elsewhere counts too, and shows after the
-              next request.
-            </p>
-          </>
+          <Plan limits={limits} />
         )}
       </Panel>
-      <Panel title="Your own limits">
-        <dl className="own">
-          <div>
-            <dt>Most one request may cost</dt>
-            <dd>{cap === null ? 'No limit' : money(cap)}</dd>
-          </div>
-          <div>
-            <dt>This calendar month</dt>
-            <dd>
-              {money(month.cost)}
-              {month.warnAt !== null && ` of ${money(month.warnAt)}`}
-            </dd>
-          </div>
-        </dl>
-        <Link className="key" to="/settings">
-          Change in Settings
-        </Link>
-      </Panel>
+      <Own month={month} />
     </div>
+  );
+}
+
+const MINUTE = 60_000;
+/** How full each limit is; those of which that is not known are told in a line under them. */
+function Plan({ limits }: Pick<UsageReport, 'limits'>) {
+  const now = useNow();
+  const list = inOrder(limits).map((l) => ({
+    ...l,
+    ...limitText(l, now),
+    name: limitName(l.kind),
+  }));
+  const meters = list.filter((l) => l.used !== null);
+  const rest = list.filter((l) => l.used === null);
+  const seen = Math.max(...limits.map((l) => l.at));
+  const older = (at: number) =>
+    seen - at > MINUTE && <span className="quiet">Last seen {moment(at)}</span>;
+  return (
+    <>
+      {meters.length > 0 && (
+        <ul className="limits">
+          {meters.map((l) => (
+            <li key={l.kind}>
+              <div className="limit-head">
+                <h3>{l.name}</h3>
+                <strong className="time">{l.full}</strong>
+              </div>
+              <progress aria-label={l.name} value={Math.min(1, l.used ?? 0)} />
+              <p>{l.text}</p>
+              {older(l.at)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {rest.length > 0 && (
+        <dl className="own">
+          {rest.map((l) => (
+            <div key={l.kind}>
+              <dt>{l.name}</dt>
+              <dd>
+                {l.text} {older(l.at)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <p className="quiet">
+        Last seen {moment(seen)}, during a request made here. What you use elsewhere counts too, and
+        shows after the next request.
+      </p>
+    </>
+  );
+}
+
+function Own({ month }: Pick<UsageReport, 'month'>) {
+  const cap = useAppState().data?.settings.cap ?? null;
+  return (
+    <Panel title="Your own limits">
+      <dl className="own">
+        <div>
+          <dt>Most one request may cost</dt>
+          <dd>{cap === null ? 'No limit' : money(cap)}</dd>
+        </div>
+        <div>
+          <dt>This calendar month</dt>
+          <dd>
+            {money(month.cost)}
+            {month.warnAt !== null && ` of ${money(month.warnAt)}`}
+          </dd>
+        </div>
+      </dl>
+      {month.warnAt !== null && (
+        <progress
+          className="meter"
+          aria-label="This calendar month"
+          value={Math.min(1, month.cost / month.warnAt)}
+        />
+      )}
+      <Link className="key" to="/settings#spending">
+        Change in Settings
+      </Link>
+    </Panel>
   );
 }

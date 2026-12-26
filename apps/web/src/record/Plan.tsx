@@ -3,7 +3,8 @@ import { useState } from 'react';
 import type { DirectorMode } from '@flight-studio/core';
 import { call, isOn, keys, post, queries, useAppState, useJob } from '../shared/api';
 import { dollars } from '../shared/format';
-import { errorText, Field, Key, Panel, Trouble, Working } from '../shared/ui';
+import { Choice } from '../shared/Choice';
+import { errorText, Key, Panel, Trouble, Working } from '../shared/ui';
 import { Usual } from '../usage/Usual';
 
 const MODES: { id: DirectorMode; name: string; text: string }[] = [
@@ -18,7 +19,7 @@ const MODES: { id: DirectorMode; name: string; text: string }[] = [
 const refresh = () => queries.invalidateQueries({ queryKey: keys.state });
 
 /** Before the flight: who moves the camera, and Claude's plan for it. */
-export function Director() {
+export function Director({ brief }: { brief: string }) {
   const state = useAppState().data;
   const choose = useMutation({
     mutationFn: (mode: DirectorMode) => post('/api/director/mode', { mode }),
@@ -27,36 +28,28 @@ export function Director() {
   const mode = choose.isPending ? choose.variables : state?.settings.director;
   return (
     <>
-      <fieldset className="modes three">
-        <legend>Who moves the camera</legend>
-        {MODES.map((m) => (
-          <label key={m.id} className={mode === m.id ? 'on' : ''}>
-            <input
-              type="radio"
-              name="director"
-              checked={mode === m.id}
-              onChange={() => {
-                choose.mutate(m.id);
-              }}
-            />
-            <span>
-              <strong>{m.name}</strong>
-              <span className="quiet">{m.text}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
+      <Choice
+        className="three"
+        legend="Who moves the camera"
+        name="director"
+        options={MODES}
+        value={mode}
+        choose={choose.mutate}
+      />
       {choose.error && <Trouble>{errorText(choose.error)}</Trouble>}
-      {mode !== 'off' && <ShotPlan />}
+      {mode !== 'off' && <ShotPlan brief={brief} />}
     </>
   );
 }
 
-function ShotPlan() {
+function ShotPlan({ brief }: { brief: string }) {
   const plan = useAppState().data?.plan ?? null;
   const job = useJob('next', 'plan');
-  const [text, setText] = useState('');
-  const ask = useMutation({ mutationFn: () => post('/api/plan', { text }), onSettled: refresh });
+  const [asking, setAsking] = useState(false);
+  const ask = useMutation({
+    mutationFn: () => post('/api/plan', { text: brief }),
+    onSettled: refresh,
+  });
   const drop = useMutation({ mutationFn: () => call('DELETE', '/api/plan'), onSettled: refresh });
   if (job && isOn(job)) return <Working job={job} />;
   if (plan) {
@@ -82,43 +75,53 @@ function ShotPlan() {
             </div>
           ))}
         </dl>
-        <Key
-          disabled={drop.isPending}
-          onClick={() => {
-            drop.mutate();
-          }}
-        >
-          Remove the plan
-        </Key>
+        <div className="row">
+          <Key
+            onClick={() => {
+              setAsking(!asking);
+            }}
+          >
+            {asking ? 'Keep the plan' : 'Remove the plan'}
+          </Key>
+          {asking && (
+            <>
+              <Key
+                disabled={drop.isPending}
+                onClick={() => {
+                  drop.mutate(undefined, {
+                    onSuccess: () => {
+                      setAsking(false);
+                    },
+                  });
+                }}
+              >
+                Yes, remove it
+              </Key>
+              <span className="quiet">Another one has to be asked of Claude again.</span>
+            </>
+          )}
+        </div>
+        {drop.error && <Trouble>{errorText(drop.error)}</Trouble>}
       </Panel>
     );
   }
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        ask.mutate();
-      }}
-    >
-      <Field
-        label="Plan the shots with Claude (optional)"
-        hint="Without a plan, rules on this PC choose the shots."
+    <div className="plan-ask">
+      <Key
+        disabled={ask.isPending}
+        onClick={() => {
+          ask.mutate();
+        }}
       >
-        <textarea
-          rows={2}
-          maxLength={2000}
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-          }}
-          placeholder="Lisbon to Madeira at sunset. The famous approach is the payoff."
-        />
-      </Field>
-      {(ask.error ?? job?.error) && <Trouble>{errorText(ask.error ?? job?.error)}</Trouble>}
-      <Key type="submit" disabled={ask.isPending}>
-        Plan the shots
+        Plan the shots with Claude
       </Key>
+      <p className="quiet">
+        {brief.trim()
+          ? 'It follows what the film is about.'
+          : 'Without a plan, rules on this PC choose the shots.'}
+      </p>
       <Usual of={[{ kind: 'Shot plan' }]} />
-    </form>
+      {(ask.error ?? job?.error) && <Trouble>{errorText(ask.error ?? job?.error)}</Trouble>}
+    </div>
   );
 }

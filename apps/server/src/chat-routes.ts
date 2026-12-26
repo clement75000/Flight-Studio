@@ -10,6 +10,10 @@ export const FIRST_WORDS: Record<AskedKind, (words: string) => { title: string; 
   cut: (w) => ({ title: 'First cut', text: `Make a first cut.${w ? `\n\n${w}` : ''}` }),
   note: (w) => ({ title: w, text: w }),
   critic: () => ({ title: 'The critic', text: 'Watch the cut as a critic, and say what to fix.' }),
+  style: () => ({
+    title: 'Your house style',
+    text: 'Look at what I asked for, accepted and rejected here, and remember it for my next films.',
+  }),
   publish: () => ({ title: 'Publish kit', text: 'Make the publish kit for the finished film.' }),
 };
 

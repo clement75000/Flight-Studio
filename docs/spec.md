@@ -35,16 +35,18 @@
    - A 10-second test take is measured for freezes and sound gaps before the real one.
    - While recording: elapsed time, phase, health, disk left, **Mark this moment**, Stop.
 2. **Flight log.** After Stop, the app joins telemetry, app inputs, Shot Director takes, camera cuts and spoken lines into one list of moments: pushback, rotation, touchdown rate, best takes, problems. This part is computed, not guessed.
-3. **AI first cut.**
+3. **AI first cut.** It starts by itself when a recording has ended, and a critic follows. Settings and Record can turn off either ([0010](adr/0010-after-landing.md)).
    - Claude reads the log and contact sheets, scores the moments, and proposes a story and an edit list.
    - The app runs `edit.mjs --plan` on it and returns any errors to Claude, up to 3 times. Only a cut that passes is shown.
    - Every clip says why it is there.
 4. **Cut.**
    - Timeline editor: trim, split, reorder, titles, notes, app inset, best takes locked whole, undo/redo.
    - **Notes to the editor**: "shorter taxi", "more exteriors in the climb". Claude's answer appears as a proposed change on the timeline, to accept or reject clip by clip.
-   - **Critic**: a second pass that flags dull stretches, unexplained steps and weak openings.
+   - **Before and After**: a proposal plays in the film, with its clips marked in yellow, before anything is accepted.
+   - **Critic**: a second pass that looks at frames of the film, flags dull stretches, unexplained steps and weak openings, and proposes the changes that fix them.
+   - **House style**: a text of the user's own, sent with every cut, note and critique. After three choices on a flight, Claude may suggest a new one from what was accepted and rejected.
 5. **Render.** Queue with real progress, resumable, blocked while recording.
-6. **Publish kit.** Thumbnails, titles, description, chapters and tags from the `studio` skill, each with a Copy key and its length limit. The app never uploads.
+6. **Publish kit.** Thumbnails, titles, description, chapters and tags from the `studio` skill, with their length limits. The page is a desk to post from: the film with its thumbnail and title, and what to take along in the order YouTube asks for it, stay beside the choices. The user chooses a title and a thumbnail (Claude's pick until then) and fills in what only they know; a text with blanks still open, a film older than its cut and a kit older than its film are pointed out; the choices are kept in `studio/kit.json`, and the kit's own files stay as they were made. The app never uploads.
 7. **Open other footage.** Existing sim-session folders, finished Sim-Pilot runs, or any video file.
 8. **Costs in sight.** Tokens and estimated cost per request and per flight, model choice, optional limit. The Usage page adds them up from each flight's `studio/spent.jsonl`; deleting a flight takes its numbers with it, as there is no other ledger ([0002](adr/0002-files-are-the-truth.md)). How full the plan is comes from Claude Code's `rate_limit_event` lines, kept with the time they were seen in `limits.json` in the app's data folder. Optional monthly amount: it warns, and never blocks.
 
@@ -54,7 +56,7 @@
 | -------------------- | -------------------------------------------------------------------------------------------------------------- |
 | 0.2 Live director    | Suggest and Auto modes, tablet/phone remote with pairing, shot plan written by Claude before the flight        |
 | 0.3 Sound and Shorts | Music samples to pick from, narration, captions, effects, vertical Shorts with aircraft framing, highlight cut |
-| 0.4 House style      | Learns from the changes you accept and reject, reusable formats, one-button "make the film"                    |
+| 0.4 House style      | Reusable formats, one-button "make the film"                                                                   |
 
 **Live director safety (0.2).** It only moves the camera, never a flight control.
 
@@ -74,16 +76,14 @@
 ```
 Flights / Lisbon to Madeira        Record  Log  [Cut]  Publish           $ used
 +--------------------------------------------+-----------------------------+
-|                                            | Clip: Rotation              |
-|               picture                      | Why it is here              |
-|                                            | In / out, title, app inset  |
+|                                            | [2 changes]  Chat  Earlier  |
+|               picture                      | [x] shorter taxi     Show   |
+|                                            | [x] a title          Show   |
+| Play 0:03   [Before|After]           Undo  | [Accept 2]  [Reject all]    |
+| Rotation  -1s 0:42 1:10 +1s  [Edit clip]   |                             |
+| [gate][taxi][ takeoff ][ climb ][ land ]   | Tell Claude what to change  |
+| ____________/~~~~~~~~~~~~~~\_____________  | [                ]  [Send]  |
 +--------------------------------------------+-----------------------------+
-| clips   [gate][taxi x6][ takeoff ][ climb  ]      [ approach ][ gate ]   |
-| app        --     --                 --                 --               |
-| flight  ____________/~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\_____________         |
-+---------------------------------------------------------------------------+
-| Tell the editor what to change...                          [Send]        |
-+---------------------------------------------------------------------------+
 ```
 
 Record is usable at arm's length: 44 px minimum targets, 64 px for Stop and Mark. The editor is fully keyboard-driven (J/K/L, I/O, split, undo) and respects reduced motion. On phones, Record, Log and Publish work; Cut is view-only.
@@ -105,7 +105,7 @@ TypeScript monorepo (pnpm, strict), same conventions as Remote-Cockpit, GPL-3.0-
 - **With Remote Cockpit**, the app starts the skill's `run-step.mjs --record --session <flight>` and adds telemetry beside it. This needs the Remote-Cockpit checkout, which you have.
 - **Without it**, `apps/recorder` captures game and sound with the same settings. `ddagrab` stays the default; `gfxcapture` replaces it only if the freeze measurement is better.
 - **Skills are called, never copied.** They are found in the plugin cache or a `Claude-Skills` checkout.
-- **Claude runs through Claude Code** with your account, as in Sim-Pilot; no API key. Notes and the critic get no tools. Cut and publish steps get a fixed allowlist inside the flight folder. Answers are checked against schemas.
+- **Claude runs through Claude Code** with your account, as in Sim-Pilot; no API key. The first cut, notes and the critic may only read the flight's files; the publish step gets a fixed list of commands ([0004](adr/0004-claude-through-claude-code.md)). Answers are checked against schemas.
 - **One heavy job at a time**, and none while recording.
 - **Security.** Local only, session cookie, Host and Origin checks, arguments passed as arrays, file access confined to the flights folder.
 

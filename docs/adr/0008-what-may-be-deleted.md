@@ -4,7 +4,8 @@ A flight's folder holds recordings that can't be made twice, some of them hard l
 deletes in two ways only, each asked for by the user.
 
 **Free up space** removes files the app can make again, from an explicit list of names (`madeAgain` in `core/storage.ts`):
-the editing copies, previews and contact sheets of takes it prepared itself, the working files of the last render, and
+the editing copies, previews and contact sheets of takes it prepared itself, the sheets of the film that the critic looks
+at (`studio/sheets/_film-N.jpg`; no take's name starts with `_`), the working files of the last render, and
 leftovers of work that was cut short.
 
 - **A name that is not on the list stays**, whatever it is. Nothing in `video/` or `studio/source/` is on it, except a copy
@@ -25,8 +26,8 @@ leftovers of work that was cut short.
 - The folder's path goes to PowerShell in the environment, never inside a command.
 
 Both are refused while a recording runs or the flight has work waiting or running, and hold new work off meanwhile. They
-don't follow links: a file behind one is never touched, and a flight that holds one can't be deleted from the app. The phone
-has no route to any of it (ADR 0006).
+don't follow links: a file behind one is never touched, and a flight that holds one can't be deleted from the app. A paired
+device can do both, and is asked the same (ADR 0009).
 
 Sizes and needs are shown before work starts. The needs are estimates, so they only warn; work is refused when even half
 the estimate would not fit.

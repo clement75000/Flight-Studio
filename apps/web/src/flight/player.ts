@@ -29,12 +29,26 @@ export interface Player {
   readonly show: (w: Where) => void;
   readonly play: (rate?: number) => void;
   readonly pause: () => void;
+  /** Shows a moment of a take while an edge is dragged there. The place in the film stays. */
+  readonly peek: (seg: string, at: number) => void;
+  /** Whether the footage on screen can't be shown. */
+  readonly broken: boolean;
+  /** A video element says that it can, or can't. */
+  readonly loaded: (n: 0 | 1, fine: boolean) => void;
 }
 
 const speedOf = (p: Placed) => (typeof p.clip['speed'] === 'number' ? p.clip['speed'] : 1);
 /** What is on at a moment of the film. */
 const onAt = <T extends { readonly to: number }>(list: readonly T[], film: number): T | null =>
   list.find((x) => film < x.to - 0.001) ?? list.at(-1) ?? null;
+
+/**
+ * The clip an edit is about at a moment of the film: the one on the picture. One the film leaves out has no
+ * picture, so it is meant only while it is the chosen one.
+ */
+export const clipAt = (placed: readonly Placed[], film: number, chosen = ''): Placed | null =>
+  placed.find((p) => p.id === chosen && !p.parts.length && Math.abs(p.from - film) < 0.01) ??
+  onAt(placed, film);
 
 /** One stretch of footage to play. */
 interface Piece extends Stretch {
@@ -57,6 +71,7 @@ export function useCutPlayer(v: FlightView, cut: Cut): Player {
   const [where, setWhere] = useState<Where>({ kind: 'film', at: 0 });
   const [playing, setPlaying] = useState(false);
   const [front, setFront] = useState<0 | 1>(0);
+  const [bad, setBad] = useState<readonly [boolean, boolean]>([false, false]);
   const els = useRef<[HTMLVideoElement | null, HTMLVideoElement | null]>([null, null]);
   const live = useRef({ where, pieces, front, rate: 1 });
   useEffect(() => {
@@ -191,5 +206,12 @@ export function useCutPlayer(v: FlightView, cut: Cut): Player {
     show,
     play,
     pause,
+    peek: (seg, at) => {
+      cue(front, seg, at, 1);
+    },
+    broken: bad[front],
+    loaded: (n, fine) => {
+      setBad((b) => (b[n] === !fine ? b : n ? [b[0], !fine] : [!fine, b[1]]));
+    },
   };
 }

@@ -86,12 +86,12 @@ const block = async (content, field, pieces, ms) => {
 };
 const DELTA = { text: 'text', input_json: 'partial_json' };
 const cutUp = (t) => t.match(/[^]{1,24}/g) ?? [];
-const tool = (name, input) =>
-  block({ type: 'tool_use', name, input }, 'input_json', cutUp(JSON.stringify(input)));
+const tool = (name, input, ms = 0) =>
+  block({ type: 'tool_use', name, input }, 'input_json', cutUp(JSON.stringify(input)), ms);
 const speak = (t, ms = 0) => block({ type: 'text', text: t }, 'text', cutUp(t), ms);
 /** An answer in a fixed form is a tool call of its own, then the result. */
-const answer = async (o) => {
-  await tool('StructuredOutput', o);
+const answer = async (o, ms = 0) => {
+  await tool('StructuredOutput', o, ms);
   end(o);
 };
 
@@ -121,8 +121,27 @@ send({
   },
 });
 // What the pilot wrote in a conversation, new or continued.
-const said = /^(?:The pilot answers|THE PILOT SAYS): (".*")$/m.exec(text)?.[1];
+const said = /^(?:The pilot answers|THE PILOT SAYS|THE NOTE): (".*")$/m.exec(text)?.[1];
 const words = said && !schema.includes('"beats"') ? JSON.parse(said) : null;
+// "slowly" gives a test the time to stop it, hide it or watch it.
+const reply = `## What the flight shows
+
+You asked: *${(words ?? '').slice(0, 80)}*
+
+1. The **taxi** is long, but the light is good
+2. The approach is the best part
+
+| Part | Seconds |
+| --- | ---: |
+| Taxi | 3 |
+| Approach | 4 |
+
+\`\`\`
+c1 → c3
+\`\`\`
+
+See [the approach chart](https://example.com/madeira) and <b>no page of its own</b>.`;
+const pace = /slowly/i.test(words ?? '') ? 250 : 0;
 if (schema.includes('"beats"')) {
   // The first move offered for each phase, and one that can't be played where it is put.
   const first = (phase) => new RegExp(`^- (\\S+) \\([^)]*\\b${phase}\\b`, 'm').exec(text)?.[1];
@@ -183,6 +202,42 @@ if (schema.includes('"beats"')) {
     ],
     outro: { seg: take, in: s(0.82), out: s(0.98), title: 'Welcome to Madeira' },
   });
+} else if (schema.includes('"findings"')) {
+  // Its findings hold changes too, so it is known before them.
+  if (args.includes('Read')) await tool('Read', { file_path: 'studio/sheets/_film-1.jpg' });
+  await answer({
+    verdict: 'A clear little story. The middle needs one more view from outside.',
+    findings: [
+      {
+        clip: 'c2',
+        level: 'worth fixing',
+        problem: 'The climb is seen from one angle only.',
+        fix: 'Say what the climb is about.',
+        ops: [
+          {
+            op: 'change',
+            clip: 'c2',
+            set: { title: 'Up through the haze' },
+            why: 'The viewer knows what to look for.',
+          },
+        ],
+      },
+      {
+        clip: null,
+        level: 'taste',
+        problem: 'The ending is quiet.',
+        fix: 'Film the parking next time.',
+        ops: [],
+      },
+    ],
+  });
+} else if (schema.includes('"style"')) {
+  await answer({
+    say: 'You like short taxis, and titles that say what is at stake.',
+    style: 'Keep the taxi short.\nTitles say what is at stake.',
+  });
+} else if (schema.includes('"ops"') && /slowly|what is best/i.test(words ?? '')) {
+  await answer({ say: reply, ops: [] }, pace);
 } else if (schema.includes('"ops"') && words !== null && !/shorter|title|change/i.test(words)) {
   await answer({
     say: 'It opens on the approach because that is the **question** of the film: will it land?',
@@ -206,39 +261,9 @@ if (schema.includes('"beats"')) {
       },
     ],
   });
-} else if (schema.includes('"findings"')) {
-  await answer({
-    verdict: 'A clear little story. The middle needs one more view from outside.',
-    findings: [
-      {
-        clip: 'c2',
-        level: 'worth fixing',
-        problem: 'The climb is seen from one angle only.',
-        fix: 'Add an exterior shot in the climb.',
-      },
-    ],
-  });
 } else if (words !== null) {
-  // "slowly" gives a test the time to stop it, hide it or watch it.
   if (args.includes('Read')) await tool('Read', { file_path: 'studio/sheets/1.jpg' });
-  const reply = `## What the flight shows
-
-You asked: *${words.slice(0, 80)}*
-
-1. The **taxi** is long, but the light is good
-2. The approach is the best part
-
-| Part | Seconds |
-| --- | ---: |
-| Taxi | 3 |
-| Approach | 4 |
-
-\`\`\`
-c1 → c3
-\`\`\`
-
-See [the approach chart](https://example.com/madeira) and <b>no page of its own</b>.`;
-  await speak(reply, /slowly/i.test(words) ? 250 : 0);
+  await speak(reply, pace);
   end(undefined, { result: reply });
 } else {
   await speak('I read the edit first, then make the thumbnails.');
@@ -264,7 +289,7 @@ See [the approach chart](https://example.com/madeira) and <b>no page of its own<
   writeFileSync('publish/README.md', '# Publish kit\n\nOne long film.\n');
   writeFileSync(
     'publish/youtube-lisbon-madeira.md',
-    `# YouTube: Lisbon to Madeira\n\nVideo: videos/lisbon-madeira.mp4\n\n## Titles\n\n1. Lisbon to Madeira in one quiet evening\n2. The approach pilots talk about\n\n## Description\n\n---\nFrom Lisbon to Madeira, in real time.\n\nLivery by [LIVERY AUTHOR]\n\n0:00 Lisbon – Madeira\n---\n\n## Tags\n\n\`\`\`\nmsfs, madeira approach, flight simulator\n\`\`\`\n`,
+    `# YouTube: Lisbon to Madeira\n\nVideo: videos/lisbon-madeira.mp4\n\nThumbnail: miniatures/02.jpg\n\n- Altered or synthetic content: yes, it is a simulator.\n\n## Titles\n\n1. Lisbon to Madeira in one quiet evening\n2. The approach pilots talk about\n\n## Description\n\n---\nFrom Lisbon to Madeira, in real time.\n\nLivery by [LIVERY AUTHOR]\n\n0:00 Lisbon – Madeira\n---\n\n## Tags\n\n\`\`\`\nmsfs, madeira approach, flight simulator\n\`\`\`\n`,
   );
   await speak('The kit is in **publish/**: five thumbnails and the texts.');
   end(undefined, { result: 'The kit is in **publish/**: five thumbnails and the texts.' });

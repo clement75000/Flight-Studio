@@ -24,20 +24,44 @@
 .figures.split dd {
   font-size: var(--text-l);
 }
-.limits,
+.two.level {
+  align-items: stretch;
+}
+.limits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--space-5) var(--space-6);
+}
+.limit-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+}
+.limit-head strong {
+  font-size: var(--text-l);
+}
 .own {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-3);
 }
-.limits progress {
+.limits progress,
+.meter {
   height: 8px;
-  margin-block: var(--space-2);
   background: var(--well);
   box-shadow: 0 0 0 1px var(--panel-edge);
 }
-.limits progress::-webkit-progress-bar {
+.limits progress {
+  margin-block: var(--space-2);
+}
+:is(.limits progress, .meter)::-webkit-progress-bar {
   background: var(--well);
+}
+/* On a panel, the chosen one of a row needs more than the panel's own grey. */
+.usage .panel .tabs button[aria-pressed='true'] {
+  background: var(--key);
 }
 .own div {
   display: flex;
@@ -111,12 +135,6 @@
   padding-block-start: var(--space-2);
 }
 
-.groups {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-  gap: var(--space-6);
-  align-items: start;
-}
 .numbers td {
   vertical-align: top;
 }
@@ -159,6 +177,13 @@ a.named span:first-child {
   font-weight: 600;
 }
 @container page (max-width: 700px) {
+  .periods button {
+    flex: 1 1 auto;
+    padding-inline: var(--space-1);
+  }
+  .figures {
+    column-gap: var(--space-6);
+  }
   .requests li {
     grid-template-columns: minmax(0, 1fr) auto;
   }

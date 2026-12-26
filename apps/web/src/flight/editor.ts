@@ -17,9 +17,9 @@ interface Editor {
   readonly selected: string;
   readonly save: 'saved' | 'waiting' | 'saving' | 'conflict' | 'failed';
   readonly error: string;
-  /** What the side panel shows: the selected clip, or notes to the editor. */
-  readonly pane: 'clip' | 'editor';
-  show: (pane: 'clip' | 'editor') => void;
+  /** Whether everything about the selected clip is on show. Null: only where there is room for it. */
+  readonly more: boolean | null;
+  setMore: (more: boolean) => void;
   /** Takes the server's cut, unless it is one of ours or ours is newer. */
   sync: (v: FlightView) => void;
   edit: (f: (cut: Cut) => Cut) => void;
@@ -30,7 +30,7 @@ interface Editor {
   flush: (leaving?: boolean) => Promise<boolean>;
   /** The server is about to put another cut here, maybe one we had before: take it, whichever it is. */
   expectAnother: () => void;
-  /** Drops our changes for the server's. */
+  /** Goes on with the server's cut. Ours is one step back, so nothing is lost. */
   takeTheirs: () => Promise<void>;
 }
 
@@ -78,7 +78,7 @@ export const useEditor = create<Editor>((set, get) => {
       const conflict = e instanceof ApiError && e.status === 409;
       set({
         save: conflict ? 'conflict' : 'failed',
-        error: e instanceof Error ? e.message : String(e),
+        error: conflict ? '' : e instanceof Error ? e.message : String(e),
       });
       return false;
     }
@@ -89,9 +89,9 @@ export const useEditor = create<Editor>((set, get) => {
     selected: 'intro',
     save: 'saved',
     error: '',
-    pane: 'clip',
-    show: (pane) => {
-      set({ pane });
+    more: null,
+    setMore: (more) => {
+      set({ more });
     },
     sync: (v) => {
       const s = get();
@@ -103,7 +103,6 @@ export const useEditor = create<Editor>((set, get) => {
           id: v.id,
           cut: v.cut && history(v.cut),
           selected: 'intro',
-          pane: v.proposal ? 'editor' : 'clip',
           save: 'saved',
           error: '',
         });
@@ -149,10 +148,23 @@ export const useEditor = create<Editor>((set, get) => {
       known = new Set([revision]);
     },
     takeTheirs: async () => {
-      const v = await call<FlightView>('GET', flightUrl(get().id));
-      set({ id: '' });
-      queries.setQueryData(keys.flight(v.id), v);
-      get().sync(v);
+      const { id } = get();
+      try {
+        const v = await call<FlightView>('GET', flightUrl(id));
+        const { cut } = get();
+        if (get().id !== id) return;
+        clearTimeout(timer);
+        known = new Set([v.revision]);
+        revision = v.revision;
+        set({
+          cut: v.cut && (cut ? commit(cut, v.cut) : history(v.cut)),
+          save: 'saved',
+          error: '',
+        });
+        queries.setQueryData(keys.flight(id), v);
+      } catch (e) {
+        set({ error: e instanceof Error ? e.message : String(e) });
+      }
     },
   };
 });

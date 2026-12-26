@@ -1,8 +1,8 @@
 import { useMutation } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { CutFound } from '@flight-studio/core';
-import { keys, post, queries } from '../shared/api';
+import { keys, post, queries, useOnPc } from '../shared/api';
 import { clock, size } from '../shared/format';
 import { OpeningRoom } from '../storage/OpeningRoom';
 import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
@@ -23,6 +23,8 @@ const KIND = {
 
 export function OpenFootage({ close }: { close: () => void }) {
   const go = useNavigate();
+  const onPc = useOnPc();
+  const form = useRef<HTMLFormElement>(null);
   const [path, setPath] = useState('');
   const [title, setTitle] = useState('');
   const [chosen, setChosen] = useState<string[]>([]);
@@ -42,9 +44,17 @@ export function OpenFootage({ close }: { close: () => void }) {
       await go(`/flight/${encodeURIComponent(id)}`);
     },
   });
+  useEffect(() => {
+    form.current?.querySelector('input')?.focus();
+  }, []);
   const found = look.data;
+  const error = look.error ?? open.error;
+  const takes = found?.takes ?? [];
+  const all = chosen.length === takes.length;
+  const bytes = takes.reduce((n, t) => n + (chosen.includes(t.name) ? t.bytes : 0), 0);
   return (
     <Panel
+      className="open-footage"
       title="Open footage"
       aside={
         <Key look="quiet" onClick={close}>
@@ -53,6 +63,7 @@ export function OpenFootage({ close }: { close: () => void }) {
       }
     >
       <form
+        ref={form}
         onSubmit={(e) => {
           e.preventDefault();
           if (found) open.mutate();
@@ -60,7 +71,7 @@ export function OpenFootage({ close }: { close: () => void }) {
         }}
       >
         <Field
-          label="Folder or video file"
+          label={onPc ? 'Folder or video file' : 'Folder or video file on the PC'}
           hint="A sim-session folder, a Sim-Pilot run, or any video. The originals are never changed."
         >
           <input
@@ -68,6 +79,7 @@ export function OpenFootage({ close }: { close: () => void }) {
             onChange={(e) => {
               setPath(e.target.value);
               look.reset();
+              open.reset();
             }}
             placeholder="F:\Videos\my flight.mp4"
             required
@@ -75,66 +87,92 @@ export function OpenFootage({ close }: { close: () => void }) {
           />
         </Field>
         {found && (
-          <>
-            <fieldset className="takes">
-              <legend>{KIND[found.kind]}: choose what to bring</legend>
-              {found.takes.map((t) => (
-                <label key={t.name} className="tick">
+          <div className="two">
+            <div className="stack">
+              <fieldset className="takes">
+                <legend>{KIND[found.kind]}: choose what to bring</legend>
+                {takes.length > 3 && (
+                  <Key
+                    look="quiet"
+                    onClick={() => {
+                      setChosen(all ? [] : takes.map((t) => t.name));
+                    }}
+                  >
+                    {all ? 'Choose none' : `Choose all ${takes.length}`}
+                  </Key>
+                )}
+                <div className="takes-list">
+                  {takes.map((t) => (
+                    <label key={t.name} className="tick">
+                      <input
+                        type="checkbox"
+                        checked={chosen.includes(t.name)}
+                        onChange={(e) => {
+                          setChosen(
+                            e.target.checked
+                              ? [...chosen, t.name]
+                              : chosen.filter((n) => n !== t.name),
+                          );
+                        }}
+                      />
+                      <span className="grow wrap">{t.name}</span>
+                      <span className="quiet time">{size(t.bytes)}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              {found.cut && (
+                <label className="tick">
                   <input
                     type="checkbox"
-                    checked={chosen.includes(t.name)}
+                    checked={withCut}
                     onChange={(e) => {
-                      setChosen(
-                        e.target.checked ? [...chosen, t.name] : chosen.filter((n) => n !== t.name),
-                      );
+                      setWithCut(e.target.checked);
                     }}
                   />
-                  {t.name} <span className="quiet time">{size(t.bytes)}</span>
+                  <span>
+                    Bring its cut too: {found.cut.clips} {found.cut.clips === 1 ? 'clip' : 'clips'},{' '}
+                    {clock(found.cut.seconds)}
+                  </span>
                 </label>
-              ))}
-            </fieldset>
-            {found.cut && (
-              <label className="tick">
+              )}
+              {found.trouble && <p>{found.trouble} The footage can still be opened.</p>}
+              {found.films.length > 0 && (
+                <p className="quiet wrap">
+                  Finished films in that folder stay there: {found.films.join(', ')}.
+                </p>
+              )}
+            </div>
+            <div className="stack">
+              <Field label="Name of the flight">
                 <input
-                  type="checkbox"
-                  checked={withCut}
+                  value={title}
+                  maxLength={80}
                   onChange={(e) => {
-                    setWithCut(e.target.checked);
+                    setTitle(e.target.value);
                   }}
+                  required
                 />
-                <span>
-                  Bring its cut too: {found.cut.clips} {found.cut.clips === 1 ? 'clip' : 'clips'},{' '}
-                  {clock(found.cut.seconds)}
-                </span>
-              </label>
-            )}
-            {found.trouble && <p>{found.trouble} The footage can still be opened.</p>}
-            {found.films.length > 0 && (
-              <p className="quiet">
-                Finished films in that folder stay there: {found.films.join(', ')}.
+              </Field>
+              <p role="status">
+                {chosen.length
+                  ? `${chosen.length} of ${takes.length} chosen, ${size(bytes)}.`
+                  : 'Choose at least one to open.'}
               </p>
-            )}
-            <OpeningRoom path={path} takes={chosen} cut={withCut && found.cut !== null} />
-            <Field label="Name of the flight">
-              <input
-                value={title}
-                maxLength={80}
-                onChange={(e) => {
-                  setTitle(e.target.value);
-                }}
-                required
-              />
-            </Field>
-          </>
+              <OpeningRoom path={path} takes={chosen} cut={withCut && found.cut !== null} />
+              {error && <Trouble>{errorText(error)}</Trouble>}
+              <Key type="submit" look="main" disabled={open.isPending || chosen.length === 0}>
+                {open.isPending ? 'Opening' : 'Open'}
+              </Key>
+            </div>
+          </div>
         )}
-        {(look.error ?? open.error) && <Trouble>{errorText(look.error ?? open.error)}</Trouble>}
-        <Key
-          type="submit"
-          look="main"
-          disabled={look.isPending || open.isPending || (found && chosen.length === 0)}
-        >
-          {found ? 'Open' : 'Look'}
-        </Key>
+        {!found && error && <Trouble>{errorText(error)}</Trouble>}
+        {!found && (
+          <Key type="submit" look="main" disabled={look.isPending}>
+            {look.isPending ? 'Looking' : 'Look'}
+          </Key>
+        )}
       </form>
     </Panel>
   );

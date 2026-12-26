@@ -1,22 +1,30 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { FlightView } from '@flight-studio/core';
+import { useClaude } from '../chat/state';
 import { isOn, useDo, useJob } from '../shared/api';
 import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
 import { Usual } from '../usage/Usual';
+import { useOrigin } from './OriginCut';
 
 export function FirstCut({ v, again = false }: { v: FlightView; again?: boolean }) {
-  const [wish, setWish] = useState('');
+  // Kept while the user looks around. What was said before the flight, or to a request that failed, is there already.
+  const of = `${again ? 'again' : 'cut'} ${v.id}`;
+  const wish = useClaude((s) => s.drafts[of]) ?? (again ? '' : v.brief);
+  const draft = useClaude((s) => s.draft);
   const go = useNavigate();
   const make = useDo(v.id);
   const busy = isOn(useJob(v.id, 'cut'));
+  // A cut that is there already, and costs nothing, goes before one by Claude.
+  const offer = useOrigin(v)?.offer;
+  const main = !again && !offer;
   return (
     <Panel title={again ? 'Start over' : 'First cut'}>
       <p>
         {again
           ? 'Claude makes a new cut from the whole flight. You can undo it.'
-          : 'Claude looks at the flight, finds its story and chooses the clips. It takes a few minutes; you then change what you like.'}
+          : 'Claude finds the story and chooses the clips. It takes a few minutes; you then change what you like.'}
       </p>
+      {!again && v.held && <p>{v.held}</p>}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -24,6 +32,7 @@ export function FirstCut({ v, again = false }: { v: FlightView; again?: boolean 
             { kind: 'cut', text: wish },
             {
               onSuccess: () => {
+                if (again) draft(of, '');
                 void go(`/flight/${encodeURIComponent(v.id)}/cut`);
               },
             },
@@ -32,24 +41,34 @@ export function FirstCut({ v, again = false }: { v: FlightView; again?: boolean 
       >
         <Field label="Anything it should know? (optional)">
           <textarea
-            rows={3}
+            rows={2}
             maxLength={2000}
             value={wish}
             onChange={(e) => {
-              setWish(e.target.value);
+              draft(of, e.target.value);
             }}
             placeholder="My first landing in Madeira. Keep it under five minutes."
           />
         </Field>
         {make.error && <Trouble>{errorText(make.error)}</Trouble>}
-        <Key
-          type="submit"
-          {...(again ? {} : { look: 'main' as const })}
-          disabled={busy || make.isPending}
-        >
-          {busy ? 'Claude is working' : again ? 'Make a new cut' : 'Make a first cut'}
-        </Key>
-        <Usual of={[{ kind: 'First cut' }]} />
+        <div className="row cut-key">
+          <Key
+            type="submit"
+            {...(main ? { look: 'main' as const } : {})}
+            disabled={busy || make.isPending}
+          >
+            {busy ? 'Claude is working' : again ? 'Make a new cut' : 'Make a first cut'}
+          </Key>
+          <Usual
+            of={[{ kind: 'First cut' }]}
+            {...(again
+              ? {}
+              : {
+                  first:
+                    'A long flight costs more. Afterwards the amount is beside the flight’s name.',
+                })}
+          />
+        </div>
       </form>
     </Panel>
   );

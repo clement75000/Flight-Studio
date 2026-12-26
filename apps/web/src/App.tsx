@@ -1,15 +1,17 @@
-import { Link, NavLink, Outlet } from 'react-router';
+import { Link, NavLink, Outlet, useMatch } from 'react-router';
 import { errorText, Trouble } from './shared/ui';
 import { ApiError, blocks, useAppState, useEvents, useNow } from './shared/api';
 import { clock } from './shared/format';
 import { BarTools } from './topbar/BarTools';
-import { ChatDock } from './chat/ChatDock';
+import { ClaudePanel } from './chat/ClaudePanel';
 import { hear } from './chat/data';
 import { Pair } from './remote/Pair';
 
 export function App() {
   useEvents(hear);
   const { data, error } = useAppState();
+  // It is reached from Settings, and has no place of its own in the bar.
+  const storage = useMatch('/storage') !== null;
   if (error instanceof ApiError && error.pair) return <Pair />;
   const r = data?.recording;
   const on = r && ['starting', 'recording', 'finishing'].includes(r.state);
@@ -28,7 +30,9 @@ export function App() {
             Flights
           </NavLink>
           <NavLink to="/record">
-            {on ? (
+            {on && r.state === 'finishing' ? (
+              'Saving'
+            ) : on ? (
               <span className="rec">
                 <i aria-hidden="true" />
                 <span className="rec-word">Recording</span> <Elapsed since={r.startedAt} />
@@ -38,7 +42,12 @@ export function App() {
             )}
           </NavLink>
           <NavLink to="/usage">Usage</NavLink>
-          <NavLink to="/settings">Settings</NavLink>
+          <NavLink
+            to="/settings"
+            className={({ isActive }) => (isActive || storage ? 'active' : '')}
+          >
+            Settings
+          </NavLink>
         </nav>
         <BarTools />
       </header>
@@ -51,7 +60,7 @@ export function App() {
           data && <Outlet />
         )}
       </div>
-      <ChatDock />
+      <ClaudePanel />
     </div>
   );
 }

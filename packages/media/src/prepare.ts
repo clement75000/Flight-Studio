@@ -1,7 +1,14 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { THUMB } from '@flight-studio/core';
+import {
+  FILM_SHEET,
+  layout,
+  takeTime,
+  THUMB,
+  type CameraChanges,
+  type Cut,
+} from '@flight-studio/core';
 import { run, type RunOptions } from './run';
 
 export interface Tools {
@@ -316,6 +323,88 @@ export async function contactSheets(
     ),
     every,
   };
+}
+
+const FRAMES = 30;
+const FILM_SHEETS = 4;
+/** Where to look at a cut: up to three frames of every clip, in the order of the film. */
+export function filmFrames(
+  cut: Cut,
+  camera: CameraChanges,
+): { seg: string; at: number; label: string }[] {
+  // What the film leaves out has no picture in it.
+  const all = layout(cut, camera).filter((p) => p.parts.length);
+  const each = Math.max(1, Math.min(3, Math.floor((FRAMES * FILM_SHEETS) / all.length)));
+  return all.flatMap((p) =>
+    Array.from({ length: each }, (_, i) => {
+      const film = p.from + ((p.to - p.from) * (i + 0.5)) / each;
+      return {
+        seg: p.clip.seg,
+        at: takeTime(p, film),
+        // Stamped by a filter with a language of its own: letters and digits only.
+        label: `${p.id.replace(/[^\w-]/g, '')} ${Math.round(film)}s`,
+      };
+    }),
+  );
+}
+/**
+ * The film as it is cut, in pictures, for the critic: each frame stamped with its clip and its second of the
+ * film. Made from the preview copies, so nothing is rendered.
+ */
+export async function filmSheets(
+  t: Tools,
+  flight: string,
+  cut: Cut,
+  camera: CameraChanges,
+  step: Step,
+): Promise<string[]> {
+  const dir = join(flight, 'studio', 'sheets');
+  mkdirSync(dir, { recursive: true });
+  for (const n of readdirSync(dir))
+    if (n.startsWith(FILM_SHEET)) rmSync(join(dir, n), { force: true });
+  const frames = filmFrames(cut, camera).filter((f) =>
+    existsSync(join(flight, 'studio', 'takes', `${f.seg}.proxy.mp4`)),
+  );
+  const files: string[] = [];
+  for (let n = 0; n * FRAMES < frames.length; n++) {
+    step.say('Making pictures of the cut for Claude', null);
+    const of = frames.slice(n * FRAMES, (n + 1) * FRAMES);
+    const file = `studio/sheets/${FILM_SHEET}${n + 1}.jpg`;
+    await run(
+      t.ffmpeg,
+      [
+        '-v',
+        'error',
+        '-y',
+        ...of.flatMap((f) => [
+          '-ss',
+          f.at.toFixed(2),
+          '-i',
+          join(flight, 'studio', 'takes', `${f.seg}.proxy.mp4`),
+        ]),
+        '-filter_complex',
+        [
+          ...of.map(
+            (f, i) =>
+              `[${i}:v]trim=end_frame=1,setpts=PTS-STARTPTS,scale=320:180,setsar=1,drawtext=${FONT}text='${f.label}':x=5:y=5:fontsize=20:fontcolor=yellow:box=1:boxcolor=black[f${i}]`,
+          ),
+          `${of.map((_, i) => `[f${i}]`).join('')}concat=n=${of.length}:v=1:a=0,tile=6x5[out]`,
+        ].join(';'),
+        '-map',
+        '[out]',
+        '-frames:v',
+        '1',
+        '-q:v',
+        '4',
+        '-update',
+        '1',
+        join(flight, file),
+      ],
+      { signal: step.signal },
+    );
+    if (existsSync(join(flight, file))) files.push(file);
+  }
+  return files;
 }
 
 /** The edit engine's verdict on a cut file: its plan, or a rejection with its own words. */

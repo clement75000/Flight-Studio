@@ -14,8 +14,14 @@ export const MonthWarning = ({ month }: { month: MonthUse }) =>
     </Trouble>
   ) : null;
 
-/** What a request usually costs here: the middle of the last times. Nothing is said before the first. */
-export function Usual({ of }: { of: readonly { kind: string; name?: string }[] }) {
+/** What a request usually costs here: the middle of the last times. Before the first, `first` is said, if given. */
+export function Usual({
+  of,
+  first,
+}: {
+  of: readonly { kind: string; name?: string }[];
+  first?: string;
+}) {
   const { data } = useQuery({
     queryKey: [...keys.usage, 'usual'],
     queryFn: () => call<UsualCosts>('GET', '/api/usage/usual'),
@@ -26,9 +32,10 @@ export function Usual({ of }: { of: readonly { kind: string; name?: string }[] }
     return u ? [{ ...u, name }] : [];
   });
   const over = data.month.warnAt !== null && data.month.cost >= data.month.warnAt;
-  if (!known.length && !over) return null;
+  if (!known.length && !over && !first) return null;
   return (
     <p className="quiet">
+      {!known.length && first && `${first} `}
       {known.map((u, i) => (
         <span key={i}>
           {u.name && `${u.name}: `}

@@ -2,7 +2,7 @@
 import { rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const data = resolve('.data/e2e');
+const data = resolve(process.env.E2E_DATA ?? '.data/e2e');
 rmSync(data, { recursive: true, force: true });
 Object.assign(process.env, {
   FS_MOCK: '1',

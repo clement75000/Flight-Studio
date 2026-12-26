@@ -1,46 +1,27 @@
-/* Conversations with Claude. The windows take room beside the page or under it, and never cover it,
-   except on a narrow screen, where they are a sheet of their own. */
-.chats-key path {
+/* Claude's panel. It takes room beside the page or under it, and covers it only on a narrow screen, where it is
+   a sheet of its own. */
+.claude-key path {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.75;
   stroke-linejoin: round;
 }
-.chats-key .dots {
+.claude-key .dots {
   stroke-width: 2.5;
   stroke-linecap: round;
 }
-.chat-list form,
-.chat-reply form {
-  gap: var(--space-2);
+.claude-key .badge {
+  background: var(--pencil);
+  color: var(--on-pencil);
+  box-shadow: var(--hairline) var(--pencil-line);
 }
-.chat-list label,
-.chat-reply label {
-  font-weight: 600;
-}
-.chat-list li button {
-  display: grid;
-  width: 100%;
-  min-height: var(--target);
-  padding: var(--space-2) var(--space-3);
-  text-align: start;
-}
-.chat-list li button:hover {
-  background: var(--panel);
-}
-.chat-list strong,
-.chat-window h2 {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.chat-dock {
+.claude {
   z-index: var(--layer-dock);
   display: flex;
-  background: var(--well);
+  background: var(--suite);
+  outline: none;
 }
-/* Over them the page scrolls by itself, so nothing of it lies behind them. */
+/* Over it the page scrolls by itself, so nothing of it lies behind. */
 .app:has(> .at-bottom) {
   height: 100dvh;
 }
@@ -48,7 +29,7 @@
   min-height: 0;
   overflow: auto;
 }
-.chat-dock.at-bottom {
+.claude.at-bottom {
   flex: none;
   flex-direction: column;
   border-block-start: 1px solid var(--edge);
@@ -61,14 +42,14 @@
 .app:has(> .at-side) > .bar {
   grid-column: 1 / -1;
 }
-.chat-dock.at-side {
+.claude.at-side {
   position: sticky;
   inset-block-start: 0;
   align-self: start;
   height: calc(100dvh - var(--bar));
   border-inline-start: 1px solid var(--edge);
 }
-.chat-dock.at-sheet {
+.claude.at-sheet {
   position: fixed;
   inset: 0;
   z-index: var(--layer-sheet);
@@ -104,44 +85,169 @@
   height: 8px;
   cursor: ns-resize;
 }
-.chat-windows {
+
+/* What to show, what it shows, and the box to write in, which never scrolls away. */
+.claude-in {
   flex: 1;
   min-width: 0;
   min-height: 0;
-  display: flex;
-  gap: var(--space-2);
-  overflow: auto;
+  display: grid;
+  grid-template: 'head' auto 'body' minmax(0, 1fr) 'box' auto / minmax(0, 1fr);
 }
-.at-side .chat-windows {
-  flex-direction: column;
-}
-.chat-window {
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--suite);
-  outline-offset: -3px;
-}
-.at-side .chat-window {
-  min-height: 360px;
-}
-.at-bottom .chat-window {
-  min-width: min(100%, 360px);
-}
-.at-sheet .chat-window:not(.front) {
-  display: none;
-}
-.chat-window > header {
+.claude-in > header {
+  grid-area: head;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
   background: var(--panel);
   box-shadow: var(--hairline) var(--panel-edge);
 }
-.chat-window > header p {
+.claude-in > header .tabs {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.claude-in > header .key {
+  padding-inline: var(--space-3);
+}
+.claude-in > header .tabs button[aria-pressed='true'] {
+  background: var(--key);
+}
+.claude-in > header .tabs button.yellow[aria-pressed='true'] {
+  background: var(--pencil);
+}
+.claude-body {
+  grid-area: body;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* Lower than wide: the box goes beside what it is about. */
+.at-bottom .claude-in {
+  grid-template: 'head head' auto 'body box' minmax(0, 1fr) / minmax(0, 3fr) minmax(300px, 2fr);
+}
+.at-bottom .chat-reply {
+  overflow: auto;
+  border-block-start: 0;
+  border-inline-start: 1px solid var(--line);
+}
+@media (max-height: 500px) {
+  .at-sheet .claude-in {
+    grid-template: 'head head' auto 'body box' minmax(0, 1fr) / minmax(0, 3fr) minmax(300px, 2fr);
+  }
+  .at-sheet .chat-reply {
+    overflow: auto;
+    border-block-start: 0;
+    border-inline-start: 1px solid var(--line);
+  }
+}
+.waits,
+.earlier {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-4);
+}
+.waits > *,
+.earlier > * {
+  flex: none;
+}
+.earlier {
+  gap: var(--space-2);
+}
+.earlier > .key {
+  align-self: flex-start;
+}
+.earlier li button {
+  display: grid;
+  width: 100%;
+  min-height: var(--target);
+  padding: var(--space-2) var(--space-3);
+  text-align: start;
+}
+.earlier li button:is(:hover, [aria-current='true']) {
+  background: var(--panel);
+}
+.earlier strong,
+.talk h3 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.noted ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.noted .row {
+  margin-block-start: var(--space-2);
+}
+
+/* Claude's pencil marks: nothing is changed until they are accepted. */
+.proposed {
+  border: 2px solid var(--pencil-line);
+  border-radius: var(--radius-m);
+}
+.proposed-in {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+.change-group {
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--line);
+}
+.proposed li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+}
+.proposed li label {
+  flex: 1;
+  min-width: 0;
+}
+.proposed li .key {
+  padding-inline: var(--space-2);
+}
+.flagged {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+/* However long the list, its keys stay in sight. */
+.proposed > .row {
+  position: sticky;
+  inset-block-end: calc(-1 * var(--space-4));
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  border-block-start: 1px solid var(--line);
+  border-radius: 0 0 var(--radius-m) var(--radius-m);
+  background: var(--suite);
+}
+/* What the keyboard reaches is scrolled clear of them. */
+.proposed li :is(input, button) {
+  scroll-margin-block-end: calc(var(--target) + var(--space-8));
+}
+
+.talk {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.talk > header {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-block-end: 1px solid var(--line);
+}
+.talk > header .quiet {
   font-size: var(--text-s);
 }
 .chat-reader {
@@ -235,17 +341,16 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
+  gap: var(--space-2);
 }
 .chat-reply label {
   grid-column: 1 / -1;
+  font-weight: 600;
   font-size: var(--text-s);
 }
 .chat-reply textarea {
   field-sizing: content;
   max-height: 30dvh;
-}
-.chat-reply form > .key {
-  align-self: end;
 }
 .chat-now {
   display: flex;

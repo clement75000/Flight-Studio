@@ -182,6 +182,17 @@ it('lets a device in by its code only, and gives it the app without what belongs
   expect(kept).not.toContain(cookie.split('=')[1]); // only its digest
   const device = (await s.call<RemoteView>('GET', '/api/remote')).body.devices[0];
   expect(device?.name).toBe('iPad');
+  // Two that are paired must be told apart when one is removed.
+  for (const [agent, name] of [
+    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Windows computer'],
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'Mac or iPad'],
+    ['Mozilla/5.0 (X11; Linux x86_64)', 'Computer or tablet'],
+  ] as const) {
+    s.remote.newCode();
+    const headers = { 'user-agent': agent };
+    await ask('POST', '/api/pair', { body: { code: s.remote.view().code?.text }, headers });
+    expect(s.remote.view().devices.at(-1)?.name).toBe(name);
+  }
   s.remote.forget(device?.id ?? '');
   expect((await ask('GET', '/api/state', { cookie })).statusCode).toBe(401);
   await settings(false);
@@ -191,7 +202,7 @@ it('lets a device in by its code only, and gives it the app without what belongs
   await until(() => squatter.listening);
   expect((await settings(true)).status).toBe(200);
   expect(s.remote.view()).toMatchObject({ on: false });
-  expect(s.remote.view().problem).toMatch(/could not be opened/);
+  expect(s.remote.view().problem).toMatch(/could not be opened: another program/);
   await new Promise((r) => squatter.close(r));
   await settings(false);
   await app.close();

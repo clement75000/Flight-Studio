@@ -8,7 +8,7 @@ import { checkAlong } from './room';
 /** The cut in the folder a flight was opened from: look at it, bring it in, take that back. */
 export function cutRoutes(
   app: FastifyInstance,
-  { config, flights, jobs, studio }: Parts,
+  { config, flights, jobs, landing }: Parts,
   events: Events,
 ): void {
   const at = z.object({ id: z.string() });
@@ -41,7 +41,7 @@ export function cutRoutes(
     for (const kind of ['cut', 'note', 'critic', 'import'] as const) jobs.check(id, kind);
     bringCut(flights, id, from, takes, b.revision);
     // Prepares what came along, then asks the edit engine.
-    jobs.add(id, 'import', (s) => studio.prepare(id, s));
+    jobs.add(id, 'import', (s) => landing.prepare(id, s));
     events.send(id);
     return { ok: true };
   });

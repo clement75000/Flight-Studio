@@ -1,4 +1,11 @@
-import { ownBytes, sharedBytes, type Again, type Part, type Sizes } from '@flight-studio/core';
+import {
+  ownBytes,
+  sharedBytes,
+  type Again,
+  type FlightSize,
+  type Part,
+  type Sizes,
+} from '@flight-studio/core';
 
 /** Like `size`, and small amounts are said as they are: this page adds them up. */
 export const space = (b: number): string =>
@@ -32,7 +39,13 @@ export function partsOf(s: Sizes): { name: string; text: string }[] {
   ];
   return all.filter(([, p]) => p.own + p.shared > 0).map(([name, p]) => ({ name, text: part(p) }));
 }
-/** The size on a flight's card. */
+/** What takes most first, and the newest first where that says nothing. */
+export const bySize = (l: readonly FlightSize[]): FlightSize[] =>
+  l.toSorted((a, b) => {
+    const [x, y] = [a, b].map((f) => (f.sizes ? ownBytes(f.sizes) : 0));
+    return (y ?? 0) - (x ?? 0) || b.at - a.at;
+  });
+/** The size on a flight's row. */
 export const cardSize = (s: Sizes): string =>
   ownBytes(s) < 1e6 && sharedBytes(s) > 0 ? 'No extra space' : space(ownBytes(s));
 

@@ -5,35 +5,46 @@ import {
   readdirSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import {
+  changesFilm,
   checkCut,
   clipSchema,
   critiqueSchema,
+  describeOp,
   edlSchema,
+  FILM_SHEET,
+  findingSchema,
   forEngine,
   mayPropose,
   movesFor,
   nameChapters,
+  newChoices,
   PHASES,
   proposalSchema,
   readCopy,
   shotPlanSchema,
+  styleOfferSchema,
   transcript,
   withIds,
   type Cut,
   type FlightView,
   type TakeInfo,
+  kitChoicesSchema,
   type Kit,
+  type KitChoices,
   type Move,
   type NextPlan,
   cameraOf,
+  type Proposal,
 } from '@flight-studio/core';
 import {
   contactSheets,
+  filmSheets,
   findCuts,
   findSpeech,
   makePreviews,
@@ -61,7 +72,9 @@ import {
   publishPrompt,
   replyPrompt,
   shotPlanPrompt,
+  stylePrompt,
   talkPrompt,
+  type Around,
 } from './prompts';
 import { Refused, said } from './refused';
 import { checkRoom } from './room';
@@ -96,6 +109,11 @@ const firstCutSchema = z.object({
   intro: end,
   clips: z.array(plainClip).min(1).max(120),
   outro: end,
+});
+
+/** What is asked of the critic now: every finding says what would mend it, even if nothing can. */
+const criticSchema = critiqueSchema.extend({
+  findings: z.array(findingSchema.required({ ops: true })).max(20),
 });
 
 /** A cut in words, for the conversation. */
@@ -261,12 +279,24 @@ export class Studio {
       );
     if (v.takes.length === 0 || v.takes.some((t) => !t.ready))
       throw new Refused(409, 'The footage is not ready yet.');
-    return { dir: v.folder, v, facts: flightFacts(v, cameraOf(v.takes)) };
+    return {
+      dir: v.folder,
+      v,
+      facts: flightFacts(v, cameraOf(v.takes), this.flights.plan(id)),
+    };
   }
   private withCut(id: string) {
     const r = this.ready(id);
     if (!r.v.cut) throw new Refused(409, 'Make a first cut before this.');
-    return { ...r, cut: r.v.cut, camera: cameraOf(r.v.takes) };
+    const around: Around = {
+      facts: r.facts,
+      cut: r.v.cut,
+      camera: cameraOf(r.v.takes),
+      style: this.config.settings.style,
+      brief: r.v.brief,
+      sheets: this.sheets(r.dir),
+    };
+    return { ...r, cut: r.v.cut, around };
   }
 
   /** Claude's first cut, checked by the edit engine and sent back until it passes. */
@@ -275,7 +305,7 @@ export class Studio {
     const t = this.config.tools;
     const sheets = await this.makeSheets(dir, v.takes, step);
     const lengths = Object.fromEntries(v.takes.map((x) => [x.seg, x.seconds]));
-    let text = firstCutPrompt(facts, sheets, wish.slice(0, 2000));
+    let text = firstCutPrompt(facts, sheets, wish.slice(0, 2000), this.config.settings.style);
     let session: Session | undefined;
     let problems = '';
     for (let n = 1; n <= TRIES; n++) {
@@ -319,7 +349,7 @@ export class Studio {
         }
         if (!problems) {
           this.flights.saveCut(id, cut, null);
-          this.flights.setMeta(id, { story });
+          this.flights.setMeta(id, { story, held: '', fresh: false });
           for (const f of ['proposal.json', 'critique.json', 'candidate.json'])
             rmSync(join(dir, 'studio', f), { force: true });
           return;
@@ -394,28 +424,75 @@ export class Studio {
   }
 
   async note(id: string, note: string, step: Step, talk: Talk): Promise<void> {
-    const { dir, facts, cut, camera } = this.withCut(id);
+    const { dir, around } = this.withCut(id);
+    this.flights.addChoices(id, [{ did: 'asked', what: note.slice(0, 1000), why: '' }]);
     const a = await ask(this.config, dir, {
       flight: id,
       what: 'Note to the editor',
-      text: notePrompt(facts, cut, camera, note.slice(0, 4000)),
-      may: 'none',
+      text: notePrompt(note.slice(0, 4000), around),
+      may: around.sheets.length ? 'look' : 'none',
       schema: proposalSchema,
       step,
       talk,
     });
-    this.propose(dir, a.data, talk);
+    this.propose(id, a.data, talk);
   }
   /** Changes to the film: kept for the user to accept, one by one. Nothing is changed here. */
-  private propose(dir: string, data: unknown, talk: Talk): void {
+  private propose(id: string, data: unknown, talk: Talk): void {
     const got = proposalSchema.safeParse(data);
     if (!got.success)
       throw new Error(
         'Claude proposed something the editor can’t do. Say it another way and try again.',
       );
     talk.say(got.data.say);
-    writeWhole(join(dir, 'studio', 'proposal.json'), JSON.stringify(got.data, null, 2));
-    if (got.data.ops.length) talk.offer(got.data.ops.length);
+    this.offer(id, got.data, talk);
+  }
+  /** An answer without changes leaves what already waits where it is. */
+  private offer(id: string, p: Proposal, talk: Talk): void {
+    const cut = this.flights.cut(id);
+    const ops = p.ops.filter((o) => cut && changesFilm(cut, o));
+    if (!ops.length) return;
+    writeWhole(
+      join(this.flights.folder(id), 'studio', 'proposal.json'),
+      JSON.stringify({ say: p.say, ops }, null, 2),
+    );
+    talk.offer(ops.length);
+  }
+  /** What the user took and left of a proposal. The page changes the cut itself, as one step to undo. */
+  decide(id: string, accepted: readonly number[]): void {
+    const p = this.flights.proposal(id);
+    const cut = this.flights.cut(id);
+    if (!p || !cut) return;
+    this.flights.addChoices(
+      id,
+      p.ops.map((o, i) => ({
+        did: accepted.includes(i) ? 'accepted' : 'rejected',
+        what: describeOp(cut, o),
+        why: o.why,
+      })),
+    );
+    rmSync(join(this.flights.folder(id), 'studio', 'proposal.json'), { force: true });
+  }
+
+  /** What this flight says about the user's taste, as a new wording to take or leave. */
+  async learnStyle(id: string, step: Step, talk: Talk): Promise<void> {
+    const dir = this.flights.folder(id);
+    const choices = newChoices(this.flights.choices(id));
+    if (!choices.length) throw new Refused(409, 'There is nothing new to learn from here.');
+    const a = await ask(this.config, dir, {
+      flight: id,
+      what: 'House style',
+      text: stylePrompt(this.config.settings.style, choices),
+      may: 'none',
+      schema: styleOfferSchema,
+      step,
+      talk,
+    });
+    const got = styleOfferSchema.safeParse(a.data);
+    if (!got.success) throw new Error('Claude answered in a form the studio can’t use. Try again.');
+    talk.say(got.data.say);
+    writeWhole(join(dir, 'studio', 'style.json'), JSON.stringify(got.data, null, 2));
+    this.flights.addChoices(id, [{ did: 'learned', what: '', why: '' }]);
   }
 
   /**
@@ -446,6 +523,8 @@ export class Studio {
             camera,
             sheets,
             before,
+            style: this.config.settings.style,
+            brief: flight?.v.brief ?? '',
           }),
       may: sheets.length ? 'look' : 'none',
       book: dir,
@@ -456,27 +535,29 @@ export class Studio {
     });
     if (!schema) return;
     const got = schema.safeParse(a.data);
-    if (got.success && !got.data.ops.length) talk.say(got.data.say);
-    else this.propose(dir, a.data, talk);
+    if (got.success && got.data.ops.length)
+      this.flights.addChoices(id, [{ did: 'asked', what: words.slice(0, 1000), why: '' }]);
+    this.propose(id, a.data, talk);
   }
   private sheets(dir: string): string[] {
     const sheets = join(dir, 'studio', 'sheets');
     return existsSync(sheets)
       ? readdirSync(sheets)
-          .filter((n) => /^[\w.-]+\.jpg$/.test(n))
+          .filter((n) => /^[\w.-]+\.jpg$/.test(n) && !n.startsWith(FILM_SHEET))
           .slice(0, SHEETS * 2)
           .map((n) => `studio/sheets/${n}`)
       : [];
   }
 
   async critic(id: string, step: Step, talk: Talk): Promise<void> {
-    const { dir, facts, cut, camera } = this.withCut(id);
+    const { dir, cut, around } = this.withCut(id);
+    const film = await filmSheets(this.config.tools, dir, cut, around.camera, step);
     const a = await ask(this.config, dir, {
       flight: id,
       what: 'Critic',
-      text: criticPrompt(facts, cut, camera),
-      may: 'none',
-      schema: critiqueSchema,
+      text: criticPrompt(around, film),
+      may: film.length ? 'look' : 'none',
+      schema: criticSchema,
       step,
       talk,
     });
@@ -488,6 +569,7 @@ export class Studio {
       ].join('\n\n'),
     );
     writeWhole(join(dir, 'studio', 'critique.json'), JSON.stringify(said, null, 2));
+    this.offer(id, { say: said.verdict, ops: said.findings.flatMap((f) => f.ops) }, talk);
   }
 
   async render(id: string, step: Step): Promise<void> {
@@ -545,26 +627,46 @@ export class Studio {
       throw new Error('Claude ended without writing the texts. Try again.');
   }
 
+  /** What the user chose for posting. `publish/` stays as Claude made it. */
+  settleKit(id: string, choices: KitChoices): void {
+    writeWhole(this.choicesFile(id), JSON.stringify(choices, null, 2));
+  }
+  private choicesFile = (id: string) => join(this.flights.folder(id), 'studio', 'kit.json');
+
   kit(id: string): Kit {
     const dir = join(this.flights.folder(id), 'publish');
     const read = (n: string) => readFileSync(join(dir, n), 'utf8');
-    const files = existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.md')) : [];
+    // The long film first: it is what the pictures and the film belong to.
+    const long = (n: string) => Number(!n.startsWith('youtube-'));
+    const files = (existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.md')) : []).sort(
+      (a, b) => long(a) - long(b) || a.localeCompare(b),
+    );
     const pictures = existsSync(join(dir, 'miniatures'))
       ? readdirSync(join(dir, 'miniatures'))
           .filter((n) => /\.(jpe?g|png)$/i.test(n))
           .sort()
       : [];
-    const pieces = files.filter((n) => n !== 'README.md').map((n) => readCopy(n, read(n)));
-    return {
-      // Every miniature is shown, named in the text or not.
-      pieces: pieces.map((p, i) => ({
+    const kept = kitChoicesSchema.safeParse(readJson(this.choicesFile(id)) ?? {});
+    const there = (f: string | null) => (f && existsSync(join(dir, f)) ? f : null);
+    const pieces = files
+      .filter((n) => n !== 'README.md')
+      .map((n) => readCopy(n, read(n)))
+      .map((p, i) => ({
         ...p,
-        pictures:
-          i === 0
-            ? pictures.map((n) => `miniatures/${n}`)
-            : p.pictures.filter((f) => existsSync(join(dir, f))),
-        video: p.video && existsSync(join(dir, p.video)) ? p.video : null,
-      })),
+        // Every miniature is shown, named in the text or not.
+        pictures: i === 0 ? pictures.map((n) => `miniatures/${n}`) : p.pictures.filter(there),
+        pick: there(p.pick),
+        video: there(p.video),
+      }));
+    // The kit has its own copy of the film it was made for.
+    const film = join(this.flights.folder(id), 'final.mp4');
+    const copy = pieces[0]?.video;
+    return {
+      pieces,
+      stale: Boolean(
+        copy && existsSync(film) && statSync(film).size !== statSync(join(dir, copy)).size,
+      ),
+      choices: kept.success ? kept.data : kitChoicesSchema.parse({}),
       index: files.includes('README.md') ? read('README.md') : '',
       problems: '',
     };

@@ -31,9 +31,9 @@
   --page-wide: 1800px; /* one with a picture */
 
   --layer-raised: 1; /* above its neighbours, in one part of a page */
-  --layer-dock: 2; /* the chat windows */
+  --layer-dock: 2; /* Claude's panel */
   --layer-pop: 3; /* what a button of the bar opens, and notices */
-  --layer-sheet: 4; /* the chat windows on a narrow screen */
+  --layer-sheet: 4; /* the same on a narrow screen */
   --layer-skip: 5;
 
   /* The room beside a page, and what a phone's rounded corners and camera need of it. */

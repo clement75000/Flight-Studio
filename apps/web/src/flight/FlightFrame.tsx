@@ -1,8 +1,11 @@
 import { useState } from 'react';
-import { NavLink, Outlet, useOutletContext, useParams } from 'react-router';
+import { useMutation } from '@tanstack/react-query';
+import { Link, NavLink, Outlet, useMatch, useOutletContext, useParams } from 'react-router';
 import type { FlightView, Job, JobKind } from '@flight-studio/core';
-import { useChatWindows } from '../chat/state';
+import { useClaude, usePanel, waitKey } from '../chat/state';
+import { FAILED } from '../flights/words';
 import {
+  ApiError,
   blocks,
   call,
   flightUrl,
@@ -16,34 +19,122 @@ import {
 import { dollars } from '../shared/format';
 import { errorText, Key, Trouble, Working } from '../shared/ui';
 import { MakeAgain } from '../storage/MakeAgain';
+import { Usual } from '../usage/Usual';
+import { whatNow } from './log';
 
-const FAILED: Partial<Record<JobKind, string>> = {
-  import: 'What came with the cut could not be prepared',
-  prepare: 'The footage could not be prepared',
-  cut: 'The first cut was not made',
-  note: 'The note was not answered',
-  critic: 'The critic did not answer',
-  render: 'The film was not rendered',
-  publish: 'The publish kit was not made',
+/** What a request is called in the list of costs. */
+const COSTS: Partial<Record<JobKind, string>> = {
+  critic: 'Critic',
+  publish: 'Publish kit',
+  style: 'House style',
 };
+
 export const useView = (): FlightView => useOutletContext<FlightView>();
 
 export function FlightFrame() {
   const { id = '' } = useParams();
-  const { data, error } = useFlight(id);
+  const { data, error, refetch, isFetching } = useFlight(id);
   const job = useJob(id);
+  const claude = usePanel(id);
   if (blocks(error, data))
     return (
       <main className="page">
-        <Trouble>{errorText(error)}</Trouble>
+        <Trouble
+          action={
+            <div className="row">
+              {!(error instanceof ApiError && error.status === 404) && (
+                <Key
+                  disabled={isFetching}
+                  onClick={() => {
+                    void refetch();
+                  }}
+                >
+                  Try again
+                </Key>
+              )}
+              <Link className="key" to="/">
+                All flights
+              </Link>
+            </div>
+          }
+        >
+          {errorText(error)}
+        </Trouble>
       </main>
     );
   if (!data) return null;
-  const to = `/flight/${encodeURIComponent(id)}`;
   return (
     <main className="flight">
+      <Head key={id} v={data} />
+      {isOn(job) && job && (
+        <Working key={job.id} job={job}>
+          {job.chat && (
+            <Key
+              onClick={() => {
+                const { talk, turnTo } = useClaude.getState();
+                if (job.chat) talk(id, job.chat);
+                turnTo('talk', waitKey(id, data));
+                claude.show(true);
+              }}
+            >
+              Follow it
+            </Key>
+          )}
+        </Working>
+      )}
+      {job?.state === 'failed' && <Failure key={job.id} job={job} v={data} />}
+      {data.freed > 0 && <MakeAgain id={id} bytes={data.freed} />}
+      <Outlet context={data} />
+    </main>
+  );
+}
+
+/** The name of the flight, its pages, and what Claude cost. */
+function Head({ v }: { v: FlightView }) {
+  /** What is typed and not saved yet. */
+  const [typed, setTyped] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: (title: string) => call('PATCH', flightUrl(v.id), { title }),
+    onSuccess: async (_, title) => {
+      await Promise.all(
+        [keys.flight(v.id), keys.flights].map((queryKey) =>
+          queries.invalidateQueries({ queryKey }),
+        ),
+      );
+      setTyped((now) => (now?.trim() === title ? null : now));
+    },
+  });
+  const drop = () => {
+    setTyped(null);
+    save.reset();
+  };
+  const keep = () => {
+    const next = typed?.trim();
+    if (!next || next === v.title) drop();
+    else save.mutate(next);
+  };
+  const to = `/flight/${encodeURIComponent(v.id)}`;
+  return (
+    <>
       <div className="flight-bar">
-        <Title key={data.title} v={data} />
+        <h1>
+          <input
+            className="title"
+            aria-label="Name of the flight"
+            value={typed ?? v.title}
+            maxLength={80}
+            onChange={(e) => {
+              setTyped(e.target.value);
+            }}
+            onBlur={() => {
+              if (typed !== null) keep();
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+              if (e.key === 'Escape') drop();
+            }}
+          />
+        </h1>
         <nav aria-label="Flight">
           <NavLink to={to} end>
             Log
@@ -51,78 +142,50 @@ export function FlightFrame() {
           <NavLink to={`${to}/cut`}>Cut</NavLink>
           <NavLink to={`${to}/publish`}>Publish</NavLink>
         </nav>
-        <Cost v={data} />
+        <Cost v={v} />
+        <span className="only-spoken" role="status">
+          {save.isSuccess && typed === null ? 'Name saved' : ''}
+        </span>
       </div>
-      {isOn(job) && job && (
-        <Working job={job}>
-          {job.chat && (
-            <Key
-              onClick={() => {
-                if (job.chat) useChatWindows.getState().show(id, job.chat);
-              }}
-            >
-              Show the chat
-            </Key>
-          )}
-        </Working>
+      {save.error && (
+        <Trouble
+          action={
+            <div className="row">
+              <Key disabled={save.isPending} onClick={keep}>
+                Try again
+              </Key>
+              <Key look="quiet" onClick={drop}>
+                Keep the old name
+              </Key>
+            </div>
+          }
+        >
+          <strong>The new name is not saved</strong>
+          <p>{errorText(save.error)}</p>
+        </Trouble>
       )}
-      {job?.state === 'failed' && <Failure key={job.id} job={job} />}
-      {data.freed > 0 && <MakeAgain id={id} bytes={data.freed} />}
-      <Outlet context={data} />
-    </main>
+    </>
   );
 }
 
-function Title({ v }: { v: FlightView }) {
-  const [title, setTitle] = useState(v.title);
-  const save = () => {
-    const next = title.trim();
-    if (!next) {
-      setTitle(v.title);
-      return;
-    }
-    if (next !== v.title)
-      void call('PATCH', flightUrl(v.id), { title: next }).then(
-        () =>
-          Promise.all([
-            queries.invalidateQueries({ queryKey: keys.flight(v.id) }),
-            queries.invalidateQueries({ queryKey: keys.flights }),
-          ]),
-        () => {
-          setTitle(v.title);
-        },
-      );
-  };
-  return (
-    <h1>
-      <input
-        className="title"
-        aria-label="Name of the flight"
-        value={title}
-        maxLength={80}
-        onChange={(e) => {
-          setTitle(e.target.value);
-        }}
-        onBlur={save}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') e.currentTarget.blur();
-        }}
-      />
-    </h1>
-  );
-}
-
-function Failure({ job }: { job: Job }) {
+function Failure({ job, v }: { job: Job; v: FlightView }) {
   const [hidden, setHidden] = useState(false);
   const again = useDo(job.flight);
+  const onLog = useMatch('/flight/:id') !== null;
   if (hidden) return null;
-  const canRetry = !['note', 'cut'].includes(job.kind);
+  // The log has the key itself while footage waits to be prepared.
+  const there = onLog && v.takes.some((t) => !t.ready && !t.freed);
+  const footage = job.kind === 'import' || job.kind === 'prepare';
+  const canRetry = !['note', 'cut'].includes(job.kind) && !(footage && there);
+  const now = whatNow(job, v);
+  const costs = COSTS[job.kind];
   return (
     <Trouble
       action={
         <div className="row">
           {canRetry && (
             <Key
+              disabled={again.isPending}
               onClick={() => {
                 again.mutate({ kind: job.kind === 'import' ? 'prepare' : job.kind });
               }}
@@ -143,12 +206,19 @@ function Failure({ job }: { job: Job }) {
     >
       <strong>{FAILED[job.kind] ?? 'It did not work'}</strong>
       <p className="lines">{job.error}</p>
+      {now && <p>{now}</p>}
+      {costs && <Usual of={[{ kind: costs, name: 'Another try' }]} />}
+      {again.error && (
+        <p>
+          <strong>It did not start again.</strong> {errorText(again.error)}
+        </p>
+      )}
     </Trouble>
   );
 }
 
 function Cost({ v }: { v: FlightView }) {
-  if (v.spent.requests === 0) return <span className="cost" />;
+  if (v.spent.requests === 0) return null;
   return (
     <details className="cost">
       <summary>

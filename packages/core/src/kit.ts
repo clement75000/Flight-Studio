@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 /** Reads the studio skill's copy files (publish/*.md) into parts to paste. Odd files never throw. */
 export interface CopyPart {
   readonly label: string;
@@ -10,9 +12,30 @@ export interface CopyPiece {
   readonly title: string;
   readonly video: string | null;
   readonly pictures: readonly string[];
+  /** The thumbnail Claude would use, when its text names one. */
+  readonly pick: string | null;
+  /** What it says beside the texts to paste: settings, licences, what to check. Markdown. */
+  readonly notes: string;
   readonly parts: readonly CopyPart[];
   readonly holes: readonly string[];
 }
+
+/** What the user settled on for posting. The kit's own files are never changed. */
+export const kitChoicesSchema = z.object({
+  /** The chosen title of each piece, by the piece's file: its words, as Claude wrote them. */
+  titles: z.record(z.string().max(200), z.string().max(500)).default({}),
+  /** The file of the chosen thumbnail of each piece. */
+  pictures: z.record(z.string().max(200), z.string().max(500)).default({}),
+  /** What goes in place of `[LIVERY AUTHOR]` and the like, by that name. */
+  fills: z.record(z.string().max(200), z.string().max(500)).default({}),
+});
+export type KitChoices = z.infer<typeof kitChoicesSchema>;
+/** A text with what the user filled in. What is still open stays as it was. */
+export const fillIn = (text: string, fills: KitChoices['fills']): string =>
+  Object.entries(fills).reduce(
+    (now, [hole, by]) => (by.trim() ? now.replaceAll(hole, () => by.trim()) : now),
+    text,
+  );
 
 const LIMITS: readonly [RegExp, number][] = [
   [/hashtag/i, 2200],
@@ -38,6 +61,33 @@ export function tagCount(text: string): number {
   );
 }
 
+/** How long a part is, the way the site it is for counts it. */
+export const partCount = (label: string, text: string): number =>
+  /tags/i.test(label) && !/hashtag/i.test(label) ? tagCount(text) : text.length;
+
+/** The first picture named on a line about the thumbnail: the skill names its pick before the others. */
+const pickOf = (rest: readonly string[]): string | null =>
+  rest
+    .filter((l) => /\bthumbnail\b/i.test(l))
+    .map((l) => /miniatures\/[\w.-]+\.(?:jpe?g|png)/i.exec(l)?.[0])
+    .find((f) => f !== undefined) ?? null;
+
+/** What is left without the texts to paste: no title, no line that only names the video, no empty heading. */
+function notesOf(rest: readonly string[]): string {
+  const lines = rest.filter(
+    (l) => !/^#\s/.test(l) && !/^[\s*-]*video[\s*]*:/i.test(l) && !/^\s*-{3,}\s*$/.test(l),
+  );
+  return lines
+    .filter((l, i) => {
+      if (!/^#/.test(l)) return true;
+      const next = lines.slice(i + 1).find((x) => x.trim());
+      return next !== undefined && !/^#/.test(next);
+    })
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 export function readCopy(file: string, text: string): CopyPiece {
   const lines = text.replaceAll('\r', '').split('\n');
   const title =
@@ -51,16 +101,16 @@ export function readCopy(file: string, text: string): CopyPiece {
   let buffer: string[] = [];
   let mode: 'fence' | 'rule' | null = null;
   const seen = new Map<string, number>();
+  const rest: string[] = [];
   const push = (body: string, name = heading || title) => {
     const clean = body.replace(/^\n+|\n+$/g, '');
     if (!clean.trim()) return;
     const n = (seen.get(name) ?? 0) + 1;
     seen.set(name, n);
-    const isTags = /tags/i.test(name) && !/hashtag/i.test(name);
     parts.push({
       label: n > 1 ? `${name} ${n}` : name,
       text: clean,
-      count: isTags ? tagCount(clean) : clean.length,
+      count: partCount(name, clean),
       limit: LIMITS.find(([r]) => r.test(name))?.[1] ?? null,
     });
   };
@@ -85,6 +135,7 @@ export function readCopy(file: string, text: string): CopyPiece {
     if (h?.[1]) {
       flushQuote();
       heading = h[1].trim();
+      rest.push(line);
       continue;
     }
     if (fence) {
@@ -114,6 +165,7 @@ export function readCopy(file: string, text: string): CopyPiece {
           .replace(/\s*(?:←.*|\((?:pick|best|recommended|\d+\s*(?:chars?|characters?)?)\))$/i, '')
           .trim(),
       );
+    else rest.push(line);
   }
   flushQuote();
   if (mode) push(buffer.join('\n'));
@@ -124,6 +176,8 @@ export function readCopy(file: string, text: string): CopyPiece {
     parts,
     video: files.find((f) => /\.(mp4|mov)$/i.test(f)) ?? null,
     pictures: files.filter((f) => /\.(jpe?g|png)$/i.test(f)),
+    pick: pickOf(rest),
+    notes: notesOf(rest),
     holes: [...new Set(text.match(/\[[A-Z0-9][A-Z0-9 .'/-]{2,}\](?!\()/g) ?? [])],
   };
   function flushQuote() {

@@ -18,6 +18,7 @@
   .ghost,
   .grip,
   .flag,
+  .spot,
   .whole .used,
   progress {
     forced-color-adjust: none;
@@ -26,12 +27,14 @@
   .panel,
   .modes label,
   .note,
-  .part,
+  .post-list,
   .clip button {
     border: 1px solid var(--edge);
   }
   .clip.selected button,
-  .modes label.on {
+  .modes label.on,
+  .titles label.on,
+  .pictures label.on {
     outline: var(--ring);
     outline-offset: -3px;
   }

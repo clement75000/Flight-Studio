@@ -1,32 +1,31 @@
-import { useEffect } from 'react';
-import {
-  checkCut,
-  moveBy,
-  removeClip,
-  split,
-  trim,
-  type Cut,
-  type FlightView,
-} from '@flight-studio/core';
-import { isOn, useJob } from '../shared/api';
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router';
+import { checkCut, type Cut, type FlightView } from '@flight-studio/core';
+import { usePanel } from '../chat/state';
+import { flightUrl, isOn, post, useAppState, useDo, useJob } from '../shared/api';
 import { clock } from '../shared/format';
-import { Key, Trouble } from '../shared/ui';
-import { AddClip } from './AddClip';
-import { Assistant } from './Assistant';
+import { errorText, Key, Trouble } from '../shared/ui';
+import { useMedia } from '../shared/use-media';
+import { AddRow, ClipRow } from './ClipRow';
+import { useEditor } from './editor';
+import { useEdits, type Edits } from './edits';
 import { FirstCut } from './FirstCut';
 import { useView } from './FlightFrame';
 import { Inspector } from './Inspector';
+import { nameIn } from './names';
 import { BroughtNote, OriginOffer } from './OriginCut';
-import { useCutPlayer, type Player } from './player';
+import { clipAt, useCutPlayer, type Player } from './player';
+import { reached, useReview, type Side } from './review';
 import { Screen } from './Screen';
 import { Timeline } from './Timeline';
-import { useEditor } from './editor';
+import { useKeys } from './use-keys';
 
 export function CutPage() {
   const v = useView();
   const sync = useEditor((s) => s.sync);
   const flush = useEditor((s) => s.flush);
   const cut = useEditor((s) => (s.id === v.id ? s.cut?.now : undefined));
+  const save = useEditor((s) => (s.id === v.id ? s.save : 'saved'));
   const making = isOn(useJob(v.id, 'cut'));
   useEffect(() => {
     sync(v);
@@ -41,18 +40,22 @@ export function CutPage() {
       void flush();
     };
   }, [flush]);
-  if (!v.takes.length || v.takes.some((t) => !t.ready))
-    return (
-      <div className="empty">
-        <p>
-          {v.freed
-            ? 'Your cut is safe. It opens again once the editing files are made.'
-            : v.cut
-              ? 'The cut is here. It opens when the footage is prepared.'
-              : 'The cut starts when the footage is prepared.'}
-        </p>
-      </div>
-    );
+  // Closing the page would lose what could not be saved: the browser asks first.
+  useEffect(() => {
+    if (save !== 'failed' && save !== 'conflict') return;
+    const ask = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener('beforeunload', ask);
+    return () => {
+      window.removeEventListener('beforeunload', ask);
+    };
+  }, [save]);
+  const { id, fresh } = v;
+  useEffect(() => {
+    if (fresh && cut) void post(`${flightUrl(id)}/seen`).catch(() => {});
+  }, [id, fresh, cut]);
+  if (!v.takes.length || v.takes.some((t) => !t.ready)) return <NotReady v={v} />;
   if (!cut)
     return making ? (
       <div className="empty">
@@ -71,205 +74,328 @@ export function CutPage() {
   return <Room v={v} cut={cut} />;
 }
 
-/** Keys that work anywhere in the cutting room, except while typing. */
-function useKeys(v: FlightView, cut: Cut, p: Player) {
-  const { edit, undo, redo, select, selected } = useEditor.getState();
-  useEffect(() => {
-    const down = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement;
-      if (
-        el.closest('input:not([type=range]), textarea, select, summary, .chat-dock, .chat-menu') ||
-        (e.key === ' ' && el.closest('button, a'))
-      )
-        return;
-      const chosen = useEditor.getState().selected;
-      const clip = cut.clips.find((c) => c.id === chosen);
-      const length = v.takes.find((t) => t.seg === clip?.seg)?.seconds;
-      const here = p.current?.id === chosen ? p.take.at : null;
-      const jump = (d: number) => {
-        p.pause();
-        p.show({ ...p.where, at: Math.max(0, p.where.at + d) });
-      };
-      const act: Record<string, () => void> = {
-        ' ': () => {
-          if (p.playing) p.pause();
-          else p.play();
-        },
-        k: p.pause,
-        l: () => {
-          p.play(p.playing ? 2 : 1);
-        },
-        j: () => {
-          jump(-5);
-        },
-        ArrowLeft: () => {
-          if (e.altKey) edit((c) => moveBy(c, chosen, -1));
-          else jump(e.shiftKey ? -5 : -1);
-        },
-        ArrowRight: () => {
-          if (e.altKey) edit((c) => moveBy(c, chosen, 1));
-          else jump(e.shiftKey ? 5 : 1);
-        },
-        i: () => {
-          if (clip && here !== null) edit((c) => trim(c, clip.id, 'in', here, length));
-        },
-        o: () => {
-          if (clip && here !== null) edit((c) => trim(c, clip.id, 'out', here, length));
-        },
-        s: () => {
-          if (p.current) edit((c) => split(c, p.current?.id ?? '', p.take.at));
-        },
-        Delete: () => {
-          if (clip) {
-            edit((c) => removeClip(c, clip.id));
-            select('intro');
-          }
-        },
-        z: () => {
-          if (e.ctrlKey || e.metaKey) {
-            if (e.shiftKey) redo();
-            else undo();
-          }
-        },
-        y: () => {
-          if (e.ctrlKey || e.metaKey) redo();
-        },
-      };
-      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-      const f = act[key];
-      if (!f || ((e.ctrlKey || e.metaKey) && !['z', 'y'].includes(key))) return;
-      e.preventDefault();
-      f();
-    };
-    window.addEventListener('keydown', down);
-    return () => {
-      window.removeEventListener('keydown', down);
-    };
-  });
-  return selected;
+/** The footage is not ready to be cut: what happens to it now, or the one way to go on. */
+function NotReady({ v }: { v: FlightView }) {
+  const prepare = useDo(v.id);
+  const asked = isOn(useJob(v.id, 'prepare'));
+  const brought = isOn(useJob(v.id, 'import'));
+  const r = useAppState().data?.recording;
+  if (r?.flight === v.id && ['starting', 'recording', 'finishing'].includes(r.state))
+    return (
+      <div className="empty">
+        <h2>This flight is being recorded</h2>
+        <p>The cut waits until the recording has ended.</p>
+        <Link className="key main" to="/record">
+          Go to the recording
+        </Link>
+      </div>
+    );
+  if (!v.takes.length)
+    return (
+      <div className="empty">
+        <h2>Nothing is recorded here yet</h2>
+        <p>Once you have flown, the film is cut here from what was recorded.</p>
+        <Link className="key main" to={`/record?flight=${encodeURIComponent(v.id)}`}>
+          Record a take
+        </Link>
+      </div>
+    );
+  // The line above the page has the key that makes them again.
+  if (v.freed)
+    return (
+      <div className="empty">
+        <h2>The editing files were removed to free space</h2>
+        <p>Your cut is safe. It opens again once they are made.</p>
+      </div>
+    );
+  const on = asked || brought;
+  const then = v.cut ? 'The cut opens after that.' : 'The cut starts after that.';
+  return (
+    <div className="empty">
+      <h2>{on ? 'The footage is being prepared' : 'The footage is not prepared yet'}</h2>
+      <p>{on ? `${then} You can leave this page.` : then}</p>
+      {!on && (
+        <Key
+          look="main"
+          disabled={prepare.isPending}
+          onClick={() => {
+            prepare.mutate({ kind: 'prepare' });
+          }}
+        >
+          Prepare the footage
+        </Key>
+      )}
+      {prepare.error && <Trouble>{errorText(prepare.error)}</Trouble>}
+    </div>
+  );
 }
 
+const NONE: ReadonlySet<string> = new Set();
 function Room({ v, cut }: { v: FlightView; cut: Cut }) {
-  const p = useCutPlayer(v, cut);
-  useKeys(v, cut, p);
-  const { cut: past, save, error, undo, redo, takeTheirs, pane, show } = useEditor();
-  const problems = checkCut(
-    cut,
-    Object.fromEntries(v.takes.map((t) => [t.seg, t.seconds])),
-    v.best,
+  const { side, goal, waiting, turn } = useReview(v);
+  const after = side === 'after' && waiting !== null;
+  const film = after ? waiting.after : cut;
+  const p = useCutPlayer(v, film);
+  const e = useEdits(v, cut, p, after);
+  const [help, setHelp] = useState(false);
+  useKeys(p, e, () => {
+    setHelp(true);
+  });
+  const { more, select, selected } = useEditor();
+  const claude = usePanel(v.id);
+  // Beside a picture held back by the window's height there is room to spare: unasked, it opens only there.
+  const spare = useMedia(
+    claude.on
+      ? '(min-width: 1400px), (min-width: 1280px) and (max-height: 760px)'
+      : '(min-width: 1024px)',
   );
+  const problems = useMemo(
+    () => checkCut(cut, Object.fromEntries(v.takes.map((t) => [t.seg, t.seconds])), v.best),
+    [cut, v.takes, v.best],
+  );
+  // The clip on the picture is the one that is edited. While it plays nothing changes under the hand.
+  const shown = p.where.kind === 'film' ? clipAt(p.placed, p.where.at, selected)?.id : undefined;
+  useEffect(() => {
+    if (shown && shown !== selected && (!p.playing || !p.placed.some((c) => c.id === selected)))
+      select(shown);
+  }, [shown, selected, select, p.playing, p.placed]);
+  // The panel asks for a clip, or the other film is chosen: the room goes there once it plays that film.
+  useEffect(() => {
+    if (!goal) return;
+    const at = p.placed.find((c) => c.id === goal.clip);
+    if (at) {
+      select(goal.clip);
+      p.pause();
+      p.show({ kind: 'film', at: Math.max(at.from, Math.min(at.to - 0.05, at.from + goal.into)) });
+    }
+    reached();
+  });
+  const change = (to: Side) => {
+    if (to === side) return;
+    const here = p.current;
+    turn(to, here && { clip: here.id, into: p.where.at - here.from });
+  };
+  const raw = p.where.kind === 'raw';
+  const open = (more ?? spare) && !after && !raw;
+  const count = waiting?.proposal.ops.length ?? 0;
   return (
     <div className="room">
-      {save === 'conflict' && (
-        <Trouble
-          action={
-            <Key
-              onClick={() => {
-                void takeTheirs();
-              }}
-            >
-              Load that cut
-            </Key>
-          }
-        >
-          The cut was changed somewhere else, so yours is not saved. Load the other one to go on.
-        </Trouble>
-      )}
-      {save === 'failed' && (
-        <Trouble
-          action={
-            <Key
-              onClick={() => {
-                void useEditor.getState().flush();
-              }}
-            >
-              Save again
-            </Key>
-          }
-        >
-          Your last change is not saved. {error}
-        </Trouble>
-      )}
-      <BroughtNote v={v} cut={cut} problems={problems} p={p} />
-      <div className="room-top">
+      <NotSaved />
+      <BroughtNote v={v} cut={cut} problems={problems} />
+      <div className={`room-top ${open ? 'open' : ''}`}>
         <div className="viewer">
-          <Screen v={v} p={p} />
-          <div className="transport">
-            <Key
-              look="main"
-              onClick={() => {
-                if (p.playing) p.pause();
-                else p.play();
-              }}
-            >
-              {p.playing ? 'Pause' : 'Play'}
-            </Key>
-            <span className="time">
-              {p.where.kind === 'film' ? (
-                <>
-                  {clock(p.where.at)} of {clock(p.seconds)}
-                </>
-              ) : (
-                <>Raw footage {clock(p.where.at)}</>
-              )}
-            </span>
-            <span className="grow" />
-            <Key
-              className="edit"
-              disabled={!p.current}
-              onClick={() => {
-                useEditor.getState().edit((c) => split(c, p.current?.id ?? '', p.take.at));
-              }}
-            >
-              Split here
-            </Key>
-            <Key className="edit" disabled={!past?.past.length} onClick={undo}>
-              Undo
-            </Key>
-            <Key className="edit" disabled={!past?.future.length} onClick={redo}>
-              Redo
-            </Key>
-            <span className="quiet saved" role="status">
-              {save === 'saved'
-                ? 'Saved'
-                : save === 'saving' || save === 'waiting'
-                  ? 'Saving'
-                  : 'Not saved'}
-            </span>
-          </div>
+          <Screen v={v} p={p} said={e.said} />
+          <Transport
+            p={p}
+            e={e}
+            total={p.seconds}
+            side={after ? 'after' : 'before'}
+            change={waiting && change}
+          />
+          <p className="now">
+            <strong>{shown ? nameIn(v, film, shown) : 'Raw footage'}</strong>
+          </p>
         </div>
-        <div className="side" data-pane={pane}>
-          <div className="tabs" role="group" aria-label="Side panel">
-            <button
-              type="button"
-              aria-pressed={pane === 'clip'}
-              onClick={() => {
-                show('clip');
-              }}
-            >
-              This clip
-            </button>
-            <button
-              type="button"
-              aria-pressed={pane === 'editor'}
-              onClick={() => {
-                show('editor');
-              }}
-            >
-              Your editor
-            </button>
+        {after ? (
+          <div className="clip-row">
+            <p className="clip-what">
+              <strong>With Claude’s changes, in yellow.</strong>
+              <span className="quiet">To edit, go back to Before.</span>
+            </p>
           </div>
-          <div className="pane">
-            {p.where.kind === 'raw' ? (
-              <AddClip key={p.where.seg} v={v} p={p} at={p.where} />
-            ) : (
-              <Inspector v={v} cut={cut} p={p} problems={problems} />
-            )}
-            <Assistant v={v} cut={cut} p={p} />
+        ) : raw ? (
+          <AddRow v={v} e={e} />
+        ) : (
+          <ClipRow v={v} cut={cut} e={e} problems={problems} more={open} />
+        )}
+        {open && (
+          <div className="side" id="clip-more">
+            <Inspector
+              v={v}
+              cut={cut}
+              problems={problems}
+              leftOut={p.placed.some((c) => c.id === selected && !c.parts.length)}
+              move={e.move}
+              remove={e.remove}
+            />
           </div>
-        </div>
+        )}
       </div>
-      <Timeline v={v} cut={cut} p={p} problems={problems} />
+      <Timeline
+        v={v}
+        cut={film}
+        p={p}
+        e={e}
+        problems={after ? [] : problems}
+        changed={waiting?.changed[after ? 'after' : 'before'] ?? NONE}
+        help={help}
+        setHelp={setHelp}
+      />
+      {count > 0 && !claude.on && (
+        <div className="waiting">
+          <strong className="grow">
+            {count === 1 ? '1 change waits' : `${count} changes wait`}
+          </strong>
+          <Key
+            look="pencil"
+            onClick={() => {
+              claude.show(true);
+            }}
+          >
+            Look
+          </Key>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Why the cut is not saved, and what to do. Nothing done here is lost by it. */
+function NotSaved() {
+  const { save, error, flush, takeTheirs } = useEditor();
+  if (save === 'conflict')
+    return (
+      <Trouble
+        action={
+          <Key
+            onClick={() => {
+              void takeTheirs();
+            }}
+          >
+            Load the other cut
+          </Key>
+        }
+      >
+        <p>
+          The cut was changed somewhere else, so your last changes are not saved. Load the other cut
+          to go on. Undo then brings yours back.
+        </p>
+        {error && <p>{error}</p>}
+      </Trouble>
+    );
+  if (save === 'failed')
+    return (
+      <Trouble
+        action={
+          <Key
+            onClick={() => {
+              void flush();
+            }}
+          >
+            Save again
+          </Key>
+        }
+      >
+        Your last change is not saved. {error}
+      </Trouble>
+    );
+  return null;
+}
+
+/** Under the picture: play it, which film plays, and the edits at the place it shows. */
+function Transport({
+  p,
+  e,
+  total,
+  side,
+  change,
+}: {
+  p: Player;
+  e: Edits;
+  total: number;
+  side: Side;
+  /** Null when there is only one film. */
+  change: ((to: Side) => void) | null;
+}) {
+  const { cut: past, save } = useEditor();
+  const raw = p.where.kind === 'raw';
+  return (
+    <div className="transport">
+      <Key
+        className="play"
+        {...(raw ? {} : { look: 'main' })}
+        title={p.playing ? 'Pause (Space)' : 'Play (Space)'}
+        onClick={() => {
+          if (p.playing) p.pause();
+          else p.play();
+        }}
+      >
+        {p.playing ? 'Pause' : 'Play'}
+      </Key>
+      <span className="time">
+        {raw ? (
+          <>Raw footage {clock(p.where.at)}</>
+        ) : (
+          <>
+            {clock(p.where.at)} of {clock(total)}
+          </>
+        )}
+      </span>
+      {raw && (
+        <Key look="quiet" onClick={e.back}>
+          Back to the film
+        </Key>
+      )}
+      {change && !raw && (
+        <div className="tabs sides" role="group" aria-label="Which film plays">
+          <button
+            type="button"
+            aria-pressed={side === 'before'}
+            onClick={() => {
+              change('before');
+            }}
+          >
+            Before
+          </button>
+          <button
+            type="button"
+            className="yellow"
+            aria-pressed={side === 'after'}
+            onClick={() => {
+              change('after');
+            }}
+          >
+            After
+          </button>
+        </div>
+      )}
+      <span className="grow" />
+      {!raw && (
+        <Key
+          className="edit"
+          title="Split here (S)"
+          aria-keyshortcuts="S"
+          disabled={e.locked}
+          onClick={e.split}
+        >
+          Split
+        </Key>
+      )}
+      <Key
+        className="edit"
+        title="Undo (Ctrl + Z)"
+        aria-keyshortcuts="Control+Z"
+        disabled={!past?.past.length || e.locked}
+        onClick={e.undo}
+      >
+        Undo
+      </Key>
+      <Key
+        className="edit"
+        title="Redo (Ctrl + Y)"
+        aria-keyshortcuts="Control+Y"
+        disabled={!past?.future.length || e.locked}
+        onClick={e.redo}
+      >
+        Redo
+      </Key>
+      <span className="quiet saved" role="status">
+        {save === 'saved'
+          ? 'Saved'
+          : save === 'saving' || save === 'waiting'
+            ? 'Saving'
+            : 'Not saved'}
+      </span>
     </div>
   );
 }

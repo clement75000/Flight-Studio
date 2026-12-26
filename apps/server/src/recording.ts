@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { z } from 'zod';
 import {
   recordingSchema,
   type Check,
@@ -11,7 +12,7 @@ import {
 import { isRemoteCockpit, run, type RecorderConfig } from '@flight-studio/media';
 import { simulatorAnswers } from '@flight-studio/sim';
 import { readJson, writeWhole, type Config } from './config';
-import type { Flights } from './flights';
+import { readLines, type Flights } from './flights';
 import { HELD, type Jobs } from './jobs';
 import { Refused, said } from './refused';
 
@@ -29,6 +30,21 @@ export const remoteCockpitAnswers = (): Promise<boolean> =>
   fetch('http://127.0.0.1:4380/api/v1/health', { signal: AbortSignal.timeout(2500) })
     .then((r) => r.ok)
     .catch(() => false);
+
+/** Whether the flight fits, in words. Measured on a real one: 4.3 GB of picture and 1.2 GB of sound for 100 minutes. */
+export function diskCheck(free: number): Check {
+  const hours = free / (3.5 * GB);
+  const long = hours < 1 ? 'less than 1 hour' : `about ${Math.floor(hours)} hour`;
+  return {
+    id: 'disk',
+    name: 'Room on the disk',
+    state: free < 5 * GB ? 'bad' : hours < 3 ? 'warn' : 'ok',
+    text: `${Math.round(free / GB)} GB free, ${long}${hours < 2 ? '' : 's'} of flight`,
+    ...(free < 5 * GB
+      ? { fix: 'See what your flights take, under Settings, or choose another flights folder.' }
+      : {}),
+  };
+}
 
 /** Starts, watches and ends the recorder process. All its state is in a file, so it is found again after a restart. */
 export class Recordings {
@@ -118,15 +134,7 @@ export class Recordings {
     const { settings } = this.config;
     if (settings.library) {
       const s = statfsSync(settings.library);
-      const free = s.bavail * s.bsize;
-      // Measured on a real flight: 4.3 GB of picture and 1.2 GB of sound for 100 minutes.
-      const hours = free / (3.5 * GB);
-      checks.push({
-        id: 'disk',
-        name: 'Room on the disk',
-        state: free < 5 * GB ? 'bad' : hours < 3 ? 'warn' : 'ok',
-        text: `${Math.round(free / GB)} GB free, about ${Math.floor(hours)} hours of flight`,
-      });
+      checks.push(diskCheck(s.bavail * s.bsize));
     }
     const sim = this.config.mock || connected || (await simulatorAnswers());
     checks.push({
@@ -157,7 +165,7 @@ export class Recordings {
   }
 
   start(
-    o: { flight: string | null; title: string; mode: RecordMode; test: boolean },
+    o: { flight: string | null; title: string; brief?: string; mode: RecordMode; test: boolean },
     jobs: Jobs,
   ): Recording {
     if (this.on) throw new Refused(409, 'A recording is already running.');
@@ -173,7 +181,10 @@ export class Recordings {
     const flight = o.test ? 'test' : (o.flight ?? this.flights.create(o.title || 'Flight'));
     const folder = o.test ? join(this.config.data, 'test') : this.flights.folder(flight);
     if (o.test) rmSync(folder, { recursive: true, force: true });
-    else this.flights.adoptPlan(flight);
+    else {
+      this.flights.adoptPlan(flight);
+      if (o.brief) this.flights.setMeta(flight, { brief: o.brief });
+    }
     mkdirSync(folder, { recursive: true });
     rmSync(join(folder, 'STOP'), { force: true }); // here, not in the recorder: Stop may be pressed while it starts
     const n = o.test ? 1 : this.flights.marks(flight).length + 1;
@@ -259,6 +270,12 @@ export class Recordings {
     const dir = join(this.folderOf(r), 'logs');
     mkdirSync(dir, { recursive: true });
     appendFileSync(join(dir, `${r.take}.marks.jsonl`), `${JSON.stringify({ at: Date.now() })}\n`);
+  }
+  /** How many moments were marked in the take that runs. */
+  get marks(): number {
+    const r = this.now;
+    if (!r || !this.isOn(r)) return 0;
+    return readLines(join(this.folderOf(r), 'logs', `${r.take}.marks.jsonl`), z.object({})).length;
   }
   testHealth(): Health | null {
     return (

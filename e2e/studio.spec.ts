@@ -1,11 +1,11 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { join } from 'node:path';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
+import { data, door } from './data.ts';
 
 const shot = (page: Page, name: string) =>
   page.screenshot({ path: `test-results/shots/${name}.png`, fullPage: true });
 const enter = async (page: Page) => {
-  await page.goto(`/?key=${readFileSync('.data/e2e/key', 'utf8').trim()}`);
+  await page.goto(door());
 };
 
 /** Pictures of what only this flight shows, yellow and red, in the other themes. */
@@ -60,7 +60,7 @@ test('from the first start to the publish kit', async ({ page }) => {
     page.getByRole('heading', { name: 'Where should your flights be kept?' }),
   ).toBeVisible();
   await shot(page, '01-setup');
-  await page.getByLabel('Flights folder').fill(resolve('.data/e2e/flights'));
+  await page.getByLabel('Flights folder').fill(join(data, 'flights'));
   await page.getByRole('button', { name: 'Use this folder' }).click();
   await expect(
     page.getByRole('heading', { name: 'Land, and a first cut is waiting' }),
@@ -73,8 +73,8 @@ test('from the first start to the publish kit', async ({ page }) => {
   await expect(page.getByText('The test is good')).toBeVisible();
   await shot(page, '03-record');
   // Claude plans the shots, and the phone gets its page.
-  await page.getByLabel('Plan the shots with Claude').fill('A quiet evening flight');
-  await page.getByRole('button', { name: 'Plan the shots' }).click();
+  await page.getByLabel('What is this film about?').fill('A quiet evening flight');
+  await page.getByRole('button', { name: 'Plan the shots with Claude' }).click();
   await expect(page.getByText('It shows where the flight begins.')).toBeVisible();
   await shot(page, '03b-plan');
   const [phone, code] = await openPhone(page);
@@ -82,7 +82,7 @@ test('from the first start to the publish kit', async ({ page }) => {
   await page.getByLabel('Name of the flight').fill('Lisbon to Madeira');
   await page.getByRole('button', { name: 'Start recording' }).click();
   await page.getByRole('button', { name: 'Mark this moment' }).click();
-  await expect(page.getByText('Marked.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Mark this moment, 1 marked' })).toBeVisible();
   // The offer is played from the phone, and given back on the PC.
   await phone.getByRole('button', { name: 'Play this shot' }).click();
   await expect(page.getByText('Your view comes back in')).toBeVisible();
@@ -130,58 +130,138 @@ test('from the first start to the publish kit', async ({ page }) => {
   await page.getByRole('link', { name: 'Open the flight' }).click();
 
   // The footage is really encoded here, which a busy build machine does slowly.
-  await expect(page.getByRole('button', { name: 'Make a first cut' })).toBeVisible({
-    timeout: 45_000,
-  });
+  // Nobody asks for the cut: it is there, and the critic's changes wait.
+  await expect(page.getByRole('link', { name: 'Open the cut' })).toBeVisible({ timeout: 45_000 });
   await expect(page.getByRole('button', { name: /You marked this|Marked/ }).first()).toBeVisible();
   await page.waitForTimeout(800);
   await shot(page, '05-log');
-  await page.getByRole('button', { name: 'Make a first cut' }).click();
-  await expect(page.getByRole('heading', { name: 'The film' })).toBeVisible();
+  // A moment plays when it is chosen, and stays the one on show.
+  const gear = page.getByRole('button', { name: /Gear up/ });
+  await gear.click();
+  await expect(gear).toHaveAttribute('aria-current', 'true');
+  expect(
+    await page.getByLabel('The footage').evaluate((e) => (e as HTMLVideoElement).currentTime),
+  ).toBeGreaterThan(2);
+  // A name that is not saved says so, and is not lost.
+  const name = page.getByLabel('Name of the flight');
+  const refuse = (r: Route) => (r.request().method() === 'PATCH' ? r.abort() : r.fallback());
+  await page.route('**/api/flights/*', refuse);
+  await name.fill('Lisbon to Madeira, take one');
+  await name.press('Enter');
+  await expect(page.getByText('The new name is not saved')).toBeVisible();
+  await expect(name).toHaveValue('Lisbon to Madeira, take one');
+  await page.getByRole('button', { name: 'Keep the old name' }).click();
+  await expect(name).toHaveValue('Lisbon to Madeira');
+  await page.unroute('**/api/flights/*', refuse);
+  errors.length = 0; // The browser reports the request that was cut off.
+  await page.getByRole('link', { name: 'Open the cut' }).click();
+  const clips = page.getByLabel('Timeline').getByRole('listitem');
+  await expect(clips).toHaveCount(5);
+
+  // The critic came by itself. Its change is watched in the film before anything is taken.
+  const proposal = page.getByRole('region', { name: 'Claude’s proposal' });
+  await expect(proposal.getByText('The climb is seen from one angle only.')).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText('The ending is quiet.')).toBeAttached();
+  await proposal.getByRole('button', { name: /^Show: / }).click();
+  const after = page.getByRole('button', { name: 'After', exact: true });
+  await expect(after).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.card')).toContainText('Up through the haze');
+  await expect(
+    page.getByRole('button', { name: /Up through the haze.*changed by Claude/ }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Split' })).toBeDisabled();
+  // The picture keeps its size with the panel open, and the whole room is in sight.
+  const picture = await page.locator('.frame').boundingBox();
+  expect(picture?.height).toBeGreaterThanOrEqual(390);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollHeight - innerHeight),
+  ).toBeLessThanOrEqual(0);
+  await shot(page, '05b-critic');
+  await page.getByRole('button', { name: 'Before', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^Rotation/ })).toBeVisible();
+  await proposal.getByRole('button', { name: 'Accept this change' }).click();
+  await expect(proposal).toBeHidden();
+  await expect(page.getByRole('button', { name: /^Up through the haze/ })).toBeVisible();
+  // Taken in one step, so it is undone in one.
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('button', { name: /^Rotation/ })).toBeVisible();
 
   // Editing by hand, and taking it back.
   await page.getByRole('button', { name: /^Rotation/ }).click();
   await expect(page.getByText('The first big moment of the flight.')).toBeVisible();
-  const clips = page.getByLabel('Timeline').getByRole('listitem');
+  // Too near its start to be split: that is said, and nothing changes.
+  await page.keyboard.press('s');
+  await expect(page.getByText('Go at least a second into the clip')).toBeVisible();
   await expect(clips).toHaveCount(5);
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('s');
   await expect(clips).toHaveCount(6);
   await page.keyboard.press('Control+z');
   await expect(clips).toHaveCount(5);
+  // Dragged to another place, and taken back.
+  const from = (await page.getByRole('button', { name: /^Rotation/ }).boundingBox())!;
+  const to = (await clips.nth(1).boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 5, to.y + 40, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.getByText('Now clip 1 of 3.')).toBeVisible();
+  await expect(clips.nth(1).getByRole('button')).toHaveAccessibleName(/^Rotation/);
+  await page.keyboard.press('Control+z');
+  await expect(clips.nth(1).getByRole('button')).not.toHaveAccessibleName(/^Rotation/);
+  // The keys are listed where they are used.
+  await page.keyboard.press('?');
+  await expect(page.getByRole('region', { name: 'Shortcuts' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('region', { name: 'Shortcuts' })).toBeHidden();
+  await page.getByRole('button', { name: /^Rotation/ }).click();
   await page.getByRole('button', { name: 'Ends at: one second earlier' }).click();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   await shot(page, '06-cut');
+  await page.getByRole('button', { name: 'Edit clip' }).click();
+  await expect(page.getByText('The first big moment of the flight.')).toBeHidden();
+  await page.getByRole('button', { name: 'Edit clip' }).click();
 
-  // It plays across clips.
+  // It plays across clips. Space plays the clip just chosen.
   await page.getByRole('button', { name: /^Opening/ }).click();
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.keyboard.press(' ');
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   await page.waitForTimeout(3000);
   const at = Number(await page.getByLabel('Place in the film').inputValue());
   expect(at).toBeGreaterThan(1.7);
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
 
-  // Claude's answer changes nothing until it is accepted, one change at a time.
-  await page.getByRole('button', { name: 'Your editor' }).click();
-  await page.getByLabel('Tell your editor what to change').fill('Shorter taxi');
-  await page.getByRole('button', { name: 'Send the note' }).click();
-  const proposal = page.getByRole('region', { name: 'Claude’s proposal' });
+  // A note, as a new conversation. The answer changes nothing until it is accepted, one change at a time.
+  await page.getByRole('button', { name: 'Earlier', exact: true }).click();
+  await page.getByRole('button', { name: 'Start a new conversation' }).click();
+  await page.getByLabel('Tell Claude what to change').fill('Shorter taxi');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(proposal).toBeVisible();
   await expect(page.getByRole('button', { name: /^Over the water/ })).toBeVisible();
-  // Its keys are in sight, and the whole room is, without scrolling anything.
+  // Its keys are in sight without scrolling anything.
   await expect(proposal.getByRole('button', { name: /^Accept/ })).toBeInViewport({ ratio: 1 });
   await expect(proposal.getByRole('button', { name: 'Reject all' })).toBeInViewport({ ratio: 1 });
-  expect(
-    await page.evaluate(() => document.documentElement.scrollHeight - innerHeight),
-  ).toBeLessThanOrEqual(0);
+  await after.click();
   await shot(page, '07-proposal');
   await inThemes(page, '07-proposal');
   await proposal.getByRole('checkbox').first().uncheck();
   await proposal.getByRole('button', { name: 'Accept this change' }).click();
   await expect(page.getByRole('button', { name: /^One chance to land/ })).toBeVisible();
   await expect(proposal).toBeHidden();
+
+  // Three choices are enough to learn a house style from, which is taken or not.
+  await page.getByRole('button', { name: 'Suggest a house style' }).click();
+  const style = page.getByRole('region', { name: 'Your house style' });
+  await expect(style.getByRole('textbox')).toHaveValue(/Keep the taxi short/);
+  await shot(page, '07b-style');
+  await style.getByRole('button', { name: 'Use this style' }).click();
+  await expect(style).toBeHidden();
   await page.getByRole('button', { name: 'Ask a critic' }).click();
-  await expect(page.getByText('The climb is seen from one angle only.')).toBeVisible();
+  await expect(proposal.getByText('The climb is seen from one angle only.')).toBeVisible();
+  await proposal.getByRole('button', { name: 'Reject all' }).click();
+  await expect(page.getByRole('button', { name: 'Ask for this' })).toBeVisible();
 
   // Raw footage, added to the film.
   await page.getByLabel('Look through the whole flight').fill('1');
@@ -196,16 +276,41 @@ test('from the first start to the publish kit', async ({ page }) => {
   await page.getByRole('button', { name: 'Render the film' }).click();
   await expect(page.getByText('This is your latest cut.')).toBeVisible();
   await page.getByRole('button', { name: 'Make the publish kit' }).click();
-  await expect(page.getByText('Fill these in before you post: [LIVERY AUTHOR]')).toBeVisible();
+  // Claude's thumbnail is chosen until the user takes another, and what it says beside the texts is there.
+  await expect(page.getByRole('radio', { name: /^Thumbnail 2/ })).toBeChecked();
+  await page.getByText('Claude’s notes for posting').click();
+  await expect(page.getByText('Altered or synthetic content: yes')).toBeVisible();
+  // What only the user knows goes into the texts, and the choices are kept.
+  await expect(page.getByText('Livery by [LIVERY AUTHOR]')).toBeVisible();
+  await page.getByRole('button', { name: '1 blank to fill in' }).click();
+  await expect(page.getByLabel('Livery author')).toBeFocused();
+  await page.getByLabel('Livery author').fill('Ana Lima');
+  await expect(page.getByText('Livery by Ana Lima')).toBeVisible();
+  const other = page.getByRole('radio', { name: /^The approach pilots talk about/ });
+  await other.check();
+  await page.getByRole('radio', { name: 'Thumbnail 3' }).check();
+  await page.reload();
+  await expect(other).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Thumbnail 3' })).toBeChecked();
+  await expect(page.getByText('Livery by Ana Lima')).toBeVisible();
   await expect(page.getByRole('img', { name: /Thumbnail/ })).toHaveCount(5);
+  // What is taken has a tick, until it changes.
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: 'Copy the title' }).click();
+  const taken = page
+    .getByRole('list', { name: 'What to post' })
+    .getByRole('img', { name: 'Taken' });
+  await expect(taken).toHaveCount(1);
   await page.waitForTimeout(500);
   await shot(page, '09-publish');
+  await page.getByRole('radio', { name: /^Lisbon to Madeira in one/ }).check();
+  await expect(taken).toHaveCount(0);
   // The phone downloads what the PC shows in a folder, and copies as over plain http: without the clipboard.
   await phone.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { value: undefined });
   });
   await phone.goto(new URL(new URL(page.url()).pathname, phone.url()).href);
-  await expect(phone.getByRole('button', { name: 'Show in its folder' })).toBeHidden();
+  await expect(phone.getByRole('button', { name: /^Show in folder/ })).toHaveCount(0);
   const download = phone.waitForEvent('download');
   await phone.getByRole('link', { name: 'Download the film' }).click();
   expect((await download).suggestedFilename()).toMatch(/\.mp4$/);
@@ -231,8 +336,8 @@ test('a wide page has its keys at the edge and no hole in the middle', async ({ 
     return { left: b.x, right: b.x + b.width };
   };
   await page.goto('/record');
-  const key = await box(page.getByRole('link', { name: 'Open the flight' }));
-  const bar = await box(page.locator('.verdict').first());
+  const key = await box(page.getByRole('link', { name: 'Watch the cut' }));
+  const bar = await box(page.getByRole('region', { name: 'Your last recording' }));
   expect(bar.right - key.right).toBeLessThanOrEqual(20);
   await page.goto('/settings');
   const panel = (name: string) =>
