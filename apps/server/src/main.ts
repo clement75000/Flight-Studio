@@ -79,11 +79,7 @@ const recordings: Recordings = new Recordings(config, flights, recorder, changed
   events.send(r.flight);
 });
 const director = new Director(config, flights, recordings, changed);
-const remote: Remote = new Remote(
-  config,
-  Number(process.env['FS_REMOTE_PORT'] ?? port + 1),
-  (door) => appRoutes(door, parts, events, false),
-);
+const remote: Remote = new Remote(config, port, (door) => appRoutes(door, parts, events, false));
 const links = new Links({
   config,
   recordings,

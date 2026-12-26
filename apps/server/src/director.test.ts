@@ -88,7 +88,7 @@ it('locks the pilot’s own shots into the cut, not the ones Auto played', async
 });
 
 it('lets a device in by its code only, and gives it the app without what belongs to the PC', async () => {
-  const HOST = '127.0.0.1:4481';
+  const HOST = '127.0.0.2:4481';
   const app: FastifyInstance = await s.remote.make();
   const ask = async (
     method: 'GET' | 'POST' | 'PUT',
@@ -134,7 +134,11 @@ it('lets a device in by its code only, and gives it the app without what belongs
   expect((await s.call('POST', '/api/remote/code', {})).status).toBe(409); // still off
   const settings = (remote: boolean) =>
     s.call('PUT', '/api/settings', { ...s.config.settings, remote });
+  // The main server has the same port on 127.0.0.1, and both answer.
+  const main = createServer().listen(4481, '127.0.0.1');
+  await until(() => main.listening);
   await settings(true);
+  expect((await fetch(`http://${HOST}/api/state`)).status).toBe(401);
   const view = (await s.call<RemoteView>('POST', '/api/remote/code', {})).body;
   expect(view).toMatchObject({ on: true, addresses: [`http://${HOST}`], problem: '' });
   const code = view.code?.text ?? '';
@@ -197,13 +201,17 @@ it('lets a device in by its code only, and gives it the app without what belongs
   expect((await ask('GET', '/api/state', { cookie })).statusCode).toBe(401);
   await settings(false);
   expect(s.remote.view().on).toBe(false);
+  await expect(fetch(`http://${HOST}/`)).rejects.toThrow();
+  await new Promise((r) => main.close(r));
   // Its port taken by another program: told, and nothing else breaks.
-  const squatter = createServer().listen(4481, '127.0.0.1');
+  const squatter = createServer().listen(4481, '127.0.0.2');
   await until(() => squatter.listening);
   expect((await settings(true)).status).toBe(200);
   expect(s.remote.view()).toMatchObject({ on: false });
   expect(s.remote.view().problem).toMatch(/could not be opened: another program/);
   await new Promise((r) => squatter.close(r));
+  await s.remote.apply(); // as it does every few seconds
+  expect(s.remote.view()).toMatchObject({ on: true, addresses: [`http://${HOST}`], problem: '' });
   await settings(false);
   await app.close();
 }, 30_000);

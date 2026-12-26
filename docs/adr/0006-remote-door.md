@@ -1,6 +1,7 @@
 # 0006: The phone gets a server of its own
 
-**What a device can reach is replaced by [0009](0009-whole-app-on-the-network.md).** The rest still holds.
+**What a device can reach is replaced by [0009](0009-whole-app-on-the-network.md).** Its port is replaced by
+[0011](0011-one-port.md). The rest still holds.
 
 The main server stays on `127.0.0.1` and never answers the network. The phone or tablet page is a second server, on the
 next port (4481), that is off until it is turned on.
