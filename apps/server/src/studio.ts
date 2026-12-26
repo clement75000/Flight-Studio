@@ -1000,7 +1000,8 @@ export class Studio {
         pick: there(p.pick),
         video: there(p.video),
       }));
-    // The kit has its own copy of the film it was made for.
+    // The kit has its own copy of the film it was made for. A film with music mixed in has another
+    // size than final.mp4, so only a later render leaves the kit behind.
     const film = join(this.flights.folder(id), 'final.mp4');
     const copy = pieces[0]?.video;
     const credit = this.credit(id);
@@ -1010,11 +1011,16 @@ export class Studio {
       !files[0] ||
       files[0] === 'README.md' ||
       credit.split('\n').every((line) => flat(read(files[0] ?? '')).includes(flat(line)));
+    // A film without music can be a picture that was made earlier: then the time of the render counts.
+    const rendered = join(this.flights.folder(id), 'studio', 'rendered.json');
+    const outdated = (own: string) => {
+      const [now, then] = [statSync(film), statSync(own)];
+      const at = Math.max(now.mtimeMs, existsSync(rendered) ? statSync(rendered).mtimeMs : 0);
+      return now.size !== then.size && at >= then.mtimeMs;
+    };
     return {
       pieces,
-      stale: Boolean(
-        copy && existsSync(film) && statSync(film).size !== statSync(join(dir, copy)).size,
-      ),
+      stale: Boolean(copy && existsSync(film) && outdated(join(dir, copy))),
       choices: kept.success ? kept.data : kitChoicesSchema.parse({}),
       index: files.includes('README.md') ? read('README.md') : '',
       problems: credited
