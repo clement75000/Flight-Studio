@@ -7,7 +7,7 @@ const film = {
   at: 1,
   current: true,
   musicEnds: 75,
-  subtitles: false,
+  subtitles: null,
 };
 
 it('says where the music ends, for a film that is up to date', () => {

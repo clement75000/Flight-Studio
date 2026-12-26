@@ -53,6 +53,30 @@ it('takes a flights folder as File Explorer copies it, and says when it is gone'
   expect((await put(was)).status).toBe(200);
 });
 
+it('says which of music and voice is set up', () => {
+  const given = process.env['FS_PYTHON'];
+  delete process.env['FS_PYTHON'];
+  const windows = process.platform === 'win32';
+  const venv = join(s.config.data, 'music-venv');
+  const add = (dir: string) => mkdirSync(join(venv, dir), { recursive: true });
+  const packages = windows ? 'Lib/site-packages' : 'lib/python3/site-packages';
+  const check = () => {
+    const { state, text } = s.config.checks().find((c) => c.id === 'music')!;
+    return `${state}: ${text}`;
+  };
+  try {
+    expect(check()).toMatch(/^warn: Not set up/);
+    add(windows ? 'Scripts/python.exe' : 'bin/python');
+    add(`${packages}/numpy`);
+    expect(check()).toMatch(/^warn: Music is ready/);
+    add(`${packages}/edge_tts`);
+    expect(check()).toBe('ok: Ready');
+  } finally {
+    rmSync(venv, { recursive: true, force: true });
+    if (given !== undefined) process.env['FS_PYTHON'] = given;
+  }
+});
+
 it('opens footage from elsewhere and never changes it', async () => {
   const dir = join(s.tmp, 'elsewhere');
   mkdirSync(dir);

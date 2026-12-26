@@ -64,7 +64,7 @@ function Making({ v, making }: { v: FlightView; making: boolean }) {
               <DoKey id={v.id} kind="render" again main={!film.current} />
               <FileKey id={v.id} path={film.file} at={film.at} name="the film" />
             </div>
-            {film.subtitles && <Subtitles id={v.id} at={film.at} />}
+            {film.subtitles && <Subtitles id={v.id} file={film.subtitles} at={film.at} />}
           </Panel>
         )}
         <Panel title={film ? 'Publish kit' : 'Then, the publish kit'}>

@@ -84,7 +84,9 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
               (fields.find((f) => !f.value.trim()) ?? fields[0])?.focus();
             }}
           />
-          {!old && v.films[0]?.subtitles && <Subtitles id={v.id} at={v.films[0].at} />}
+          {!old && v.films[0]?.subtitles && (
+            <Subtitles id={v.id} file={v.films[0].subtitles} at={v.films[0].at} />
+          )}
           <p className="quiet">You post it yourself: the studio never uploads anything.</p>
         </section>
         <div className="stack desk-choose">

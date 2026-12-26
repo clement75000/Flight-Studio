@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import {
   cameraOf,
   captionsOf,
+  captionTop,
   guessSeconds,
   inTurn,
   layout,
@@ -13,6 +14,7 @@ import {
   onFilm,
   placeLines,
   srt,
+  writtenOn,
   type Caption,
   type FlightView,
   type Line,
@@ -24,7 +26,7 @@ import {
 import {
   burnCaptions,
   mixVoice,
-  speakLines,
+  speakLine,
   type Cue,
   type Python,
   type Step,
@@ -150,8 +152,13 @@ export class Narration {
       .map(([key, text]) => ({ id: key, text }));
     if (waiting.length) {
       mkdirSync(out, { recursive: true });
-      const made = await speakLines(this.config.tools, this.python(), out, s.voice, waiting, step);
-      writeWhole(join(out, 'spoken.json'), JSON.stringify({ ...spoken, ...made }));
+      const python = this.python();
+      // Kept one by one: what was spoken before a lost connection is not sent again.
+      for (const [i, line] of waiting.entries()) {
+        step.say(`Speaking line ${i + 1} of ${waiting.length}`, i / waiting.length);
+        spoken[line.id] = await speakLine(this.config.tools, python, out, s.voice, line, step);
+        writeWhole(join(out, 'spoken.json'), JSON.stringify(spoken));
+      }
     }
     // A voice that was asked for is meant to be heard. The script may have changed meanwhile.
     this.save(id, { ...this.script(id), on: true });
@@ -182,8 +189,13 @@ export class Narration {
         'The narration goes on after the film ends. Shorten its last lines on the Sound page, or move them earlier.',
       );
   }
-  /** Lays the voice and the words of a script on a film. Returns the file that has them: `film` when there was nothing to add. */
-  async finish(v: FlightView, s: Script, film: string, step: Step): Promise<string> {
+  /** Lays the voice and the words of a script on a film. Returns the file that has them, `film` when there was nothing to add, and the subtitles. */
+  async finish(
+    v: FlightView,
+    s: Script,
+    film: string,
+    step: Step,
+  ): Promise<{ film: string; subtitles: string }> {
     const lines = s.on ? this.lines(v, s) : [];
     const cues = lines
       .flatMap((l): Cue[] =>
@@ -209,25 +221,17 @@ export class Narration {
       // Long enough to read, though it was said quickly.
       return text ? captionsOf(text, q.at, Math.max(q.to, q.at + 2)) : [];
     });
-    const end = v.cut ? (layout(v.cut, cameraOf(v.takes)).at(-1)?.to ?? 0) : 0;
+    const placed = v.cut ? layout(v.cut, cameraOf(v.takes)) : [];
+    const end = placed.at(-1)?.to ?? 0;
     const within = (list: readonly Caption[]) =>
       inTurn(list.map((c) => ({ ...c, to: Math.min(c.to, end) })));
     const shown = within([...(s.captions ? said : []), ...heard]);
     if (shown.length) {
       const out = this.path(v.id, 'mix-words.mp4');
-      await burnCaptions(this.config.tools, made, shown, out, step);
+      const top = captionTop(shown, writtenOn(placed));
+      await burnCaptions(this.config.tools, made, shown, top, out, step);
       made = out;
     }
-    const all = within([...said, ...heard]);
-    if (all.length) writeWhole(this.path(v.id, 'subtitles.srt'), srt(all));
-    return made;
-  }
-  /** The subtitles go beside the film they belong to. */
-  subtitles(id: string): void {
-    const made = this.path(id, 'subtitles.srt');
-    const beside = join(this.flights.folder(id), 'final.srt');
-    if (existsSync(made)) writeWhole(beside, readFileSync(made, 'utf8'));
-    else rmSync(beside, { force: true });
-    rmSync(made, { force: true });
+    return { film: made, subtitles: srt(within([...said, ...heard])) };
   }
 }

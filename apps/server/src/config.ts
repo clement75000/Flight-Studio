@@ -196,6 +196,7 @@ export class Config {
     const { ffmpeg, skills, claude } = this.look();
     const rc = isRemoteCockpit(this.current.remoteCockpit);
     const sound = this.mock || this.python !== null;
+    const [music, voice] = [this.musicPython !== null, this.voicePython !== null];
     return [
       {
         id: 'library',
@@ -258,12 +259,16 @@ export class Config {
       {
         id: 'music',
         name: 'Music and voice',
-        state: this.musicPython && this.voicePython ? 'ok' : 'warn',
+        state: music && voice ? 'ok' : 'warn',
         text:
-          this.musicPython && this.voicePython
+          music && voice
             ? 'Ready'
-            : 'Not set up: films keep their own sound only',
-        ...(this.musicPython && this.voicePython ? {} : { fix: this.musicFix }),
+            : music
+              ? 'Music is ready. The voice for a narration is not set up'
+              : voice
+                ? 'The voice is ready. Music is not set up'
+                : 'Not set up: films keep their own sound only',
+        ...(music && voice ? {} : { fix: this.musicFix }),
       },
       {
         id: 'camera',

@@ -102,6 +102,7 @@ import { Highlight } from './highlight';
 import { MadeVideos } from './made';
 import { Shorts } from './shorts';
 import { Sound } from './sound';
+import { putSubtitles, writtenBy } from './subtitles';
 import { freeable, removeFiles } from './storage';
 
 const TRIES = 3;
@@ -899,6 +900,7 @@ export class Studio {
         made = picture;
       }
     }
+    let subtitles = '';
     let heard: { credit: string; musicEnds: number | null } = { credit: '', musicEnds: null };
     if (sound) {
       const { cues, credits } = effects;
@@ -907,7 +909,7 @@ export class Studio {
         heard = await this.sound.finish(v, laid, picture, made, cues, step);
         heard.credit = [heard.credit, ...credits].filter(Boolean).join('\n');
       }
-      made = await this.narration.finish(v, script, made, step);
+      ({ film: made, subtitles } = await this.narration.finish(v, script, made, step));
       // Nothing of it is in this cut: the film is the picture, which stays.
       if (made === picture) {
         made = studio('mix.mp4');
@@ -924,13 +926,14 @@ export class Studio {
     }
     for (const f of ['mix.mp4', 'mix-voice.mp4', 'mix-words.mp4'])
       rmSync(studio(f), { force: true });
-    this.narration.subtitles(id);
+    const written = last.success ? writtenBy(dir, last.data.subtitles) : null;
+    const beside = putSubtitles(dir, written, subtitles);
     if (!sound) for (const f of ['picture.mp4', 'picture.json']) rmSync(studio(f), { force: true });
     if (existsSync(studio('chapters.txt')))
       renameSync(studio('chapters.txt'), join(dir, 'final.chapters.txt'));
     writeWhole(
       studio('rendered.json'),
-      JSON.stringify({ revision, sound, ...heard, bytes: bytes(final) }),
+      JSON.stringify({ revision, sound, ...heard, subtitles: beside, bytes: bytes(final) }),
     );
   }
 
