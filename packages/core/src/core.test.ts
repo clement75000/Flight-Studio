@@ -385,6 +385,18 @@ describe('the publish kit', () => {
     expect(fillIn('By [A B] and [C D]', { '[A B]': ' $& ', '[C D]': ' ' })).toBe('By $& and [C D]');
     expect(readCopy('odd.md', '```\nopen').parts[0]?.text).toBe('open');
   });
+  it('keeps what is said beside the texts, and the thumbnail Claude would use', () => {
+    const p = readCopy(
+      'youtube-x.md',
+      '# My film\n\n- **Video**: `videos/x.mp4`\n- Thumbnail: `miniatures/b.jpg`, then `miniatures/a.jpg`\n- Made for kids: no\n\n## Titles\n1. One\n\n## Licences\nThe music is original.\n\n## Tags\n```\na\n```\n',
+    );
+    expect(p.pick).toBe('miniatures/b.jpg');
+    expect(p.notes).toBe(
+      '- Thumbnail: `miniatures/b.jpg`, then `miniatures/a.jpg`\n- Made for kids: no\n\n## Licences\nThe music is original.',
+    );
+    expect(readCopy('y.md', '# Y\n\n`miniatures/a.jpg`\n')).toMatchObject({ pick: null });
+    expect(readCopy('z.md', '# Z\n\n## Tags\n```\na\n```\n').notes).toBe('');
+  });
 });
 
 describe('looking at changes before they are taken', () => {

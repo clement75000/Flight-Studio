@@ -1,26 +1,22 @@
 import { useMutation } from '@tanstack/react-query';
-import { useState } from 'react';
-import {
-  fillIn,
-  partCount,
-  type CopyPart,
-  type CopyPiece,
-  type FlightView,
-  type Kit as KitView,
-  type KitChoices,
-} from '@flight-studio/core';
-import { call, flightUrl, keys, media, post, queries, useKit, useOnPc } from '../shared/api';
-import { copyText } from '../shared/copy';
-import { errorText, Field, Key, Trouble } from '../shared/ui';
+import { useRef, useState } from 'react';
+import type { FlightView, Kit as KitView, KitChoices } from '@flight-studio/core';
+import { call, flightUrl, keys, media, queries } from '../shared/api';
+import { size } from '../shared/format';
+import { errorText, Trouble } from '../shared/ui';
+import { Before, Pictures, Text, Titles } from './Choose';
+import { DoKey, KitCost } from './KitKeys';
+import { PostList, type PostFilm } from './PostList';
+import { postingNotes, settled, takes } from './posting';
 
-/** What Claude wrote for posting, with the user's choices: one title, one thumbnail, and what only they know. */
-export function Kit({ v }: { v: FlightView }) {
-  const { data } = useKit(v.id);
-  return data?.pieces.length ? <Pieces v={v} kit={data} /> : null;
-}
-
-function Pieces({ v, kit }: { v: FlightView; kit: KitView }) {
+/** The desk to post from: the film as it will look and what to take along, beside what is still to choose. */
+export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
   const [mine, setMine] = useState(kit.choices);
+  const [open, setOpen] = useState(0);
+  const [taken, setTaken] = useState<Readonly<Record<string, Readonly<Record<string, string>>>>>(
+    {},
+  );
+  const blanks = useRef<HTMLDivElement>(null);
   const save = useMutation({
     mutationFn: (to: KitChoices) => call('PUT', `${flightUrl(v.id)}/kit`, to),
     onSuccess: () => queries.invalidateQueries({ queryKey: keys.kit(v.id) }),
@@ -30,193 +26,154 @@ function Pieces({ v, kit }: { v: FlightView; kit: KitView }) {
     setMine(next);
     save.mutate(next);
   };
+  const piece = kit.pieces[open] ?? kit.pieces[0];
+  if (!piece) return null;
+  const now = settled(piece, mine);
+  const old = behind(v, kit);
+  const film = piece === kit.pieces[0] ? filmOf(v, kit) : ownFilm(piece.video);
   const holes = [...new Set(kit.pieces.flatMap((p) => p.holes))];
-  const open = holes.filter((h) => !mine.fills[h]?.trim()).length;
   return (
     <>
-      {holes.length > 0 && (
-        <section className="kit-group" aria-label="Only you know">
-          <h2>Only you know</h2>
-          <p role="status">
-            {open
-              ? `Fill ${open === 1 ? 'this' : 'these'} in before you post. It goes into every text below.`
-              : 'All filled in, in every text below.'}
-          </p>
-          <div className="holes">
-            {holes.map((h) => (
-              <Field key={h} label={named(h)}>
-                <input
-                  value={mine.fills[h] ?? ''}
-                  maxLength={500}
-                  onChange={(e) => {
-                    setMine({ ...mine, fills: { ...mine.fills, [h]: e.target.value } });
-                  }}
-                  onBlur={() => {
-                    save.mutate(mine);
-                  }}
-                />
-              </Field>
-            ))}
-          </div>
+      {old && <Outdated id={v.id} what={old} />}
+      {kit.pieces.length > 1 && (
+        <div className="tabs" role="group" aria-label="What to post">
+          {kit.pieces.map((p, i) => (
+            <button
+              key={p.file}
+              type="button"
+              aria-pressed={p === piece}
+              onClick={() => {
+                setOpen(i);
+              }}
+            >
+              {p.title}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="desk" key={piece.file}>
+        <section className="desk-post stack" aria-label="Post it">
+          {film && (
+            <video
+              className="screen"
+              controls
+              preload="metadata"
+              aria-label="The film"
+              src={media(v.id, film.file, film.at === undefined ? undefined : Math.round(film.at))}
+              {...(now.picture ? { poster: media(v.id, `publish/${now.picture}`) } : {})}
+            />
+          )}
+          {!film && now.picture && (
+            <img className="screen" src={media(v.id, `publish/${now.picture}`)} alt="To post" />
+          )}
+          <h2 className="wrap">{now.title?.text ?? piece.title}</h2>
+          <PostList
+            id={v.id}
+            film={film}
+            list={takes(now, film !== null)}
+            ready={!old}
+            taken={taken[piece.file] ?? {}}
+            onTake={(name, what) => {
+              setTaken((t) => ({ ...t, [piece.file]: { ...t[piece.file], [name]: what } }));
+            }}
+            onBlanks={() => {
+              const fields = [...(blanks.current?.querySelectorAll('input') ?? [])];
+              (fields.find((f) => !f.value.trim()) ?? fields[0])?.focus();
+            }}
+          />
+          <p className="quiet">You post it yourself: the studio never uploads anything.</p>
         </section>
-      )}
-      {save.error && <Trouble>{errorText(save.error)}</Trouble>}
-      {kit.pieces.map((p) => (
-        <Piece key={p.file} v={v} piece={p} mine={mine} settle={settle} />
-      ))}
-    </>
-  );
-}
-/** `[LIVERY AUTHOR]` as a label. */
-const named = (hole: string) => {
-  const words = hole.slice(1, -1).toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-};
-
-function Piece({
-  v,
-  piece,
-  mine,
-  settle,
-}: {
-  v: FlightView;
-  piece: CopyPiece;
-  mine: KitChoices;
-  settle: (to: Partial<KitChoices>) => void;
-}) {
-  const parts = piece.parts.map((x) => {
-    const text = fillIn(x.text, mine.fills);
-    return { ...x, text, count: partCount(x.label, text), was: x.text };
-  });
-  const titles = parts.filter((x) => /title/i.test(x.label));
-  // One title is a text like any other.
-  const many = titles.length > 1;
-  const title = titles.find((x) => x.was === mine.titles[piece.file]) ?? titles[0];
-  return (
-    <section className="stack" aria-label={piece.title}>
-      <h2>{piece.title}</h2>
-      {many && title && (
-        <fieldset className="kit-group">
-          <legend className="only-spoken">Title</legend>
-          <h3>Choose a title</h3>
-          <div className="titles">
-            {titles.map((x) => (
-              <label key={x.label} className={x === title ? 'on' : ''}>
-                <input
-                  type="radio"
-                  name={`title ${piece.file}`}
-                  checked={x === title}
-                  onChange={() => {
-                    settle({ titles: { ...mine.titles, [piece.file]: x.was } });
-                  }}
-                />
-                <span className="grow wrap">{x.text}</span>
-                <Length part={x} />
-              </label>
-            ))}
-          </div>
-          <Copy text={title.text} name="the title" />
-        </fieldset>
-      )}
-      <Thumbnails v={v} piece={piece} mine={mine} settle={settle} />
-      {parts
-        .filter((x) => !many || !titles.includes(x))
-        .map((x) => (
-          <div key={x.label} className="part">
-            <div className="grow">
-              <h3>
-                {x.label} <Length part={x} />
-              </h3>
-              <p className="lines">{x.text}</p>
-            </div>
-            <Copy text={x.text} name={x.label} short />
-          </div>
-        ))}
-    </section>
-  );
-}
-
-function Thumbnails({
-  v,
-  piece,
-  mine,
-  settle,
-}: {
-  v: FlightView;
-  piece: CopyPiece;
-  mine: KitChoices;
-  settle: (to: Partial<KitChoices>) => void;
-}) {
-  const onPc = useOnPc();
-  const { pictures } = piece;
-  const picture = pictures.find((f) => f === mine.pictures[piece.file]) ?? pictures[0];
-  if (!picture) return null;
-  return (
-    <fieldset className="kit-group">
-      <legend className="only-spoken">Thumbnail</legend>
-      <h3>Choose a thumbnail</h3>
-      <div className="pictures">
-        {pictures.map((f, i) => (
-          <label key={f} className={f === picture ? 'on' : ''}>
-            <input
-              type="radio"
-              name={`picture ${piece.file}`}
-              checked={f === picture}
-              onChange={() => {
+        <div className="stack desk-choose">
+          {save.error && <Trouble>{errorText(save.error)}</Trouble>}
+          <Before
+            ref={blanks}
+            holes={holes}
+            fills={mine.fills}
+            notes={postingNotes(piece, kit)}
+            onFill={(hole, by) => {
+              setMine({ ...mine, fills: { ...mine.fills, [hole]: by } });
+            }}
+            onDone={() => {
+              save.mutate(mine);
+            }}
+          />
+          {now.titles.length > 1 && (
+            <Titles
+              post={now}
+              onChoose={(was) => {
+                settle({ titles: { ...mine.titles, [piece.file]: was } });
+              }}
+            />
+          )}
+          {piece.pictures.length > 1 && (
+            <Pictures
+              id={v.id}
+              piece={piece}
+              chosen={now.picture}
+              onChoose={(f) => {
                 settle({ pictures: { ...mine.pictures, [piece.file]: f } });
               }}
             />
-            <img src={media(v.id, `publish/${f}`)} alt={`Thumbnail ${i + 1}`} loading="lazy" />
-          </label>
-        ))}
+          )}
+          {now.texts.map((x) => (
+            <Text key={x.label} text={x} />
+          ))}
+          {v.cut && !old && <Again v={v} />}
+        </div>
       </div>
-      {onPc ? (
-        <Key
-          onClick={() => {
-            void post(`${flightUrl(v.id)}/reveal`, { path: `publish/${picture}` }).catch(() => {});
-          }}
-        >
-          Show this thumbnail in its folder
-        </Key>
-      ) : (
-        <a className="key" href={media(v.id, `publish/${picture}`)} download>
-          Download this thumbnail
-        </a>
-      )}
-    </fieldset>
+    </>
   );
 }
 
-function Length({ part }: { part: CopyPart }) {
-  if (part.limit === null) return null;
-  const over = part.count > part.limit;
+const ownFilm = (file: string | null): PostFilm | null =>
+  file ? { file: `publish/${file}`, about: '' } : null;
+/** The kit's own copy has the name to upload it by. After a new render it is the old film. */
+function filmOf(v: FlightView, kit: KitView): PostFilm | null {
+  const film = v.films[0];
+  const own = ownFilm(kit.pieces[0]?.video ?? null);
+  if (!film) return own;
+  return { file: (!kit.stale && own?.file) || film.file, at: film.at, about: size(film.bytes) };
+}
+
+/** What is behind, and so comes before posting: the film after a change to the cut, or the kit after a render. */
+function behind(v: FlightView, kit: KitView): 'render' | 'publish' | null {
+  if (v.cut && v.films[0]?.current === false) return 'render';
+  return kit.stale ? 'publish' : null;
+}
+function Outdated({ id, what }: { id: string; what: 'render' | 'publish' }) {
   return (
-    <span className="quiet time length">
-      {over && <b className="sign">!</b>}
-      {part.count} of {part.limit}
-      {over && ', too long'}
-    </span>
+    <div className="verdict" role="status">
+      <span className="sign" aria-hidden="true">
+        !
+      </span>
+      <div className="grow">
+        <p>
+          {what === 'render'
+            ? 'You changed the cut since this film was rendered. Render it again before you post.'
+            : 'The film was rendered again after this kit was made: its chapters and thumbnails may not fit.'}
+        </p>
+        {what === 'publish' && <KitCost />}
+      </div>
+      <DoKey id={id} kind={what} again main />
+    </div>
   );
 }
 
-function Copy({ text, name, short = false }: { text: string; name: string; short?: boolean }) {
-  const [state, setState] = useState<'' | 'Copied' | 'Select the text and copy it'>('');
-  const copy = () => {
-    copyText(text).then(
-      () => {
-        setState('Copied');
-        setTimeout(() => {
-          setState('');
-        }, 2500);
-      },
-      () => {
-        setState('Select the text and copy it');
-      },
-    );
-  };
+function Again({ v }: { v: FlightView }) {
   return (
-    <Key onClick={copy} aria-label={`Copy ${name}`}>
-      {state || (short ? 'Copy' : `Copy ${name}`)}
-    </Key>
+    <details>
+      <summary>A new kit or a new render</summary>
+      <div className="stack">
+        <p>
+          A new kit takes the place of these texts and thumbnails. A new render only makes the same
+          film again, unless you change the cut.
+        </p>
+        <div className="row">
+          <DoKey id={v.id} kind="publish" again />
+          <DoKey id={v.id} kind="render" again />
+        </div>
+        <KitCost />
+      </div>
+    </details>
   );
 }

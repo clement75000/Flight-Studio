@@ -289,7 +289,7 @@ if (schema.includes('"beats"')) {
   writeFileSync('publish/README.md', '# Publish kit\n\nOne long film.\n');
   writeFileSync(
     'publish/youtube-lisbon-madeira.md',
-    `# YouTube: Lisbon to Madeira\n\nVideo: videos/lisbon-madeira.mp4\n\n## Titles\n\n1. Lisbon to Madeira in one quiet evening\n2. The approach pilots talk about\n\n## Description\n\n---\nFrom Lisbon to Madeira, in real time.\n\nLivery by [LIVERY AUTHOR]\n\n0:00 Lisbon – Madeira\n---\n\n## Tags\n\n\`\`\`\nmsfs, madeira approach, flight simulator\n\`\`\`\n`,
+    `# YouTube: Lisbon to Madeira\n\nVideo: videos/lisbon-madeira.mp4\n\nThumbnail: miniatures/02.jpg\n\n- Altered or synthetic content: yes, it is a simulator.\n\n## Titles\n\n1. Lisbon to Madeira in one quiet evening\n2. The approach pilots talk about\n\n## Description\n\n---\nFrom Lisbon to Madeira, in real time.\n\nLivery by [LIVERY AUTHOR]\n\n0:00 Lisbon – Madeira\n---\n\n## Tags\n\n\`\`\`\nmsfs, madeira approach, flight simulator\n\`\`\`\n`,
   );
   await speak('The kit is in **publish/**: five thumbnails and the texts.');
   end(undefined, { result: 'The kit is in **publish/**: five thumbnails and the texts.' });

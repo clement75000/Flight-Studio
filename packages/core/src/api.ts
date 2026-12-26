@@ -179,6 +179,8 @@ export interface Kit {
   readonly pieces: readonly CopyPiece[];
   readonly index: string;
   readonly problems: string;
+  /** The film was rendered again after the kit was made, so its chapters and pictures may be wrong. */
+  readonly stale: boolean;
 }
 export interface AppState {
   /** The PC's clock: another device's may be minutes off. */

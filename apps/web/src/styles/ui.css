@@ -50,7 +50,6 @@ form {
 /* Surfaces: raised above the page, or sunk into it. */
 .panel,
 .note,
-.part,
 .modes label,
 .chat-ask {
   background: var(--panel);
@@ -298,14 +297,13 @@ form {
 /* Words, then their keys at the end of the line, or under them where there is no room. */
 .trouble,
 .verdict,
-.working,
-.part {
+.working {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-3);
   padding: var(--space-3) var(--space-4);
 }
-:is(.trouble, .verdict, .working, .part) > :is(.grow, p) {
+:is(.trouble, .verdict, .working) > :is(.grow, p) {
   flex: 1 1 200px;
 }
 .trouble {

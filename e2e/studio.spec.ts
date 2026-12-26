@@ -235,8 +235,14 @@ test('from the first start to the publish kit', async ({ page }) => {
   await page.getByRole('button', { name: 'Render the film' }).click();
   await expect(page.getByText('This is your latest cut.')).toBeVisible();
   await page.getByRole('button', { name: 'Make the publish kit' }).click();
+  // Claude's thumbnail is chosen until the user takes another, and what it says beside the texts is there.
+  await expect(page.getByRole('radio', { name: /^Thumbnail 2/ })).toBeChecked();
+  await page.getByText('Claude’s notes for posting').click();
+  await expect(page.getByText('Altered or synthetic content: yes')).toBeVisible();
   // What only the user knows goes into the texts, and the choices are kept.
   await expect(page.getByText('Livery by [LIVERY AUTHOR]')).toBeVisible();
+  await page.getByRole('button', { name: '1 blank to fill in' }).click();
+  await expect(page.getByLabel('Livery author')).toBeFocused();
   await page.getByLabel('Livery author').fill('Ana Lima');
   await expect(page.getByText('Livery by Ana Lima')).toBeVisible();
   const other = page.getByRole('radio', { name: /^The approach pilots talk about/ });
@@ -247,14 +253,23 @@ test('from the first start to the publish kit', async ({ page }) => {
   await expect(page.getByRole('radio', { name: 'Thumbnail 3' })).toBeChecked();
   await expect(page.getByText('Livery by Ana Lima')).toBeVisible();
   await expect(page.getByRole('img', { name: /Thumbnail/ })).toHaveCount(5);
+  // What is taken has a tick, until it changes.
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: 'Copy the title' }).click();
+  const taken = page
+    .getByRole('list', { name: 'What to post' })
+    .getByRole('img', { name: 'Taken' });
+  await expect(taken).toHaveCount(1);
   await page.waitForTimeout(500);
   await shot(page, '09-publish');
+  await page.getByRole('radio', { name: /^Lisbon to Madeira in one/ }).check();
+  await expect(taken).toHaveCount(0);
   // The phone downloads what the PC shows in a folder, and copies as over plain http: without the clipboard.
   await phone.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { value: undefined });
   });
   await phone.goto(new URL(new URL(page.url()).pathname, phone.url()).href);
-  await expect(phone.getByRole('button', { name: 'Show in its folder' })).toBeHidden();
+  await expect(phone.getByRole('button', { name: /^Show in folder/ })).toHaveCount(0);
   const download = phone.waitForEvent('download');
   await phone.getByRole('link', { name: 'Download the film' }).click();
   expect((await download).suggestedFilename()).toMatch(/\.mp4$/);

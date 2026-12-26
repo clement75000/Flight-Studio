@@ -5,6 +5,7 @@ import {
   readdirSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -640,24 +641,36 @@ export class Studio {
   kit(id: string): Kit {
     const dir = join(this.flights.folder(id), 'publish');
     const read = (n: string) => readFileSync(join(dir, n), 'utf8');
-    const files = existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.md')) : [];
+    // The long film first: it is what the pictures and the film belong to.
+    const long = (n: string) => Number(!n.startsWith('youtube-'));
+    const files = (existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.md')) : []).sort(
+      (a, b) => long(a) - long(b) || a.localeCompare(b),
+    );
     const pictures = existsSync(join(dir, 'miniatures'))
       ? readdirSync(join(dir, 'miniatures'))
           .filter((n) => /\.(jpe?g|png)$/i.test(n))
           .sort()
       : [];
     const kept = kitChoicesSchema.safeParse(readJson(this.choicesFile(id)) ?? {});
-    const pieces = files.filter((n) => n !== 'README.md').map((n) => readCopy(n, read(n)));
-    return {
-      // Every miniature is shown, named in the text or not.
-      pieces: pieces.map((p, i) => ({
+    const there = (f: string | null) => (f && existsSync(join(dir, f)) ? f : null);
+    const pieces = files
+      .filter((n) => n !== 'README.md')
+      .map((n) => readCopy(n, read(n)))
+      .map((p, i) => ({
         ...p,
-        pictures:
-          i === 0
-            ? pictures.map((n) => `miniatures/${n}`)
-            : p.pictures.filter((f) => existsSync(join(dir, f))),
-        video: p.video && existsSync(join(dir, p.video)) ? p.video : null,
-      })),
+        // Every miniature is shown, named in the text or not.
+        pictures: i === 0 ? pictures.map((n) => `miniatures/${n}`) : p.pictures.filter(there),
+        pick: there(p.pick),
+        video: there(p.video),
+      }));
+    // The kit has its own copy of the film it was made for.
+    const film = join(this.flights.folder(id), 'final.mp4');
+    const copy = pieces[0]?.video;
+    return {
+      pieces,
+      stale: Boolean(
+        copy && existsSync(film) && statSync(film).size !== statSync(join(dir, copy)).size,
+      ),
       choices: kept.success ? kept.data : kitChoicesSchema.parse({}),
       index: files.includes('README.md') ? read('README.md') : '',
       problems: '',
