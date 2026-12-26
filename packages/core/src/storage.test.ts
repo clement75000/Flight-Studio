@@ -58,6 +58,7 @@ describe('what may be removed', () => {
       'studio/spent.jsonl',
       'studio/shotplan.json',
       'studio/proposal.json',
+      'studio/rejected.json',
       'studio/chats/x.jsonl',
       'studio/history/edl-1.json',
       'studio/health/01-take.json',

@@ -68,16 +68,21 @@ export class Recordings {
     clearInterval(this.timer);
   }
 
-  get now(): Recording | null {
+  private read(): Recording | null {
     const r = recordingSchema.safeParse(readJson(this.statePath));
-    if (!r.success) return null;
-    if (this.isOn(r.data) && !alive(r.data.pid))
-      return {
-        ...r.data,
-        state: 'failed',
-        message: 'The recorder ended unexpectedly. What it filmed up to then is kept.',
-      };
-    return r.data;
+    return r.success ? r.data : null;
+  }
+  get now(): Recording | null {
+    const r = this.read();
+    if (!r || !this.isOn(r) || alive(r.pid)) return r;
+    // It may have written its end and gone since it was read.
+    const last = this.read() ?? r;
+    if (!this.isOn(last)) return last;
+    return {
+      ...last,
+      state: 'failed',
+      message: 'The recorder ended unexpectedly. What it filmed up to then is kept.',
+    };
   }
   private isOn = (r: Recording | null): boolean =>
     r !== null && ['starting', 'recording', 'finishing'].includes(r.state);

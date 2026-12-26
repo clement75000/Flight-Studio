@@ -11,12 +11,20 @@ import {
 import { ApiError, call, flightUrl, keys, queries } from '../shared/api';
 import { useServerLink } from '../shared/server-link';
 
-interface Editor {
+/** The cut of one flight as it is being edited, and how far it is saved. */
+interface Draft {
   readonly id: string;
   readonly cut: History<Cut> | null;
   readonly selected: string;
   readonly save: 'saved' | 'waiting' | 'saving' | 'conflict' | 'failed';
   readonly error: string;
+  /** The server's version this goes on from, and those that hold nothing new for it. */
+  readonly revision: string;
+  readonly known: ReadonlySet<string>;
+}
+interface Editor extends Draft {
+  /** Cuts of other flights that are not saved yet. Each is here again when its flight is opened. */
+  readonly kept: Readonly<Record<string, Draft>>;
   /** Whether everything about the selected clip is on show. Null: only where there is room for it. */
   readonly more: boolean | null;
   setMore: (more: boolean) => void;
@@ -26,20 +34,33 @@ interface Editor {
   undo: () => void;
   redo: () => void;
   select: (id: string) => void;
-  /** Writes now what is not written yet. False when it could not be. */
-  flush: (leaving?: boolean) => Promise<boolean>;
+  /** Writes now what is not written yet, of the open flight or another. False when it could not be. */
+  flush: (o?: { id?: string; leaving?: boolean }) => Promise<boolean>;
   /** The server is about to put another cut here, maybe one we had before: take it, whichever it is. */
   expectAnother: () => void;
   /** Goes on with the server's cut. Ours is one step back, so nothing is lost. */
   takeTheirs: () => Promise<void>;
 }
 
-let revision = '';
-let known = new Set<string>();
 let timer: ReturnType<typeof setTimeout> | undefined;
-let writing: Promise<boolean> | null = null;
+const writing = new Map<string, Promise<boolean>>();
+
+/** A flight's cut as it is here: the open one, or one that waits to be saved. */
+export const draftOf = (s: Editor, id: string): Draft | undefined => (s.id === id ? s : s.kept[id]);
+/** Whether closing the page would lose something. */
+export const unsaved = (s: Editor): boolean =>
+  s.save === 'failed' || s.save === 'conflict' || Object.keys(s.kept).length > 0;
 
 export const useEditor = create<Editor>((set, get) => {
+  const drop = (id: string) => {
+    set({ kept: Object.fromEntries(Object.entries(get().kept).filter(([k]) => k !== id)) });
+  };
+  const put = (id: string, part: Partial<Draft>) => {
+    const { kept } = get();
+    if (get().id === id) set(part);
+    else if (part.save === 'saved') drop(id);
+    else if (kept[id]) set({ kept: { ...kept, [id]: { ...kept[id], ...part } } });
+  };
   const change = (cut: History<Cut>) => {
     if (cut === get().cut) return;
     set({ cut, ...(get().save === 'conflict' ? {} : { save: 'waiting' }) });
@@ -48,40 +69,71 @@ export const useEditor = create<Editor>((set, get) => {
       void get().flush();
     }, 700);
   };
-  const write = async (leaving: boolean): Promise<boolean> => {
-    const { id, cut } = get();
-    if (!cut) return true;
-    const sent = cut.now;
-    set({ save: 'saving' });
+  /** The flight may be left while this runs: it writes the one it began with. */
+  const write = async (id: string, leaving: boolean): Promise<boolean> => {
+    const d = draftOf(get(), id);
+    if (!d?.cut) return true;
+    const sent = d.cut.now;
+    put(id, { save: 'saving' });
     try {
-      const r = await call<{ revision: string }>(
+      const { revision } = await call<{ revision: string }>(
         'PUT',
         `${flightUrl(id)}/cut`,
-        { cut: sent, revision },
+        { cut: sent, revision: d.revision },
         leaving,
       );
-      if (get().id !== id) return true;
-      revision = r.revision;
-      known.add(revision);
       queries.setQueryData<FlightView>(
         keys.flight(id),
         (v) =>
           v && { ...v, cut: sent, revision, films: v.films.map((f) => ({ ...f, current: false })) },
       );
       void queries.invalidateQueries({ queryKey: keys.flight(id) });
-      if (get().cut?.now === sent) {
-        set({ save: 'saved', error: '' });
+      const now = draftOf(get(), id);
+      if (!now) return true;
+      put(id, { revision, known: new Set([...now.known, revision]) });
+      if (now.cut?.now === sent) {
+        put(id, { save: 'saved', error: '' });
         return true;
       }
-      return await write(false);
+      return await write(id, false);
     } catch (e) {
+      // The flight was deleted: there is nothing left to save it to.
+      if (e instanceof ApiError && e.status === 404 && get().id !== id) {
+        drop(id);
+        return true;
+      }
       const conflict = e instanceof ApiError && e.status === 409;
-      set({
+      put(id, {
         save: conflict ? 'conflict' : 'failed',
         error: conflict ? '' : e instanceof Error ? e.message : String(e),
       });
       return false;
     }
+  };
+  /** Opens a flight's cut. What is not saved of the one before is put aside, and saved from there. */
+  const open = (v: FlightView) => {
+    const { id, cut, selected, save, error, revision, known, kept } = get();
+    clearTimeout(timer);
+    const { [v.id]: mine, ...others } = kept;
+    const left = save !== 'saved' && cut !== null;
+    set({
+      kept: left
+        ? { ...others, [id]: { id, cut, selected, save, error, revision, known } }
+        : others,
+      ...(mine ?? {
+        id: v.id,
+        cut: v.cut && history(v.cut),
+        selected: 'intro',
+        save: 'saved',
+        error: '',
+        revision: v.revision,
+        known: new Set([v.revision]),
+      }),
+    });
+    if (left) void get().flush({ id });
+    if (!mine) return;
+    if (mine.known.has(v.revision)) void get().flush();
+    else if (!writing.has(v.id)) set({ save: 'conflict' });
   };
   return {
     id: '',
@@ -89,32 +141,29 @@ export const useEditor = create<Editor>((set, get) => {
     selected: 'intro',
     save: 'saved',
     error: '',
+    revision: '',
+    known: new Set(),
+    kept: {},
     more: null,
     setMore: (more) => {
       set({ more });
     },
     sync: (v) => {
       const s = get();
-      if (s.id !== v.id) {
-        clearTimeout(timer);
-        known = new Set([v.revision]);
-        revision = v.revision;
-        set({
-          id: v.id,
-          cut: v.cut && history(v.cut),
-          selected: 'intro',
-          save: 'saved',
-          error: '',
-        });
-      } else if (!known.has(v.revision)) {
+      if (s.id !== v.id) open(v);
+      else if (!s.known.has(v.revision)) {
+        // It may be ours, on its way: the flight is read again once that is known.
+        if (writing.has(v.id)) return;
         if (s.save !== 'saved') {
           set({ save: 'conflict' });
           return;
         }
-        known.add(v.revision);
-        revision = v.revision;
-        // A new cut from Claude is one step of the history, so it can be undone.
-        set({ cut: v.cut && (s.cut ? commit(s.cut, v.cut) : history(v.cut)) });
+        set({
+          known: new Set([...s.known, v.revision]),
+          revision: v.revision,
+          // A new cut from Claude is one step of the history, so it can be undone.
+          cut: v.cut && (s.cut ? commit(s.cut, v.cut) : history(v.cut)),
+        });
       }
     },
     edit: (f) => {
@@ -132,20 +181,22 @@ export const useEditor = create<Editor>((set, get) => {
     select: (selected) => {
       set({ selected });
     },
-    flush: async (leaving = false) => {
-      clearTimeout(timer);
-      while (writing) await writing;
-      if (get().save === 'saved') return true;
-      if (get().save === 'conflict') return false;
-      writing = write(leaving);
+    flush: async ({ id = get().id, leaving = false } = {}) => {
+      if (id === get().id) clearTimeout(timer);
+      while (writing.has(id)) await writing.get(id);
+      const save = draftOf(get(), id)?.save ?? 'saved';
+      if (save === 'saved') return true;
+      if (save === 'conflict') return false;
+      const w = write(id, leaving);
+      writing.set(id, w);
       try {
-        return await writing;
+        return await w;
       } finally {
-        writing = null;
+        writing.delete(id);
       }
     },
     expectAnother: () => {
-      known = new Set([revision]);
+      set({ known: new Set([get().revision]) });
     },
     takeTheirs: async () => {
       const { id } = get();
@@ -154,9 +205,9 @@ export const useEditor = create<Editor>((set, get) => {
         const { cut } = get();
         if (get().id !== id) return;
         clearTimeout(timer);
-        known = new Set([v.revision]);
-        revision = v.revision;
         set({
+          known: new Set([v.revision]),
+          revision: v.revision,
           cut: v.cut && (cut ? commit(cut, v.cut) : history(v.cut)),
           save: 'saved',
           error: '',
@@ -171,6 +222,8 @@ export const useEditor = create<Editor>((set, get) => {
 
 // What could not be written while the server was away is written as soon as it is back.
 useServerLink.subscribe((now, before) => {
-  if (now.state === 'open' && before.state === 'lost' && useEditor.getState().save === 'failed')
-    void useEditor.getState().flush();
+  if (now.state !== 'open' || before.state !== 'lost') return;
+  const s = useEditor.getState();
+  for (const d of [s, ...Object.values(s.kept)])
+    if (d.save === 'failed') void s.flush({ id: d.id });
 });

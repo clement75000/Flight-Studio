@@ -1,7 +1,8 @@
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import type { DirectorView, Recording } from '@flight-studio/core';
-import { post, useNow } from '../shared/api';
+import { post, useNow, useOnPc } from '../shared/api';
+import { useAwake } from '../shared/awake';
 import { clock, feet, size } from '../shared/format';
 import { useServerLink } from '../shared/server-link';
 import { Key } from '../shared/ui';
@@ -31,6 +32,8 @@ export function Live({
   const link = useServerLink((s) => s.state);
   const lost = link === 'lost' || now - read > SILENT_MS;
   const wrong = wrongWith(r, read, lost);
+  // On the PC the simulator does it. A phone beside it would go dark, and Mark is pressed without looking.
+  const touch = useAwake(!useOnPc());
   const ending = r.state === 'finishing' || stop.isSuccess;
   // A number that may be old is worse than none.
   const live = !lost && (r.state !== 'recording' || read - r.beat <= SILENT_MS);
@@ -68,6 +71,7 @@ export function Live({
         <Says
           r={r}
           ending={ending}
+          touch={touch}
           wrong={wrong}
           failed={
             stop.error
@@ -124,11 +128,14 @@ function useShort(done: boolean, at: number): boolean {
 function Says({
   r,
   ending,
+  touch,
   wrong,
   failed,
 }: {
   r: Recording;
   ending: boolean;
+  /** The screen stays on only once the page was touched. */
+  touch: boolean;
   wrong: { what: string; so: string } | null;
   failed: string;
 }) {
@@ -158,7 +165,9 @@ function Says({
           ? 'The test ends by itself.'
           : ending
             ? 'You can leave this page.'
-            : 'The recording goes on without this page.'}
+            : touch
+              ? 'Touch the page once to keep this screen on.'
+              : 'The recording goes on without this page.'}
       </p>
     </div>
   );

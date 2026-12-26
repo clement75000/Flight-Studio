@@ -94,6 +94,23 @@ it('keeps what was accepted and rejected, and learns from it when asked', async 
   expect((await s.run(flight, 'style')).state).toBe('failed');
 }, 40_000);
 
+it('brings back what was rejected, as if it had not been', async () => {
+  const url = `/api/flights/${flight}/proposal`;
+  await s.run(flight, 'note', 'Shorter taxi');
+  const { proposal, choices } = await s.view(flight);
+  // While it waits there is nothing to bring back.
+  expect((await s.call('POST', `${url}/back`)).status).toBe(409);
+  await s.call('POST', `${url}/decide`, { accepted: [] });
+  expect(await s.view(flight)).toMatchObject({ proposal: null, choices: choices + 2 });
+  expect((await s.call('POST', `${url}/back`)).status).toBe(200);
+  expect(await s.view(flight)).toMatchObject({ proposal, choices });
+  // Another proposal, or taking some of it, ends that.
+  await s.call('POST', `${url}/decide`, { accepted: [] });
+  await s.run(flight, 'note', 'Shorter taxi');
+  await s.call('POST', `${url}/decide`, { accepted: [0] });
+  expect((await s.call('POST', `${url}/back`)).status).toBe(409);
+}, 40_000);
+
 /** The same flight, prepared and without a cut, as after a landing. */
 const landed = (steps: ('cut' | 'critic')[]) => {
   const dir = s.flights.folder(flight);

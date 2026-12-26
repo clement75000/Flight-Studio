@@ -16,6 +16,21 @@ const inThemes = async (page: Page, name: string) => {
   }
 };
 
+/** A phone at home comes over plain HTTP, where a browser offers no wake lock. Notes which film is played. */
+const asOverHttp = () => {
+  Reflect.deleteProperty(Navigator.prototype, 'wakeLock');
+
+  const { play } = HTMLMediaElement.prototype;
+  HTMLMediaElement.prototype.play = function () {
+    Object.assign(globalThis, { film: this });
+    return play.call(this);
+  };
+};
+const filmRuns = () => {
+  const { film } = globalThis as { film?: HTMLVideoElement };
+  return Boolean(film?.src.endsWith('/awake.mp4') && !film.paused && film.currentTime > 0);
+};
+
 /** Turns the remote on, and pairs a phone with the code it shows. */
 async function openPhone(page: Page): Promise<[Page, string]> {
   await page.getByRole('link', { name: 'Settings' }).click();
@@ -31,6 +46,7 @@ async function openPhone(page: Page): Promise<[Page, string]> {
       hasTouch: true,
     });
   if (!context) throw new Error('no browser');
+  await context.addInitScript(asOverHttp);
   const phone = await context.newPage();
   await phone.goto(`http://127.0.0.1:${Number(process.env['E2E_PORT'] ?? 4491) + 1}/`);
   await phone.getByLabel('6-digit code').fill(code);
@@ -87,6 +103,8 @@ test('from the first start to the publish kit', async ({ page }) => {
   await phone.getByRole('button', { name: 'Play this shot' }).click();
   await expect(page.getByText('Your view comes back in')).toBeVisible();
   await phone.screenshot({ path: 'test-results/shots/04b-phone.png', fullPage: true });
+  // Its screen stays on, over plain HTTP too.
+  await expect.poll(() => phone.evaluate(filmRuns)).toBe(true);
   await page.getByRole('button', { name: 'Give the view back' }).click();
   await expect(page.getByText('Your view comes back in')).toBeHidden();
   await page.getByRole('button', { name: 'Auto', exact: true }).click();
@@ -137,6 +155,10 @@ test('from the first start to the publish kit', async ({ page }) => {
   await shot(page, '05-log');
   // A moment plays when it is chosen, and stays the one on show.
   const gear = page.getByRole('button', { name: /Gear up/ });
+  // Slowly, or a busy machine looks when the next moment is on show already.
+  await page.getByLabel('The footage').evaluate((e) => {
+    (e as HTMLVideoElement).playbackRate = 0.1;
+  });
   await gear.click();
   await expect(gear).toHaveAttribute('aria-current', 'true');
   expect(

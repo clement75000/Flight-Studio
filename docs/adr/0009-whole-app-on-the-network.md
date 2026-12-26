@@ -12,6 +12,7 @@ The rest of 0006 holds: off until turned on, private addresses only, a code for 
 
 It is still plain HTTP, by choice. Someone on the same network could read the traffic, copy a device's sign-in, and then
 use the app: delete flights, or spend on Claude. That is accepted for a home network, and only there. Encryption comes
-before any use from outside it. Without HTTPS the browser also keeps the clipboard away, so `copyText` has another way.
+before any use from outside it. Without HTTPS the browser also keeps the clipboard away, so `copyText` has another way,
+and offers no wake lock, so `keepAwake` plays a silent film (`awake.mp4`) to keep the screen on.
 
 The page corrects its counters by the PC's clock (`now` in the state), since two devices are seldom set alike.

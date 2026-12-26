@@ -11,7 +11,7 @@ import {
   type Seen,
 } from '@flight-studio/core';
 import { flightUrl, keys, post, queries } from '../shared/api';
-import { useEditor } from './editor';
+import { draftOf, useEditor } from './editor';
 
 /** Which film the room plays: the one there is, or the one the ticked changes would make. */
 export type Side = Seen['side'];
@@ -61,7 +61,7 @@ export function useReview(v: FlightView | undefined): {
   waiting: Waiting | null;
   turn: (side: Side, goal?: Store['goal']) => void;
 } {
-  const mine = useEditor((s) => (v && s.id === v.id ? s.cut?.now : undefined));
+  const mine = useEditor((s) => (v ? draftOf(s, v.id)?.cut?.now : undefined));
   const cut = mine ?? v?.cut ?? null;
   const proposal = cut && v?.proposal?.ops.length ? v.proposal : null;
   const store = useStore();
