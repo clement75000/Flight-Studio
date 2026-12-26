@@ -37,6 +37,7 @@ test('a theme applies at once, everywhere, and stays', async ({ page, context })
       [flight ?? '', 'log'],
       [`${flight}/cut`, 'cut'],
       [`${flight}/sound`, 'sound'],
+      [`${flight}/sound?part=effects`, 'effects'],
       [`${flight}/sound?part=narration`, 'narration'],
       [`${flight}/publish`, 'publish'],
     ] as const) {

@@ -27,6 +27,7 @@ const COSTS: Partial<Record<JobKind, string>> = {
   critic: 'Critic',
   music: 'Music',
   narrate: 'Narration',
+  effects: 'Sound effects',
   publish: 'Publish kit',
   style: 'House style',
 };
@@ -180,8 +181,9 @@ function Failure({ job, v }: { job: Job; v: FlightView }) {
   const there = onLog && v.takes.some((t) => !t.ready && !t.freed);
   const footage = job.kind === 'import' || job.kind === 'prepare';
   const canRetry =
-    !['note', 'cut', 'music', 'samples', 'search', 'narrate', 'voice'].includes(job.kind) &&
-    !(footage && there);
+    !['note', 'cut', 'music', 'samples', 'search', 'effects', 'narrate', 'voice'].includes(
+      job.kind,
+    ) && !(footage && there);
   const now = whatNow(job, v);
   const costs = COSTS[job.kind];
   return (

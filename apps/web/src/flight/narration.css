@@ -1,4 +1,4 @@
-/* The lines a voice speaks: a card for each, with its place in the film under its words. */
+/* What is spoken and heard over the film: a card for each, with its place in the film. */
 .script {
   display: flex;
   flex-direction: column;
@@ -8,9 +8,12 @@
   gap: var(--space-3);
   padding: var(--space-4);
 }
-.script audio {
+.script .row audio {
   flex: 1 1 200px;
   min-width: 0;
+}
+.script audio {
+  width: 100%;
   max-width: 340px;
   height: var(--target);
 }

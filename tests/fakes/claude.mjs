@@ -231,6 +231,23 @@ if (schema.includes('"beats"')) {
       },
     ],
   });
+} else if (schema.includes('"effects"')) {
+  await answer({
+    say: 'Only the coast is missing.',
+    effects: [
+      {
+        ...{ name: 'Waves', role: 'background', clip: 'c3', after: 0 },
+        ...{
+          why: 'The sea is on the picture and can’t be heard.',
+          search: ['ocean waves', 'surf'],
+        },
+      },
+      {
+        ...{ name: 'Low hit', role: 'once', clip: 'intro', after: 1 },
+        ...{ why: 'It gives the title weight.', search: ['low impact'] },
+      },
+    ],
+  });
 } else if (schema.includes('"after"') && schema.includes('"lines"')) {
   await answer({
     say: 'Few words, so the engines can breathe.',

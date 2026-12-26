@@ -52,7 +52,7 @@ export function kindOfFile(path: string): SizeKind {
 export const AGAIN = ['copies', 'previews', 'sheets', 'work', 'leftovers'] as const;
 export type Again = (typeof AGAIN)[number];
 const LEFTOVER =
-  /^studio\/((preview|render)\.mp4|mix(-voice|-words)?\.mp4(\.(mix|vox|silence)\.wav)?|[\w.-]+\.join\.mkv)$/;
+  /^studio\/((preview|render)\.mp4|mix(-voice|-words)?\.mp4(\.(mix|vox|silence)\.wav|\.(effects|cues|captions)\.json)?|[\w.-]+\.join\.mkv)$/;
 const PART = /^(studio\/source\/[\w.-]+|video\/[\w.-]+\/(game|game-fixed|app)\.\w+)\.part$/;
 /** The contact sheets of a cut. No take's name can start like this. */
 export const FILM_SHEET = '_film-';

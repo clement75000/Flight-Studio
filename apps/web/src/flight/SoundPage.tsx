@@ -1,18 +1,21 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
-import type { FlightView, NarrationView, SoundView } from '@flight-studio/core';
+import type { EffectsView, FlightView, NarrationView, SoundView } from '@flight-studio/core';
 import { blocks, call, flightUrl, isOn, keys, useDo, useJob } from '../shared/api';
 import { errorText, Trouble } from '../shared/ui';
 import { useView } from './FlightFrame';
 import { DoKey } from './KitKeys';
 import { AddOwn, Compose, Search, Suggest } from './MusicFrom';
 import { MusicList } from './MusicList';
-import { useScript } from './narration';
+import { useDraft } from './draft';
+import { EffectList } from './EffectList';
+import { Ideas } from './EffectsFrom';
 import { Script } from './Script';
 import { Quotes, Speak, Write } from './ScriptFrom';
 
 const PARTS = [
   { id: 'music', name: 'Music' },
+  { id: 'effects', name: 'Effects' },
   { id: 'narration', name: 'Narration' },
 ] as const;
 
@@ -20,12 +23,12 @@ const PARTS = [
 export function SoundPage() {
   const v = useView();
   const [params, setParams] = useSearchParams();
-  const open = params.get('part') === 'narration' ? 'narration' : 'music';
+  const open = PARTS.find((p) => p.id === params.get('part'))?.id ?? 'music';
   if (!v.cut)
     return (
       <div className="empty">
         <h2>Sound comes after the cut</h2>
-        <p>Music and narration follow the film: what it shows, and how long it lasts.</p>
+        <p>Music, effects and narration follow the film: what it shows, and how long it lasts.</p>
         <Link className="key main" to={`/flight/${encodeURIComponent(v.id)}/cut`}>
           Go to the cut
         </Link>
@@ -48,7 +51,9 @@ export function SoundPage() {
         ))}
       </div>
       <Film v={v} />
-      {open === 'music' ? <Music v={v} /> : <Spoken v={v} />}
+      {open === 'music' && <Music v={v} />}
+      {open === 'effects' && <Heard v={v} />}
+      {open === 'narration' && <Spoken v={v} />}
     </>
   );
 }
@@ -93,7 +98,7 @@ function Music({ v }: { v: FlightView }) {
             ask.mutate({ kind: 'music', text });
           }}
         />
-        <AddOwn id={v.id} />
+        <AddOwn id={v.id} kind="own" />
         <Search
           key={data.brief?.search.join() ?? ''}
           id={v.id}
@@ -101,6 +106,39 @@ function Music({ v }: { v: FlightView }) {
           busy={busy || data.missing !== ''}
         />
         <Compose id={v.id} brief={data.brief} busy={busy || data.missing !== ''} />
+      </aside>
+    </div>
+  );
+}
+
+/** The effects: what Claude misses in the film, and the user's files that play in it. */
+function Heard({ v }: { v: FlightView }) {
+  const { data, error } = useQuery({
+    queryKey: keys.effects(v.id),
+    queryFn: () => call<EffectsView>('GET', `${flightUrl(v.id)}/effects`),
+    // A file dropped into the folder is there when the user comes back to the page.
+    refetchOnWindowFocus: 'always',
+  });
+  if (blocks(error, data)) return <Trouble>{errorText(error)}</Trouble>;
+  return data ? <Effected key={v.id} v={v} saved={data} /> : null;
+}
+function Effected({ v, saved }: { v: FlightView; saved: EffectsView }) {
+  const busy = isOn(useJob(v.id));
+  const edit = useDraft(v.id, 'effects', saved.effects);
+  return (
+    <div className="two aside">
+      <div className="stack">
+        {saved.missing && (
+          <Missing
+            what="You can add sounds, but they can’t be mixed into the film yet."
+            fix={saved.missing}
+          />
+        )}
+        <EffectList v={v} saved={saved} edit={edit} />
+      </div>
+      <aside className="stack">
+        <Ideas id={v.id} again={edit.value.list.length > 0} busy={busy} />
+        <AddOwn id={v.id} kind="effects" />
       </aside>
     </div>
   );
@@ -117,8 +155,8 @@ function Spoken({ v }: { v: FlightView }) {
 }
 function Narrated({ v, saved }: { v: FlightView; saved: NarrationView }) {
   const busy = isOn(useJob(v.id));
-  const edit = useScript(v.id, saved);
-  const { n } = edit;
+  const edit = useDraft(v.id, 'narration', saved.script);
+  const n = { ...saved, script: edit.value };
   return (
     <div className="two aside">
       <div className="stack">
@@ -128,12 +166,12 @@ function Narrated({ v, saved }: { v: FlightView; saved: NarrationView }) {
             fix={n.missing}
           />
         )}
-        <Script v={v} edit={edit} />
+        <Script v={v} n={saved} edit={edit} />
       </div>
       <aside className="stack">
         <Write id={v.id} n={n} busy={busy} />
-        <Speak id={v.id} edit={edit} busy={busy} />
-        <Quotes edit={edit} />
+        <Speak id={v.id} n={saved} edit={edit} busy={busy} />
+        <Quotes n={saved} edit={edit} />
       </aside>
     </div>
   );

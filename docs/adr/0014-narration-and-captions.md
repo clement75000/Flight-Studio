@@ -1,4 +1,4 @@
-# 0013: Narration and captions
+# 0014: Narration and captions
 
 A voice can speak over a film, and words can stand on its picture. The `studio` skill's `narrate.py` and `captions.mjs` do
 the work; the app calls them after the music, so the film's sound steps back under the voice.

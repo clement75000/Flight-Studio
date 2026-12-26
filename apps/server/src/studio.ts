@@ -21,6 +21,7 @@ import {
   FILM_SHEET,
   findingSchema,
   forEngine,
+  effectIdeasSchema,
   musicBriefSchema,
   scriptSchema,
   MUSIC_STYLES,
@@ -72,6 +73,7 @@ import {
   criticPrompt,
   firstCutPrompt,
   flightFacts,
+  effectsPrompt,
   musicPrompt,
   narrationPrompt,
   notePrompt,
@@ -83,6 +85,7 @@ import {
   type Around,
 } from './prompts';
 import { Refused, said } from './refused';
+import { Effects } from './effects';
 import { Narration } from './narration';
 import { checkRoom } from './room';
 import { Sound } from './sound';
@@ -136,15 +139,19 @@ const rejectedSchema = z.object({ at: z.number(), proposal: proposalSchema });
 /** The work behind each button, one method per job. */
 export class Studio {
   readonly sound: Sound;
+  readonly effects: Effects;
   readonly narration: Narration;
   constructor(
     private readonly config: Config,
     private readonly flights: Flights,
   ) {
     this.sound = new Sound(config, flights);
+    this.effects = new Effects(config, flights, this.sound);
     this.narration = new Narration(config, flights);
     flights.laidOn = (id) =>
-      [this.sound.stamp(id), this.narration.stamp(id)].filter(Boolean).join('+');
+      [this.sound.stamp(id), this.effects.stamp(id), this.narration.stamp(id)]
+        .filter(Boolean)
+        .join('+');
   }
 
   /** `asked`: the user wants the editing files that were removed back. Otherwise those takes are left alone. */
@@ -631,6 +638,30 @@ export class Studio {
     this.sound.keepBrief(id, got.data);
   }
 
+  /** Claude says which sounds would help the film, and what to look for. */
+  async ideas(id: string, words: string, step: Step, talk: Talk): Promise<void> {
+    const { dir, around } = this.withCut(id);
+    const has = this.effects.chosen(id).list.filter((e) => e.file !== null);
+    const a = await ask(this.config, dir, {
+      flight: id,
+      what: 'Sound effects',
+      text: effectsPrompt(words, has, around),
+      may: 'none',
+      schema: effectIdeasSchema,
+      step,
+      talk,
+    });
+    const got = effectIdeasSchema.safeParse(a.data);
+    if (!got.success) throw new Error('Claude answered in a form the studio can’t use. Try again.');
+    const { say, effects } = got.data;
+    this.effects.bring(id, effects);
+    talk.say(
+      [say, effects.map((e) => `- **${e.name}:** ${e.search.join('; ')}`).join('\n')]
+        .filter(Boolean)
+        .join('\n\n'),
+    );
+  }
+
   /** Claude writes what a voice says over the film. Nobody speaks it yet. */
   async narrate(id: string, words: string, step: Step, talk: Talk): Promise<void> {
     const { dir, around } = this.withCut(id);
@@ -659,6 +690,7 @@ export class Studio {
     const { revision } = v;
     const sound = this.flights.laidOn(id);
     this.narration.check(v);
+    await this.effects.check(v);
     const studio = (name: string) => join(dir, 'studio', name);
     const final = join(dir, 'final.mp4');
     const picture = studio('picture.mp4');
@@ -705,10 +737,12 @@ export class Studio {
     }
     let credit = '';
     if (sound) {
-      if (this.sound.stamp(id)) {
+      const { cues, credits } = this.effects.cues(v);
+      if (this.sound.stamp(id) || cues.length) {
         made = studio('mix.mp4');
-        credit = await this.sound.finish(v, picture, made, step);
+        credits.unshift(await this.sound.finish(v, picture, made, cues, step));
       }
+      credit = credits.filter(Boolean).join('\n');
       made = await this.narration.finish(v, made, step);
       // Nothing of it is in this cut: the film is the picture, which stays.
       if (made === picture) {
@@ -811,7 +845,7 @@ export class Studio {
       !credit ||
       !files[0] ||
       files[0] === 'README.md' ||
-      flat(read(files[0])).includes(flat(credit));
+      credit.split('\n').every((line) => flat(read(files[0] ?? '')).includes(flat(line)));
     return {
       pieces,
       stale: Boolean(
@@ -821,7 +855,7 @@ export class Studio {
       index: files.includes('README.md') ? read('README.md') : '',
       problems: credited
         ? ''
-        : `Its music must be credited. Add this to the description: ${credit}`,
+        : `Its music and sounds must be credited. Add this to the description: ${credit}`,
     };
   }
 }

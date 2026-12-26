@@ -40,7 +40,7 @@ const start = async (what: string, body: object = {}) => {
 const send = async (name: string, bytes: Buffer, type = 'application/octet-stream') => {
   const r = await s.app.inject({
     method: 'POST',
-    url: `/api/flights/${id}/music?name=${encodeURIComponent(name)}`,
+    url: `/api/flights/${id}/music?kind=own&name=${encodeURIComponent(name)}`,
     headers: { ...s.headers, 'content-type': type },
     payload: bytes,
   });

@@ -98,8 +98,18 @@ const commands = {
   },
   'aerial.py mix': () => {
     const [video, music] = rest;
+    const cues = opt('--sfx') ? json(opt('--sfx')) : [];
+    const lines = cues.map((c, i) => {
+      if (!['accent', 'ambience'].includes(c.role)) quit(`role ${c.role}`);
+      if (!existsSync(c.file)) quit(`no file ${c.file}`);
+      if (!(c.at >= 0) || (c.role === 'ambience' && !c.for))
+        quit(`effect ${c.id}: nothing to play at ${c.at} s`);
+      return `[${i + 2}:a]atrim=start=${c.from},adelay=${Math.round(c.at * 1000)}:all=1[e${i}];`;
+    });
+    const names = cues.map((_, i) => `[e${i}]`).join('');
     ffmpeg([
-      ...['-i', video, '-i', music, '-filter_complex', '[0:a][1:a]amix=duration=first[a]'],
+      ...['-i', video, '-i', music, ...cues.flatMap((c) => ['-i', c.file]), '-filter_complex'],
+      `${lines.join('')}[0:a][1:a]${names}amix=inputs=${cues.length + 2}:duration=first[a]`,
       ...['-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', opt('--out')],
     ]);
   },

@@ -25,6 +25,7 @@ export const keys = {
   storage: ['storage'] as const,
   flight: (id: string) => ['flight', id] as const,
   sound: (id: string) => ['flight', id, 'sound'] as const,
+  effects: (id: string) => ['flight', id, 'effects'] as const,
   narration: (id: string) => ['flight', id, 'narration'] as const,
   kit: (id: string) => ['flight', id, 'kit'] as const,
 };

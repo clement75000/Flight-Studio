@@ -34,6 +34,7 @@ import { checkRoom } from './room';
 import type { Storage } from './storage';
 import { storageRoutes } from './storage-routes';
 import { soundRoutes } from './sound-routes';
+import { OWN_FOLDERS } from './sound';
 import type { Studio } from './studio';
 import type { Usage } from './usage';
 import type { Talk } from './claude';
@@ -392,6 +393,7 @@ export async function appRoutes(
     critic: (id, _w, s, t) => studio.critic(id, s, t),
     style: (id, _w, s, t) => studio.learnStyle(id, s, t),
     music: (id, w, s, t) => studio.music(id, w, s, t),
+    effects: (id, w, s, t) => studio.ideas(id, w, s, t),
     narrate: (id, w, s, t) => studio.narrate(id, w, s, t),
     publish: (id, _w, s, t) => studio.publish(id, s, t),
   };
@@ -407,6 +409,7 @@ export async function appRoutes(
           'publish',
           'style',
           'music',
+          'effects',
           'narrate',
         ]),
       }),
@@ -524,7 +527,8 @@ export async function appRoutes(
       return { ok: true };
     });
     app.post('/api/flights/:id/music-folder', (q) => {
-      explorer(studio.sound.ownFolder(parse(at, q.params).id));
+      const { kind } = parse(z.object({ kind: z.enum(OWN_FOLDERS) }), q.body);
+      explorer(studio.sound.ownFolder(parse(at, q.params).id, kind));
       return { ok: true };
     });
   }

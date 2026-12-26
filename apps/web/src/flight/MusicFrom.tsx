@@ -1,10 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { MUSIC_STYLES, type Job, type MusicBrief } from '@flight-studio/core';
-import { copyText } from '../shared/copy';
 import { flightUrl, keys, post, queries, sendFile, useOnPc } from '../shared/api';
 import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
 import { Usual } from '../usage/Usual';
+import { Words } from './Words';
 
 /** Claude's idea: what the music should be, and the words to look for it with, here or on any site. */
 export function Suggest({
@@ -19,8 +19,6 @@ export function Suggest({
   ask: (text: string) => void;
 }) {
   const [text, setText] = useState('');
-  const [copied, setCopied] = useState('');
-  const [failed, setFailed] = useState(false);
   return (
     <Panel title="What would fit">
       {brief ? (
@@ -29,34 +27,7 @@ export function Suggest({
           <p>
             <strong>Search for it with these words</strong>, here or on the site you use:
           </p>
-          <ul className="words">
-            {brief.search.map((w) => (
-              <li key={w}>
-                <span className="grow wrap">{w}</span>
-                <Key
-                  aria-label={`Copy “${w}”`}
-                  onClick={() => {
-                    copyText(w).then(
-                      () => {
-                        setCopied(w);
-                        setFailed(false);
-                      },
-                      () => {
-                        setFailed(true);
-                      },
-                    );
-                  }}
-                >
-                  {copied === w ? 'Copied' : 'Copy'}
-                </Key>
-              </li>
-            ))}
-          </ul>
-          {failed && (
-            <Trouble>
-              This browser did not let the page copy. Select the words and copy them.
-            </Trouble>
-          )}
+          <Words words={brief.search} />
         </>
       ) : (
         <p>
@@ -92,23 +63,23 @@ export function Suggest({
 
 const TYPES = '.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus';
 /** The user's own files: chosen here, dropped here, or put in the flight's folder by hand. */
-export function AddOwn({ id }: { id: string }) {
+export function AddOwn({ id, kind }: { id: string; kind: 'own' | 'effects' }) {
   const onPc = useOnPc();
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const add = useMutation({
     mutationFn: async (files: readonly File[]) => {
       for (const f of files)
-        await sendFile(`${flightUrl(id)}/music?name=${encodeURIComponent(f.name)}`, f);
+        await sendFile(`${flightUrl(id)}/music?kind=${kind}&name=${encodeURIComponent(f.name)}`, f);
     },
-    onSettled: () => queries.invalidateQueries({ queryKey: keys.sound(id) }),
+    onSettled: () => queries.invalidateQueries({ queryKey: keys.flight(id) }),
   });
-  const open = useMutation({ mutationFn: () => post(`${flightUrl(id)}/music-folder`) });
+  const open = useMutation({ mutationFn: () => post(`${flightUrl(id)}/music-folder`, { kind }) });
   const take = (files: FileList | null) => {
     if (files?.length) add.mutate([...files]);
   };
   return (
-    <Panel title="Your own music">
+    <Panel title={kind === 'own' ? 'Your own music' : 'Your sounds'}>
       <div
         className={`drop stack ${over ? 'over' : ''}`}
         onDragOver={(e) => {
@@ -134,7 +105,7 @@ export function AddOwn({ id }: { id: string }) {
           hidden
           multiple
           accept={TYPES}
-          aria-label="Music files"
+          aria-label={kind === 'own' ? 'Music files' : 'Sound files'}
           onChange={(e) => {
             take(e.target.files);
             e.target.value = '';

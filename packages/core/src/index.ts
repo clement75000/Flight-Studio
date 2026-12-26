@@ -12,3 +12,4 @@ export * from './storage';
 export * from './foreign';
 export * from './sound';
 export * from './narration';
+export * from './effects';

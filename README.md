@@ -37,6 +37,7 @@ An NVIDIA graphics card is needed to record and render.
    Keys: Space or K/L play, J back, I/O set the edges, S split, Delete remove, Alt+arrows move, Ctrl+Z undo.
 4. **Music**, if you want it: Claude says what would fit and gives you words to search with. Add your own file, search free
    music or have samples composed, then listen and choose.
+   **Effects** work the same way: Claude says which sounds are missing, and you add the files.
    **Narration** is on the same page: Claude writes a few lines, you change them, and a voice speaks them. Their text is sent
    to Microsoft when you ask for the voice.
 5. **Publish**: render, then make the publish kit, choose a title and a thumbnail, and copy the texts.
