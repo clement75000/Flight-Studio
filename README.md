@@ -41,7 +41,8 @@ An NVIDIA graphics card is needed to record and render.
    **Narration** is on the same page: Claude writes a few lines, you change them, and a voice speaks them. Their text is sent
    to Microsoft when you ask for the voice.
 5. **Shorts**, if you want them: Claude finds three small stories in the footage and frames each shot on the aircraft.
-   Change the words, the times or the frame, then make the videos.
+   Change the words, the times or the frame, then make the videos. **Highlight**, on the same page, is the flight in one
+   or two minutes.
 6. **Publish**: render, then make the publish kit, choose a title and a thumbnail, and copy the texts.
 
 The button at the top right says what Flight-Studio is connected to: press it to see each connection, and what to do when

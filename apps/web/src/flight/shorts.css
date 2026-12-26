@@ -1,3 +1,27 @@
+/* The highlight plays in the room's own screen, which takes its size from around it. */
+.highlight-screen {
+  display: flex;
+  aspect-ratio: 16 / 9;
+}
+.highlight-clip {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+.highlight-clip > .frame-pick {
+  flex: 0 0 180px;
+}
+.highlight-clip .row {
+  flex-wrap: wrap;
+}
+.highlight-clip > .stack {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
 /* A Short beside its words, as a phone shows it. */
 .shorts-head {
   min-height: var(--target);

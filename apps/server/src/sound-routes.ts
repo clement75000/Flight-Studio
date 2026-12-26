@@ -5,6 +5,7 @@ import {
   cameraOf,
   effectsSchema,
   filmSeconds,
+  highlightSchema,
   LEVELS,
   MAX_MUSIC_BYTES,
   narrationSchema,
@@ -54,13 +55,25 @@ export function soundRoutes(app: FastifyInstance, p: Parts, events: Events): voi
     events.send(id);
     return { id: track };
   });
-  const { effects, narration, shortFilms } = studio;
+  const { effects, narration, shortFilms, highlights } = studio;
   app.get('/api/flights/:id/shorts', (q) => shortFilms.view(parse(at, q.params).id));
   app.put('/api/flights/:id/shorts', (q) => {
     const { id } = parse(at, q.params);
     shortFilms.save(id, parse(shortsSchema, q.body));
     events.send(id);
     return { ok: true };
+  });
+  app.get('/api/flights/:id/highlight', (q) => highlights.view(parse(at, q.params).id));
+  app.put('/api/flights/:id/highlight', (q) => {
+    const { id } = parse(at, q.params);
+    highlights.save(id, parse(highlightSchema, q.body));
+    events.send(id);
+    return { ok: true };
+  });
+  app.post('/api/flights/:id/highlight/make', (q) => {
+    const { id } = parse(at, q.params);
+    flights.folder(id);
+    return jobs.add(id, 'short', (s) => studio.renderHighlight(id, s));
   });
   app.delete('/api/flights/:id/shorts/:short', (q) => {
     const { id, short } = parse(at.extend({ short: z.string() }), q.params);

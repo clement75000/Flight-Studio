@@ -67,7 +67,13 @@ autopilot was read correctly on the FlyByWire A32NX.
 - [x] Narration and captions: a script by Claude that you change, a voice, words on the picture and a subtitle file
 - [x] Sound effects: what is missing and the words to search for it from Claude, your own files, each placed with a clip
 - [x] Vertical Shorts that keep the aircraft in frame: three ideas from Claude, framed, that you change and make
-- [ ] A highlight cut
+- [x] A highlight: the flight in one or two minutes, a cut of its own that plays before you make it
+
+**Still to check on a PC with an NVIDIA card**
+
+- [ ] A real flight: the stories Claude picks, and the aircraft whole in every shot of a Short
+- [ ] The voices, and captions burned in, on Windows
+- [ ] A Short that shows the app below the game
 
 **Done when** one flight gives a scored film, a highlight and three Shorts without leaving the app.
 

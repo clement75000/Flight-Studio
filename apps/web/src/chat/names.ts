@@ -12,6 +12,7 @@ export const NAMES: Record<ChatKind, string> = {
   narrate: 'Narration',
   effects: 'Sound effects',
   shorts: 'Shorts',
+  highlight: 'Highlight',
 };
 /** Before a flight there is only the talk about its shot plan. */
 export const NEXT = 'next';

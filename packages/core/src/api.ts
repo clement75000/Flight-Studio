@@ -101,6 +101,7 @@ export type JobKind =
   | 'narrate'
   | 'effects'
   | 'shorts'
+  | 'highlight'
   | 'short'
   | 'voice'
   | 'chat';
