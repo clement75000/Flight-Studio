@@ -1,0 +1,20 @@
+# Security policy
+
+## Reporting a vulnerability
+
+Report it privately: on this repository's **Security** tab, choose **Report a vulnerability**. Say what you found, how to
+reproduce it and what an attacker could do with it. Never open a public issue for it, and never put a password, key or
+token in a report.
+
+Fixes go into the newest version only.
+
+## Scope
+
+In scope: another web page or program reaching the app through its local address, a device that isn't paired getting in, a
+file read or written outside the flight folders, and text from Claude or from a flight's files that runs commands or
+changes something without the user's yes.
+
+Known limits: paired devices use plain HTTP, so use them only on a network you trust (`docs/adr/0009-whole-app-on-the-network.md`).
+
+Out of scope: Claude Code itself (report it to Anthropic), and the media skills
+([report it there](https://github.com/clement75000/Claude-Skills/security/advisories/new)).
