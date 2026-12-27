@@ -48,6 +48,9 @@ it('says what comes after the footage', () => {
   expect(afterwards({ landing: ['charts', 'cut', 'critic'] })).toBe(
     'Then Claude finds the charts of the flight, makes a first cut and looks at it as a critic.',
   );
+  expect(afterwards({ landing: ['charts', 'cut', 'render'] })).toBe(
+    'Then Claude finds the charts of the flight and makes a first cut. After that, the film is rendered.',
+  );
   expect(afterwards({ landing: [] })).toContain('you can ask');
 });
 

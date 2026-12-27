@@ -30,7 +30,7 @@ An NVIDIA graphics card is needed to record and render.
 ## Use
 
 1. **Record**: say what the film is about, run the 10-second test, start, and fly. Press **Mark this moment** when something good happens.
-   After you stop, Claude makes a first cut, and a critic proposes changes. **When you land** sets how far that goes.
+   After you stop, Claude makes a first cut, and a critic proposes changes. **When you land** sets how far that goes: up to **The finished film**, which goes from landing to a rendered film without a click.
 2. **Log**: everything the studio measured. If there is no cut yet, press **Make a first cut**.
 3. **Charts**: Claude reads in the footage what you flew, finds the official charts from gate to gate and has your route drawn
    on them. Correct a runway, replace a chart or add your own. They are for the film and flight simulation only.
