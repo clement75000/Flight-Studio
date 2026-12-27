@@ -19,7 +19,7 @@ const MODES: { id: DirectorMode; name: string; text: string }[] = [
 const refresh = () => queries.invalidateQueries({ queryKey: keys.state });
 
 /** Before the flight: who moves the camera, and Claude's plan for it. */
-export function Director({ brief }: { brief: string }) {
+export function Director({ brief, format }: { brief: string; format: string | null }) {
   const state = useAppState().data;
   const choose = useMutation({
     mutationFn: (mode: DirectorMode) => post('/api/director/mode', { mode }),
@@ -37,17 +37,17 @@ export function Director({ brief }: { brief: string }) {
         choose={choose.mutate}
       />
       {choose.error && <Trouble>{errorText(choose.error)}</Trouble>}
-      {mode !== 'off' && <ShotPlan brief={brief} />}
+      {mode !== 'off' && <ShotPlan brief={brief} format={format} />}
     </>
   );
 }
 
-function ShotPlan({ brief }: { brief: string }) {
+function ShotPlan({ brief, format }: { brief: string; format: string | null }) {
   const plan = useAppState().data?.plan ?? null;
   const job = useJob('next', 'plan');
   const [asking, setAsking] = useState(false);
   const ask = useMutation({
-    mutationFn: () => post('/api/plan', { text: brief }),
+    mutationFn: () => post('/api/plan', { text: brief, format }),
     onSettled: refresh,
   });
   const drop = useMutation({ mutationFn: () => call('DELETE', '/api/plan'), onSettled: refresh });

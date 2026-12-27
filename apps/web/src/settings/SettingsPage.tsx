@@ -6,6 +6,7 @@ import { AppearancePanel } from '../shared/Appearance';
 import { Checks, errorText, Fine, Key, Panel, Trouble } from '../shared/ui';
 import { ChartFoxPanel } from './ChartFoxPanel';
 import { change, changes, clashes, NOTHING, settle, useDraft, type Saved } from './draft';
+import { FormatsPart } from './FormatsPart';
 import { ClaudePart, FoldersPart, RecordingPart } from './parts';
 import { RemotePanel } from './RemotePanel';
 
@@ -14,6 +15,7 @@ const NAME: Partial<Record<keyof Saved, string>> = {
   landing: 'When you land',
   charts: 'Find the charts first',
   style: 'Your house style',
+  formats: 'Your formats',
   model: 'Model',
   cap: 'Most one request may cost',
   monthly: 'Tell me when a month passes',
@@ -73,6 +75,7 @@ function Form({ state }: { state: AppState }) {
         <h1>Settings</h1>
         <nav className="on-page" aria-label="Parts of this page">
           <a href="#claude">Claude</a>
+          <a href="#formats">Formats</a>
           <a href="#folders">Folders</a>
           <a href="#recording">Recording</a>
           <a href="#appearance">Appearance</a>
@@ -90,6 +93,7 @@ function Form({ state }: { state: AppState }) {
         <div className="two">
           <div className="stack">
             <ClaudePart {...part} />
+            <FormatsPart {...part} />
             <FoldersPart {...part} onPc={onPc} />
             <RecordingPart {...part} />
           </div>
