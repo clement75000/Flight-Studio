@@ -170,7 +170,14 @@ export class Recordings {
   }
 
   start(
-    o: { flight: string | null; title: string; brief?: string; mode: RecordMode; test: boolean },
+    o: {
+      flight: string | null;
+      title: string;
+      brief?: string;
+      format?: string | null;
+      mode: RecordMode;
+      test: boolean;
+    },
     jobs: Jobs,
   ): Recording {
     if (this.on) throw new Refused(409, 'A recording is already running.');
@@ -183,11 +190,13 @@ export class Recordings {
     const { tools, settings, mock } = this.config;
     if (o.mode === 'app' && !isRemoteCockpit(settings.remoteCockpit))
       throw new Refused(409, 'Remote Cockpit was not found. Give its folder under Settings.');
+    const format = this.flights.format(o.format ?? null, o.flight ?? undefined);
     const flight = o.test ? 'test' : (o.flight ?? this.flights.create(o.title || 'Flight'));
     const folder = o.test ? join(this.config.data, 'test') : this.flights.folder(flight);
     if (o.test) rmSync(folder, { recursive: true, force: true });
     else {
       this.flights.adoptPlan(flight);
+      if (format) this.flights.setMeta(flight, { format });
       if (o.brief) this.flights.setMeta(flight, { brief: o.brief });
     }
     mkdirSync(folder, { recursive: true });

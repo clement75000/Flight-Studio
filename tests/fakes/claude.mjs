@@ -270,7 +270,8 @@ if (schema.includes('"want"') && schema.includes('"flown"')) {
     intro: {
       seg: take,
       in: s(0.5),
-      out: s(0.62),
+      // A slow computer films a shorter take, and a clip has to last a second.
+      out: Math.max(s(0.62), s(0.5) + 1.2),
       title: before ? 'Lisbon – Madeira' : 'Refuse this',
     },
     clips: [

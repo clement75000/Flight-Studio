@@ -4,6 +4,7 @@ import type { FlightView, Moment } from '@flight-studio/core';
 import { isOn, useAppState, useDo, useJob } from '../shared/api';
 import { errorText, Key, Panel, Trouble } from '../shared/ui';
 import { FirstCut } from './FirstCut';
+import { KeepFormat } from './KeepFormat';
 import { useView } from './FlightFrame';
 import { afterwards, shownAt } from './log';
 import { Moments, type Kind } from './Moments';
@@ -221,6 +222,7 @@ function Story({ v }: { v: FlightView }) {
           </Link>
         )}
       </div>
+      {v.cut && <KeepFormat v={v} cut={v.cut} />}
     </Panel>
   );
 }
