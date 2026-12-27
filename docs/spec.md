@@ -98,7 +98,7 @@ Record is usable at arm's length: 44 px minimum targets, 64 px for Stop and Mark
 
 ## Architecture
 
-TypeScript monorepo (pnpm, strict), same conventions as Remote-Cockpit, GPL-3.0-only. No native modules.
+TypeScript monorepo (pnpm, strict), same conventions as Remote-Cockpit, all rights reserved. No native modules.
 
 | Part             | Job                                                                                                                              |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------- |

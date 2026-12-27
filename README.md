@@ -113,4 +113,6 @@ npx pnpm dev        # the real ones: http://127.0.0.1:5480
 npx pnpm lint && npx pnpm typecheck && npx pnpm test && npx pnpm e2e
 ```
 
-See the [roadmap](ROADMAP.md), [the spec](docs/spec.md) and the [decisions](docs/adr/). GPL-3.0-only; [third-party notices](THIRD-PARTY-NOTICES.md).
+See the [roadmap](ROADMAP.md), [the spec](docs/spec.md) and the [decisions](docs/adr/).
+
+All rights reserved: the code is public to read, not to copy or reuse. See [LICENSE](LICENSE) and the [third-party notices](THIRD-PARTY-NOTICES.md).
