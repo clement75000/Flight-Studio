@@ -474,7 +474,7 @@ export async function appRoutes(
       return jobs.add(id, kind, (s) => work[kind](id, s));
     }
     const answer = answers.get(kind);
-    if (!answer) throw new Refused(404, 'The studio can’t do that.');
+    if (typeof answer !== 'function') throw new Refused(404, 'The studio can’t do that.');
     // Each request to Claude is a conversation, kept from the moment it is asked for.
     jobs.check(id, kind);
     if (kind === 'cut') {
