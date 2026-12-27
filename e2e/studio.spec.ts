@@ -548,7 +548,7 @@ test('a wide page has its keys at the edge and no hole in the middle', async ({ 
     return { left: b.x, right: b.x + b.width };
   };
   await page.goto('/record');
-  const key = await box(page.getByRole('link', { name: 'Watch the cut' }));
+  const key = await box(page.getByRole('link', { name: 'Watch the film' }));
   const bar = await box(page.getByRole('region', { name: 'Your last recording' }));
   expect(bar.right - key.right).toBeLessThanOrEqual(20);
   await page.goto('/settings?part=folders');

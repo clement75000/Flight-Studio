@@ -10,15 +10,22 @@ import type { SpentRow } from './usage';
 
 /** What the server and the web app say to each other. */
 export const MODELS = ['', 'opus', 'sonnet', 'haiku', 'fable'] as const;
-/** What Claude does by itself when a recording ends, in this order (ADR 0010). */
-export const LANDING_STEPS = ['charts', 'cut', 'critic'] as const;
+/** What the studio does by itself when a recording ends, in this order (ADR 0010). */
+export const LANDING_STEPS = ['charts', 'cut', 'critic', 'render'] as const;
 export type LandingStep = (typeof LANDING_STEPS)[number];
-export const LANDINGS = ['nothing', 'cut', 'critic'] as const;
+export const LANDINGS = ['nothing', 'cut', 'critic', 'film'] as const;
 export type LandingChoice = (typeof LANDINGS)[number];
-export const landingSteps = (c: LandingChoice, charts = false): LandingStep[] =>
-  c === 'nothing'
-    ? []
-    : [...(charts ? ['charts' as const] : []), 'cut', ...(c === 'cut' ? [] : ['critic' as const])];
+const STEPS: Record<LandingChoice, LandingStep[]> = {
+  nothing: [],
+  cut: ['cut'],
+  critic: ['cut', 'critic'],
+  // No critic: its changes would wait, and the film would be out of date as soon as one is taken.
+  film: ['cut', 'render'],
+};
+export const landingSteps = (c: LandingChoice, charts = false): LandingStep[] => [
+  ...(charts && c !== 'nothing' ? (['charts'] as const) : []),
+  ...STEPS[c],
+];
 export const STYLE_TEXT = 4000;
 export const settingsSchema = z.object({
   library: z.string().default(''),

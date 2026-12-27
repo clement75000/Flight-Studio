@@ -251,7 +251,7 @@ function Ready({
     </Panel>
   );
 }
-const LANDS: readonly JobKind[] = ['prepare', 'cut', 'critic'];
+const LANDS: readonly JobKind[] = ['prepare', 'cut', 'critic', 'render'];
 
 function WhenYouLand() {
   const landing = useAppState().data?.settings.landing;

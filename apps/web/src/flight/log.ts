@@ -25,7 +25,7 @@ export function shownAt(list: readonly Moment[], at: number, picked = ''): Momen
   return last && mine && last.t0 >= mine.t0 && last.t0 <= mine.t0 + BESIDE ? mine : last;
 }
 
-/** What Claude does by itself once the footage is prepared (ADR 0010). */
+/** What the studio does by itself once the footage is prepared (ADR 0010). */
 export function afterwards({ landing }: Pick<FlightView, 'landing'>): string {
   if (!landing.includes('cut')) return 'Then you can ask Claude for a first cut.';
   const does = [
@@ -34,7 +34,8 @@ export function afterwards({ landing }: Pick<FlightView, 'landing'>): string {
     ...(landing.includes('critic') ? ['looks at it as a critic'] : []),
   ];
   const last = does.pop() ?? '';
-  return `Then Claude ${does.length ? `${does.join(', ')} and ${last}` : last}.`;
+  const film = landing.includes('render') ? ' After that, the film is rendered.' : '';
+  return `Then Claude ${does.length ? `${does.join(', ')} and ${last}` : last}.${film}`;
 }
 
 /** What to do about a job that failed, where its own message can't know. */

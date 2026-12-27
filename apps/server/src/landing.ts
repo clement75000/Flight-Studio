@@ -20,9 +20,9 @@ export interface LandingParts {
 
 /**
  * What happens by itself when a flight has landed (ADR 0010): the footage is prepared, then Claude finds the
- * charts, makes the first cut and looks at it as a critic, as far as the user chose. What is left to do is in the
- * flight's own file, so it goes on after a restart. A step is taken off that list before Claude is asked: nothing is
- * ever paid for twice.
+ * charts and makes the first cut, and then looks at it as a critic or the film is rendered, as far as the user chose.
+ * What is left to do is in the flight's own file, so it goes on after a restart. A step is taken off that list before
+ * Claude is asked: nothing is ever paid for twice.
  */
 export class Landing {
   constructor(private readonly p: LandingParts) {}
@@ -68,9 +68,20 @@ export class Landing {
     const [next] = flights.meta(id).landing;
     if (!next) return;
     const cut = flights.revision(id) !== '';
-    // A cut that is there is somebody's work. And a critic needs one.
-    if (cut !== (next === 'critic') || flights.takes(id).some((t) => !t.ready)) {
+    // A cut that is there is somebody's work. And what comes after it needs one.
+    if (
+      cut !== (next === 'critic' || next === 'render') ||
+      flights.takes(id).some((t) => !t.ready)
+    ) {
       this.forget(id);
+      return;
+    }
+    if (next === 'render') {
+      try {
+        jobs.add(id, 'render', (s) => this.render(id, s));
+      } catch {
+        this.forget(id); // the user was faster
+      }
       return;
     }
     const held = await this.held();
@@ -88,7 +99,22 @@ export class Landing {
       this.forget(id); // the user was faster
     }
   }
-  private async work(id: string, what: LandingStep, chat: string, words: string, step: Step) {
+  /** One button: Claude's first cut, then the film. The user asked for it, so Claude is not held back. */
+  film(id: string, chat: string, words: string): (s: Step) => Promise<void> {
+    this.p.flights.setMeta(id, { landing: landingSteps('film'), held: '' });
+    return (s) => this.work(id, 'cut', chat, words, s);
+  }
+  private async render(id: string, step: Step): Promise<void> {
+    this.forget(id);
+    await this.p.studio.render(id, step);
+  }
+  private async work(
+    id: string,
+    what: Exclude<LandingStep, 'render'>,
+    chat: string,
+    words: string,
+    step: Step,
+  ) {
     const { flights, chats, studio } = this.p;
     const rest = flights.meta(id).landing.slice(1);
     flights.setMeta(id, { landing: rest });

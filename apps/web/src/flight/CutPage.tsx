@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { checkCut, type Cut, type FlightView } from '@flight-studio/core';
 import { usePanel } from '../chat/state';
-import { flightUrl, isOn, post, useAppState, useDo, useJob } from '../shared/api';
+import { isOn, useAppState, useDo, useJob, useSeen } from '../shared/api';
 import { clock } from '../shared/format';
 import { errorText, Key, Trouble } from '../shared/ui';
 import { useMedia } from '../shared/use-media';
@@ -39,10 +39,7 @@ export function CutPage() {
       void flush();
     };
   }, [flush]);
-  const { id, fresh } = v;
-  useEffect(() => {
-    if (fresh && cut) void post(`${flightUrl(id)}/seen`).catch(() => {});
-  }, [id, fresh, cut]);
+  useSeen(v, cut !== null);
   if (!v.takes.length || v.takes.some((t) => !t.ready)) return <NotReady v={v} />;
   if (!cut)
     return making ? (
