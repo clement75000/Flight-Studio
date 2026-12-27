@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { timingSafeEqual } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { basename, extname, join } from 'node:path';
 import type { ServerResponse } from 'node:http';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -83,6 +83,8 @@ const SHOWN: Record<string, string> = {
 const CSP =
   "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const COOKIE = 'flight_studio';
+/** Changes nothing. A browser sends no origin with these, also when it asks for a file's size before it downloads. */
+export const reads = (method: string): boolean => method === 'GET' || method === 'HEAD';
 const same = (a: string, b: string) =>
   a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 export const parse = <T extends z.ZodType>(schema: T, body: unknown): z.infer<T> => {
@@ -242,7 +244,7 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
         .send(
           '<!doctype html><meta charset="utf-8"><title>Flight-Studio</title><p>Start Flight-Studio from its shortcut: it opens this page signed in.</p>',
         );
-    if (q.method !== 'GET' && !p.origins.includes(q.headers.origin ?? ''))
+    if (!reads(q.method) && !p.origins.includes(q.headers.origin ?? ''))
       return r.code(403).send({ error: 'This request came from another page.' });
   });
 
@@ -631,7 +633,12 @@ export async function appRoutes(
     const type = SHOWN[extname(path).toLowerCase()];
     if (!type) throw new Refused(404, 'That file is not shown here.');
     flights.file(id, path);
-    // Range requests, so a two-hour video seeks at once. The version in the address changes with the file.
-    return r.type(type).sendFile(path, flights.folder(id), { cacheControl: true, maxAge: 0 });
+    const how = { root: flights.folder(id), cacheControl: true, maxAge: 0 };
+    r.type(type);
+    // Range requests, so a two-hour video seeks at once, and a download that was cut off goes on. The version in
+    // the address changes with the file. Told to download, a phone saves a video that it would play.
+    return (q.query as { download?: string }).download === undefined
+      ? r.sendFile(path, how)
+      : r.download(path, basename(path), how);
   });
 }

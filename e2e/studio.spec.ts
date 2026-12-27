@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { data, door } from './data.ts';
@@ -463,15 +464,34 @@ test('from the first start to the publish kit', async ({ page }) => {
   await shot(page, '09-publish');
   await page.getByRole('radio', { name: /^Lisbon to Madeira in one/ }).check();
   await expect(taken).toHaveCount(0);
+  // The PC has both: the folder, and a copy to download.
+  await expect(page.getByRole('button', { name: 'Show in folder: the film' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Download the film' })).toBeVisible();
   // The phone downloads what the PC shows in a folder, and copies as over plain http: without the clipboard.
   await phone.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { value: undefined });
   });
   await phone.goto(new URL(new URL(page.url()).pathname, phone.url()).href);
   await expect(phone.getByRole('button', { name: /^Show in folder/ })).toHaveCount(0);
-  const download = phone.waitForEvent('download');
-  await phone.getByRole('link', { name: 'Download the film' }).click();
-  expect((await download).suggestedFilename()).toMatch(/\.mp4$/);
+  const publish = join(
+    data,
+    'flights',
+    new URL(page.url()).pathname.split('/')[2] ?? '',
+    'publish',
+  );
+  await phone.getByText('Download the pictures and texts').click();
+  for (const [name, file] of [
+    ['Download the film', 'videos/lisbon-madeira.mp4'],
+    ['Download 05.jpg', 'miniatures/05.jpg'],
+    ['Download youtube-lisbon-madeira.md', 'youtube-lisbon-madeira.md'],
+  ] as const) {
+    const download = phone.waitForEvent('download');
+    await phone.getByRole('link', { name }).click();
+    const got = await download;
+    expect(got.suggestedFilename()).toBe(file.split('/').at(-1));
+    expect(statSync(await got.path()).size, name).toBe(statSync(join(publish, file)).size);
+  }
+  await phone.screenshot({ path: 'test-results/shots/09c-phone-files.png', fullPage: true });
   const copy = phone.getByRole('button', { name: /^Copy / }).first();
   await copy.click();
   await expect(copy).toHaveText('Copied');
