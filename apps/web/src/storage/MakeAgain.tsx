@@ -23,6 +23,7 @@ export function MakeAgain({
         Making them again takes a few minutes and about {space(bytes)}.
       </p>
       <Key
+        icon="refresh"
         {...(line ? { look: 'quiet' as const } : {})}
         disabled={make.isPending}
         onClick={() => {

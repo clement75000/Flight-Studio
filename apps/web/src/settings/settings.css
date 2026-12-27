@@ -1,22 +1,12 @@
-/* One part at a time, no wider than its lines read well. */
-.settings {
-  max-width: var(--page-narrow);
-}
-/* The choices lie on a panel here, so they are sunk into it, as the themes beside them are. */
-.settings .modes label {
-  background: var(--well);
-}
-.settings .modes label:not(.on) {
-  box-shadow: var(--hairline) var(--edge);
-}
 .fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: var(--space-4) var(--space-5);
 }
 .format {
-  padding-block-end: var(--space-4);
-  border-block-end: 1px solid var(--line);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
 }
 .clash {
   flex: 1 0 100%;

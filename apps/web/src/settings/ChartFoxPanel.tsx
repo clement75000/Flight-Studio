@@ -20,7 +20,7 @@ export function ChartFoxPanel() {
     onSettled: () => queries.invalidateQueries(),
   });
   return (
-    <Panel title="ChartFox" id="chartfox">
+    <Panel icon="chart" title="ChartFox" id="chartfox">
       {!v && error && <Trouble>{errorText(error)}</Trouble>}
       {v && (
         <>
@@ -41,6 +41,7 @@ export function ChartFoxPanel() {
           <div className="row">
             {v.state === 'off' && (
               <Key
+                icon="plug"
                 disabled={act.isPending}
                 onClick={() => {
                   act.mutate('connect');

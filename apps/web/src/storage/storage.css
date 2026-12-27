@@ -2,6 +2,10 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3) var(--space-10);
+  padding: var(--space-4) var(--space-5);
+  background: var(--panel);
+  box-shadow: var(--hairline) var(--panel-edge);
+  border-radius: var(--radius-m);
 }
 .storage-totals dt,
 .storage-parts dt {

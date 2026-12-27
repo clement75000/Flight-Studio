@@ -184,6 +184,7 @@ export function Inspector({
           Move →
         </Key>
         <Key
+          icon="trash"
           title="Remove (Delete)"
           onClick={() => {
             remove(clip.id);

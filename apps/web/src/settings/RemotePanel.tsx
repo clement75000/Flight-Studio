@@ -32,6 +32,7 @@ export function RemotePanel() {
   };
   return (
     <Panel
+      icon="phone"
       title="Remote access"
       id="remote"
       aside={
@@ -208,6 +209,7 @@ function Devices({
               </div>
             ) : (
               <Key
+                icon="trash"
                 aria-label={`Remove ${d.name}, paired ${paired(d.at)}`}
                 onClick={() => {
                   setGone('');

@@ -87,6 +87,7 @@ export function ShortCard({
         <div className="row">
           {!view?.current && (
             <Key
+              icon="film"
               {...(alone ? { look: 'main' as const } : {})}
               aria-label={`${view?.file ? 'Make the video again' : 'Make the video'}: ${s.name}`}
               disabled={busy || stopped}
@@ -97,6 +98,7 @@ export function ShortCard({
           )}
           {view?.file && <FileKey id={v.id} path={view.file} at={view.at} name={s.name} />}
           <Key
+            icon={sure ? 'undo' : 'trash'}
             look="quiet"
             aria-label={`${sure ? 'Keep' : 'Delete'} ${s.name}`}
             onClick={() => {

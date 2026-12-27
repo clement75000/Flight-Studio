@@ -84,10 +84,23 @@ form {
   padding: var(--space-4);
 }
 
+.icon {
+  flex: none;
+}
+:is(.panel-head, .log-moments) h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+:is(.panel-head, .log-moments) h2 .icon {
+  color: var(--accent);
+}
+
 .key {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: var(--space-2);
   min-height: var(--target);
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-s);
@@ -103,8 +116,8 @@ form {
   background: var(--key-down);
 }
 .key.main {
-  background: var(--ink);
-  color: var(--on-ink);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .key.pencil {
   background: var(--pencil);
@@ -138,6 +151,10 @@ form {
   a.key:hover:not(.main) {
     background: var(--key-down);
   }
+  .key.main:hover:enabled,
+  a.key.main:hover {
+    background: color-mix(in srgb, var(--accent) 86%, var(--suite));
+  }
 }
 
 /* The keys of a long page, in sight wherever the page is. */
@@ -152,13 +169,15 @@ form {
   gap: var(--space-2) var(--space-3);
   margin-inline: calc(-1 * var(--gutter));
   padding: var(--space-3) var(--gutter) calc(var(--space-3) + env(safe-area-inset-bottom));
-  background: var(--suite);
-  border-block-start: 1px solid var(--line);
+  background: var(--panel);
+  border-block-start: 1px solid var(--panel-edge);
 }
 .foot-bar .trouble {
   flex: 1 0 100%;
 }
 
+/* Two rows of the same buttons that say what they are. The parts of a page stand on a line, and the open one is
+   underlined. What filters or sets something is one key with several positions, sunk into the page. */
 .tabs {
   display: flex;
   flex-wrap: wrap;
@@ -169,17 +188,67 @@ form {
   padding-inline: var(--space-3);
   color: var(--quiet);
 }
-.tabs button .sign {
-  margin-inline-start: var(--space-2);
+.tabs[role='tablist'] {
+  border-block-end: 1px solid var(--line);
 }
-.tabs button:is([aria-pressed='true'], [aria-selected='true']) {
-  background: var(--picked);
-  box-shadow: var(--hairline) var(--picked-edge);
+.tabs button[role='tab'] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-s) var(--radius-s) 0 0;
+}
+.tabs button[aria-selected='true'] {
+  box-shadow: inset 0 -3px var(--accent);
+  color: var(--ink);
+  font-weight: 600;
+}
+/* The track is a shadow, so it takes no room. */
+.tabs[role='group'] {
+  width: fit-content;
+  max-width: calc(100% - 6px);
+  margin-inline: 3px;
+  background: var(--well);
+  border-radius: var(--radius-s);
+  box-shadow:
+    0 0 0 2px var(--well),
+    0 0 0 3px var(--panel-edge);
+}
+@media (hover: hover) {
+  .tabs button:hover {
+    color: var(--ink);
+  }
+  .tabs button[role='tab']:hover:not([aria-selected='true']) {
+    box-shadow: inset 0 -3px var(--line);
+  }
+}
+.tabs button .sign {
+  margin-inline-start: 0;
+}
+.tabs button[aria-pressed='true'] {
+  background: var(--key);
+  box-shadow: var(--hairline) var(--key-edge);
   color: var(--ink);
 }
 
 .panel {
   padding: var(--space-5);
+}
+/* Panels side by side, as many as there is room for, and one alone takes it all. */
+.cards {
+  --least: var(--panel-least);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--least)), 1fr));
+  gap: var(--space-4);
+  min-width: 0;
+}
+.cards.forms {
+  --least: var(--panel-form);
+}
+aside.cards {
+  align-items: start;
+}
+.cards > :is(p, .trouble) {
+  grid-column: 1 / -1;
 }
 .panel-head {
   display: flex;
@@ -215,7 +284,7 @@ form {
   gap: var(--space-2);
 }
 .modes.three {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
 }
 .modes.one {
   grid-template-columns: minmax(0, 1fr);
@@ -235,8 +304,28 @@ form {
   display: grid;
   align-content: start;
 }
-.modes label.on {
-  box-shadow: inset 0 0 0 2px var(--ink);
+/* On a panel they are sunk into it, as its fields are. */
+.panel .modes label {
+  background: var(--well);
+}
+.panel .modes label:not(.on) {
+  box-shadow: var(--hairline) var(--edge);
+}
+.modes label.on,
+.panel .modes label.on {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+@media (hover: hover) {
+  .modes label:hover:not(.on),
+  .panel .modes label:hover:not(.on) {
+    box-shadow: var(--hairline) var(--accent);
+  }
+}
+/* A choice that is all of a panel, or begins it, is its title too. */
+.panel > .modes:first-child > legend {
+  font-size: var(--text-l);
+  font-weight: 650;
+  margin-block-end: var(--space-3);
 }
 
 .sign {

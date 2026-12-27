@@ -82,6 +82,7 @@ export function FreeUp({ f, close, say }: Props) {
             {free.error && <Trouble>{errorText(free.error)}</Trouble>}
             <div className="row">
               <Key
+                icon="trash"
                 look="main"
                 disabled={free.isPending || plan.isFetching}
                 onClick={() => {

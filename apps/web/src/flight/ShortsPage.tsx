@@ -10,10 +10,11 @@ import { useDraft } from './draft';
 import { useView } from './FlightFrame';
 import { HighlightPart } from './HighlightPart';
 import { ShortCard } from './ShortCard';
+import { Icon } from '../shared/Icon';
 
 const PARTS = [
-  { id: 'shorts', name: 'Shorts' },
-  { id: 'highlight', name: 'Highlight' },
+  { id: 'shorts', name: 'Shorts', icon: 'shorts' },
+  { id: 'highlight', name: 'Highlight', icon: 'film' },
 ] as const;
 
 /** Films beside the film: vertical Shorts, and a highlight. */
@@ -44,6 +45,7 @@ function ShortsPart({ v }: { v: FlightView }) {
         <h2>Shorts come after the cut</h2>
         <p>The cut tells Claude what this flight is about. The Shorts then use all its footage.</p>
         <Link className="key main" to={`/flight/${encodeURIComponent(v.id)}/cut`}>
+          <Icon name="scissors" />
           Go to the cut
         </Link>
       </div>
@@ -78,6 +80,7 @@ function Listed({ v, saved }: { v: FlightView; saved: ShortsView }) {
           </h2>
           {wait.length > 1 && (
             <Key
+              icon="film"
               look="main"
               disabled={busy}
               onClick={() => {
@@ -118,7 +121,7 @@ function Listed({ v, saved }: { v: FlightView; saved: ShortsView }) {
           ))}
         </ul>
       </section>
-      <aside className="stack">
+      <aside className="cards">
         <Ask id={v.id} again={list.length > 0} busy={busy || !v.cut} />
       </aside>
     </div>
@@ -129,7 +132,7 @@ function Ask({ id, again, busy }: { id: string; again: boolean; busy: boolean })
   const [text, setText] = useState('');
   const ask = useDo(id);
   return (
-    <Panel title={again ? 'More Shorts' : 'Three Shorts'}>
+    <Panel icon="shorts" title={again ? 'More Shorts' : 'Three Shorts'}>
       <p>
         Claude looks for small stories in all the footage, and frames each shot so that the aircraft
         stays whole.
@@ -152,6 +155,7 @@ function Ask({ id, again, busy }: { id: string; again: boolean; busy: boolean })
           />
         </Field>
         <Key
+          icon="chat"
           type="submit"
           {...(again ? {} : { look: 'main' as const })}
           disabled={busy || ask.isPending}

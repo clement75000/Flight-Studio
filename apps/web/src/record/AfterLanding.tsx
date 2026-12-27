@@ -4,6 +4,7 @@ import type { FlightSummary, Recording } from '@flight-studio/core';
 import { landed, type Landed } from '../flights/words';
 import { post, useAppState, useFlight } from '../shared/api';
 import { errorText, Key, Trouble } from '../shared/ui';
+import { Icon } from '../shared/Icon';
 
 const SIGN = { done: '✓', now: '…', next: '', failed: '!', stopped: '–' } as const;
 const WORD = {
@@ -43,6 +44,7 @@ export function AfterLanding({ r }: { r: Recording }) {
         <div className="row">
           {at && (
             <Key
+              icon="stop"
               disabled={stop.isPending}
               onClick={() => {
                 stop.mutate(at.id);
@@ -52,6 +54,7 @@ export function AfterLanding({ r }: { r: Recording }) {
             </Key>
           )}
           <Link className={`key ${yours ? 'main' : ''}`} to={to}>
+            <Icon name="list" />
             Open the flight
           </Link>
           {cut && (
@@ -59,11 +62,13 @@ export function AfterLanding({ r }: { r: Recording }) {
               className={`key ${!film && (f.fresh || f.changes) ? 'main' : ''}`}
               to={`${to}/cut`}
             >
+              <Icon name="scissors" />
               {film ? 'Open the cut' : 'Watch the cut'}
             </Link>
           )}
           {film && (
             <Link className={`key ${f.fresh ? 'main' : ''}`} to={`${to}/publish`}>
+              <Icon name="play" />
               Watch the film
             </Link>
           )}

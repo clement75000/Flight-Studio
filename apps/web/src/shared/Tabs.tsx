@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
+import { Icon, type IconName } from './Icon';
 import { openTab, tabAfter } from './open-tab';
 
 export interface Tab<T extends string = string> {
   readonly id: T;
   readonly name: string;
+  readonly icon?: IconName;
   /** What on it needs the user, in a few words: a closed tab hides nothing that does. */
   readonly needs?: string | false;
 }
@@ -48,6 +50,7 @@ export function Tabs<T extends string>({
             e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role=tab]')[n]?.focus();
           }}
         >
+          {t.icon && <Icon name={t.icon} />}
           {t.name}
           {t.needs && (
             <>
@@ -75,13 +78,16 @@ export const tabPanel = (id: string, part = 'part') =>
 export const TabPanel = ({
   id,
   open = true,
+  className = 'stack',
   children,
 }: {
   id: string;
   open?: boolean;
+  /** How what is on it is laid out. */
+  className?: string;
   children: ReactNode;
 }) => (
-  <div {...tabPanel(id)} className="stack" hidden={!open}>
+  <div {...tabPanel(id)} className={className} hidden={!open}>
     {children}
   </div>
 );

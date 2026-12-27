@@ -5,6 +5,7 @@ import { copyText } from '../shared/copy';
 import { errorText, Key, Trouble } from '../shared/ui';
 import { DragHint, DragPicture } from './DragPicture';
 import { tooLong, type Take } from './posting';
+import { Icon } from '../shared/Icon';
 
 /** Downloads a file, on any device. On the PC it is also shown in its folder. */
 export function FileKey({
@@ -31,6 +32,7 @@ export function FileKey({
     <>
       {onPc && (
         <Key
+          icon="folder"
           {...(main ? { look: 'main' as const } : {})}
           aria-label={`Show in folder: ${name}`}
           onClick={() => {
@@ -47,6 +49,7 @@ export function FileKey({
         aria-label={`Download ${name}`}
         onClick={onTake}
       >
+        <Icon name="download" />
         Download
       </a>
       {show.error && <Trouble>{errorText(show.error)}</Trouble>}
@@ -242,6 +245,7 @@ function CopyKey({
   return (
     <Key
       {...(main ? { look: 'main' as const } : {})}
+      icon={copied && copied === text ? 'check' : 'copy'}
       aria-label={`Copy the ${name.toLowerCase()}`}
       onClick={() => {
         copyText(text).then(() => {

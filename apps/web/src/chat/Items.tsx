@@ -142,6 +142,7 @@ function Offer({ flight, changes }: { flight: string; changes: number }) {
       </p>
       {waits && (
         <Key
+          icon="chat"
           onClick={() => {
             useClaude.setState({ part: null });
           }}

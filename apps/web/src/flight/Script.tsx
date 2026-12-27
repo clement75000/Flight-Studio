@@ -60,7 +60,9 @@ export function Script({
           />
         ))}
       </ol>
-      <Key onClick={add}>Add a line</Key>
+      <Key icon="plus" onClick={add}>
+        Add a line
+      </Key>
     </section>
   );
 }
@@ -132,7 +134,7 @@ function Row({
           />
         )}
         {on && !on.file && line.text && <span className="quiet grow">No voice yet</span>}
-        <Key look="quiet" aria-label={`Remove line ${number}`} onClick={remove}>
+        <Key icon="trash" look="quiet" aria-label={`Remove line ${number}`} onClick={remove}>
           Remove
         </Key>
       </div>
@@ -159,6 +161,7 @@ function Offer({ v, lines }: { v: FlightView; lines: readonly Line[] }) {
       </ol>
       <div className="row">
         <Key
+          icon="check"
           look="pencil"
           disabled={decide.isPending}
           onClick={() => {

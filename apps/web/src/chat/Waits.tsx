@@ -158,6 +158,7 @@ function Changes({
       {error && <Trouble>{error}</Trouble>}
       <div className="row">
         <Key
+          icon="check"
           look="pencil"
           disabled={count === 0 || deciding}
           onClick={() => {
@@ -167,6 +168,7 @@ function Changes({
           {count === 1 ? 'Accept this change' : `Accept ${count} changes`}
         </Key>
         <Key
+          icon="close"
           disabled={deciding}
           onClick={() => {
             decide(false);
@@ -268,6 +270,7 @@ function Remember({ v }: { v: FlightView }) {
       </p>
       {learn.error && <Trouble>{errorText(learn.error)}</Trouble>}
       <Key
+        icon="chat"
         disabled={learn.isPending}
         onClick={() => {
           learn.mutate({ kind: 'style' });
@@ -309,6 +312,7 @@ function Style({ v, offer }: { v: FlightView; offer: StyleOffer }) {
       {error && <Trouble>{error}</Trouble>}
       <div className="row">
         <Key
+          icon="check"
           look="pencil"
           onClick={() => {
             answer(text.trim());

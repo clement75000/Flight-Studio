@@ -9,6 +9,7 @@ import { DoKey, KitCost } from './KitKeys';
 import { tooShort } from './music';
 import { FileKey } from './PostList';
 import { Subtitles } from './Subtitles';
+import { Icon } from '../shared/Icon';
 
 /** First the film, then its kit, then a desk to post from. */
 export function PublishPage() {
@@ -26,6 +27,7 @@ export function PublishPage() {
         <h2>The film needs a cut first</h2>
         <p>When you are happy with the cut, render it here and get what you need to post it.</p>
         <Link className="key main" to={`/flight/${encodeURIComponent(v.id)}/cut`}>
+          <Icon name="scissors" />
           Go to the cut
         </Link>
       </div>
@@ -52,9 +54,13 @@ function Making({ v, making }: { v: FlightView; making: boolean }) {
           <DoKey id={v.id} kind="render" main />
         </div>
       )}
-      <aside className="stack">
+      <aside className="cards">
         {film && (
-          <Panel title="The film" aside={<span className="quiet time">{size(film.bytes)}</span>}>
+          <Panel
+            icon="film"
+            title="The film"
+            aside={<span className="quiet time">{size(film.bytes)}</span>}
+          >
             <p>
               {film.current
                 ? 'This is your latest cut.'
@@ -68,7 +74,7 @@ function Making({ v, making }: { v: FlightView; making: boolean }) {
             {film.subtitles && <Subtitles id={v.id} file={film.subtitles} at={film.at} />}
           </Panel>
         )}
-        <Panel title={film ? 'Publish kit' : 'Then, the publish kit'}>
+        <Panel icon="upload" title={film ? 'Publish kit' : 'Then, the publish kit'}>
           <p>
             Claude makes five thumbnails, titles, a description with chapters, and tags. You post
             them yourself: the studio never uploads anything.

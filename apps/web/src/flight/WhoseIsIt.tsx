@@ -51,6 +51,7 @@ export function WhoseIsIt({
         </Field>
       )}
       <Key
+        icon="check"
         type="submit"
         look="main"
         disabled={busy || !licence || (licence === 'cc-by' && !credit.trim())}

@@ -219,9 +219,9 @@ test('stays in sight while the page scrolls', async ({ page }) => {
   ] as const) {
     await page.setViewportSize({ width, height });
     await page.evaluate(() => {
-      scrollTo(0, 400);
+      scrollTo(0, 200);
     });
-    await expect.poll(() => page.evaluate(() => scrollY)).toBe(400);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(200);
     const bar = await page.locator('.bar').boundingBox();
     expect(bar?.y).toBe(0);
     // What sticks under the bar counts on this height.

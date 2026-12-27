@@ -8,7 +8,7 @@ export function Ideas({ id, again, busy }: { id: string; again: boolean; busy: b
   const [text, setText] = useState('');
   const ask = useDo(id);
   return (
-    <Panel title="What is missing">
+    <Panel icon="wave" title="What is missing">
       <p>
         Claude looks at your cut and says which sounds would help it, with words to search for.
         {again && ' New ideas replace the ones without a sound.'}
@@ -30,6 +30,7 @@ export function Ideas({ id, again, busy }: { id: string; again: boolean; busy: b
           />
         </Field>
         <Key
+          icon="chat"
           type="submit"
           {...(again ? {} : { look: 'main' as const })}
           disabled={busy || ask.isPending}

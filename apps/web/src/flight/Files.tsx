@@ -1,5 +1,6 @@
 import type { CopyPiece } from '@flight-studio/core';
 import { media, saved } from '../shared/api';
+import { Icon } from '../shared/Icon';
 
 /** Every picture of a piece and its texts, as files to take to another device. The film has its key in the list to post. */
 export const Files = ({ id, piece }: { id: string; piece: CopyPiece }) => (
@@ -20,6 +21,7 @@ export const Files = ({ id, piece }: { id: string; piece: CopyPiece }) => (
               download
               aria-label={`Download ${name}`}
             >
+              <Icon name="download" />
               Download
             </a>
           </li>

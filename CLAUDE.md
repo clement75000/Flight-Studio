@@ -31,7 +31,7 @@ One test file: `pnpm vitest run apps/server/src/path.test.ts`. pnpm is pinned in
 - Never upload or post anything.
 - The live director only moves the camera. Auto fails closed: unknown or old flight data means it waits (ADR 0005).
 - The main server stays on 127.0.0.1. Paired devices get every route in `appRoutes`, over plain HTTP at home; one that belongs to the PC goes under `onPc` (ADR 0009).
-- Colours live only in `apps/web/src/theme.css`: yellow is Claude's proposals, red is recording. Every theme has the same names; contrast is tested in each. `shared/theme.ts` chooses one, and `public/theme.js` does the same before the first paint.
+- Colours live only in `apps/web/src/theme.css`: yellow is Claude's proposals, red is recording, `accent` is the main key and what is chosen (ADR 0020). Every theme has the same names; contrast is tested in each. `shared/theme.ts` chooses one, and `public/theme.js` does the same before the first paint. Icons come from `shared/Icon.tsx`, always beside words.
 - Spacing, corners, type sizes, targets and layers come from `apps/web/src/tokens.css`; a new style file is listed in `styles.css`. Rows and stacks are flexbox with `gap`, grid is for two dimensions, pages respond to `@container page`. `styles.test.ts` checks it; more in `.claude/skill-notes/design.md`.
 - Words on screen: plain, sentence case, no jargon. Errors say what happened and what to do.
 - Conventional Commits with a scope. `main` is the only lasting branch: branch from it, PR to it, and merge only when CI is green. A release is a version bump in `package.json` merged to `main`: `release.yml` then tags and publishes it, so bump it only when the user asks for a release.

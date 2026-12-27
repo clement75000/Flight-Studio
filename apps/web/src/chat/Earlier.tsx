@@ -20,6 +20,7 @@ export function Earlier({
     <div className="earlier" role="group" aria-label="Conversations">
       {flight !== NEXT && list.length > 0 && (
         <Key
+          icon="chat"
           onClick={() => {
             open('');
           }}

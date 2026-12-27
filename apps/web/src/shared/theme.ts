@@ -1,7 +1,18 @@
 import { useSyncExternalStore } from 'react';
 
 /** The themes, as `data-theme` in theme.css. */
-export const THEMES = ['suite', 'night', 'light', 'contrast'] as const;
+export const THEMES = [
+  'suite',
+  'night',
+  'light',
+  'contrast',
+  'bluehour',
+  'cockpit',
+  'taxiway',
+  'dusk',
+  'sky',
+  'dawn',
+] as const;
 export type Theme = (typeof THEMES)[number];
 export const CHOICES = ['system', ...THEMES] as const;
 export type Choice = (typeof CHOICES)[number];

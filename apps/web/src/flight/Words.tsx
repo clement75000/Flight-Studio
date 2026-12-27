@@ -13,6 +13,7 @@ export function Words({ words }: { words: readonly string[] }) {
           <li key={w}>
             <span className="grow wrap">{w}</span>
             <Key
+              icon={copied === w ? 'check' : 'copy'}
               aria-label={`Copy “${w}”`}
               onClick={() => {
                 copyText(w).then(
