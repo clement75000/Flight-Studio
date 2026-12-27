@@ -35,7 +35,7 @@
    - A 10-second test take is measured for freezes and sound gaps before the real one.
    - While recording: elapsed time, phase, health, disk left, **Mark this moment**, Stop.
 2. **Flight log.** After Stop, the app joins telemetry, app inputs, Shot Director takes, camera cuts and spoken lines into one list of moments: pushback, rotation, touchdown rate, best takes, problems. This part is computed, not guessed.
-3. **AI first cut.** It starts by itself when a recording has ended, and a critic follows. Settings and Record can turn off either ([0010](adr/0010-after-landing.md)).
+3. **AI first cut.** It starts by itself when a recording has ended, and a critic follows. Settings and Record can turn off either, or have the film rendered at once ([0010](adr/0010-after-landing.md)).
    - Claude reads the log and contact sheets, scores the moments, and proposes a story and an edit list.
    - The app runs `edit.mjs --plan` on it and returns any errors to Claude, up to 3 times. Only a cut that passes is shown.
    - Every clip says why it is there.

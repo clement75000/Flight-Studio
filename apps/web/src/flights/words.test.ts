@@ -110,6 +110,15 @@ it('follows a landing, without the steps nobody asked for', () => {
     ]),
   ).toEqual(['done', 'failed', 'now', 'next']);
   expect(states(flight({ stage: 'ready' }), [])).toEqual(['done']);
+  // The finished film, without a critic.
+  expect(
+    states(flight({ stage: 'cut', landing: [] }), [job('cut', 'done'), job('render', 'running')]),
+  ).toEqual(['done', 'done', 'now']);
+  expect(next(flight({ stage: 'rendered', fresh: true }), [])).toMatchObject({
+    text: 'A film is waiting',
+    page: '/publish',
+    turn: 'new',
+  });
   // One that was stopped does not come next by itself.
   expect(states(flight({ stage: 'recorded' }), [job('prepare', 'stopped')])).toEqual(['stopped']);
 });

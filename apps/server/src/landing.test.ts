@@ -1,7 +1,13 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
-import { applyOp, patchClip, type Cut, type Recording } from '@flight-studio/core';
+import {
+  applyOp,
+  patchClip,
+  type Cut,
+  type LandingStep,
+  type Recording,
+} from '@flight-studio/core';
 import { TestServer, until } from './testing';
 
 const s = new TestServer();
@@ -130,7 +136,7 @@ it('brings back what was rejected, as if it had not been', async () => {
 }, 40_000);
 
 /** The same flight, prepared and without a cut, as after a landing. */
-const landed = (steps: ('cut' | 'critic')[]) => {
+const landed = (steps: LandingStep[]) => {
   const dir = s.flights.folder(flight);
   for (const f of ['edl.json', 'studio/critique.json', 'studio/proposal.json'])
     rmSync(join(dir, f), { force: true });
@@ -220,3 +226,32 @@ it('keeps the format a film was made with, and takes another when a cut is asked
   }
   expect(asked().at(-1)?.text).not.toContain('THE FORMAT OF THIS FILM');
 }, 60_000);
+
+it('goes from the footage to the finished film with one button', async () => {
+  landed([]);
+  s.flights.setMeta(flight, { landing: [], held: '', fresh: false });
+  const n = s.jobs.list.length;
+  const done = () => s.jobs.list.slice(n).filter((j) => j.flight === flight);
+  expect((await s.call('POST', `/api/flights/${flight}/do/cut`, { film: true })).status).toBe(200);
+  await until(() => done().length === 2 && !s.jobs.working(flight), 60_000);
+  expect(done().map((j) => [j.kind, j.state, j.error])).toEqual([
+    ['cut', 'done', ''],
+    ['render', 'done', ''],
+  ]);
+  const v = await s.view(flight);
+  expect(v).toMatchObject({ landing: [], fresh: true, stage: 'rendered', proposal: null });
+  expect(v.films[0]).toMatchObject({ file: 'final.mp4', current: true });
+
+  // After a restart between the two, only the film is left to make: Claude is not asked again.
+  writeFileSync(log, '');
+  s.flights.setMeta(flight, { landing: ['render'] });
+  s.landing.resume();
+  await until(() => done().length === 3 && !s.jobs.working(flight), 60_000);
+  expect(done()[2]).toMatchObject({ kind: 'render', state: 'done' });
+  expect(asked()).toEqual([]);
+  // And without a cut there is nothing to render.
+  landed(['render']);
+  s.landing.resume();
+  await until(() => s.flights.meta(flight).landing.length === 0);
+  expect(done()).toHaveLength(3);
+}, 150_000);

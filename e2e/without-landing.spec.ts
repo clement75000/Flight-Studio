@@ -49,6 +49,20 @@ test('nothing is asked of Claude after landing, when that is the choice', async 
     timeout: 45_000,
   });
 
+  // One press goes from the footage to the film.
+  await page.goto('/record');
+  await page.getByRole('radio', { name: /^The finished film/ }).check();
+  await page.getByLabel('Name of the flight').fill('All the way');
+  await page.getByRole('button', { name: 'Start recording' }).click();
+  await expect(page.getByText('Picture, sound and flight data are recorded.')).toBeVisible();
+  await page.waitForTimeout(9000);
+  await page.getByRole('button', { name: 'Stop recording' }).click();
+  await page.getByRole('button', { name: 'Yes, stop now' }).click();
+  await expect(last.getByText('Rendering the film')).toBeVisible();
+  await page.screenshot({ path: 'test-results/shots/12-film-by-itself.png', fullPage: true });
+  await last.getByRole('link', { name: 'Watch the film' }).click({ timeout: 60_000 });
+  await expect(page.getByLabel('The film', { exact: true })).toBeVisible();
+
   // Put back under Settings, where a change waits for its Save key.
   await page.goto('/settings');
   await page.getByRole('radio', { name: /^First cut and a critic/ }).check();

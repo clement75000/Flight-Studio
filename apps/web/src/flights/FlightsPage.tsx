@@ -165,6 +165,7 @@ const AFTER: Record<LandingChoice, string> = {
   critic:
     'When you stop, the studio finds its big moments. Claude makes a first cut, and proposes how to make it better.',
   cut: 'When you stop, the studio finds its big moments, and Claude makes a first cut for your notes.',
+  film: 'When you stop, the studio finds its big moments, Claude makes a cut, and the film is rendered.',
   nothing: 'When you stop, the studio finds its big moments. Ask Claude for a first cut then.',
 };
 const NoFlights = ({ landing, children }: { landing: LandingChoice; children: ReactNode }) => (
@@ -172,7 +173,9 @@ const NoFlights = ({ landing, children }: { landing: LandingChoice; children: Re
     <h2>
       {landing === 'nothing'
         ? 'Your first film starts with a flight'
-        : 'Land, and a first cut is waiting'}
+        : landing === 'film'
+          ? 'Land, and a film is waiting'
+          : 'Land, and a first cut is waiting'}
     </h2>
     <p>Record a flight and fly it as you like. {AFTER[landing]}</p>
     <p>

@@ -76,6 +76,7 @@ export function next(
       '/cut',
       'pencil',
     );
+  if (f.fresh && f.stage === 'rendered') return is('A film is waiting', '/publish', 'new');
   if (f.fresh) return is('A first cut is waiting', '/cut', 'new');
   // Only a cut needs them: a film is posted without.
   if (f.freed && !['rendered', 'published'].includes(f.stage))
@@ -169,6 +170,9 @@ export function landed(f: FlightSummary, jobs: readonly Job[]): Landed[] {
     ...(waits('cut') ? [step('First cut by Claude', 'cut', hasCut)] : []),
     ...(waits('critic')
       ? [step('A critic’s changes', 'critic', last('critic')?.state === 'done')]
+      : []),
+    ...(waits('render')
+      ? [step('Rendering the film', 'render', ['rendered', 'published'].includes(f.stage))]
       : []),
   ];
 }

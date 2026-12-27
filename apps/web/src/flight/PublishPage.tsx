@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import type { FlightView } from '@flight-studio/core';
-import { blocks, isOn, media, useJob, useKit } from '../shared/api';
+import { blocks, isOn, media, useJob, useKit, useSeen } from '../shared/api';
 import { size } from '../shared/format';
 import { errorText, Panel, Trouble } from '../shared/ui';
 import { useView } from './FlightFrame';
@@ -35,6 +35,7 @@ export function PublishPage() {
 
 function Making({ v, making }: { v: FlightView; making: boolean }) {
   const film = v.films[0];
+  useSeen(v, film !== undefined);
   return (
     <div className="two aside">
       {film ? (

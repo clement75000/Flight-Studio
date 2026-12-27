@@ -135,17 +135,27 @@ export const useDo = (id: string) =>
       kind,
       text = '',
       format,
+      film,
     }: {
       kind: JobKind;
       text?: string;
       format?: string | null;
+      film?: boolean;
     }) =>
       post<Job>(`${flightUrl(id)}/do/${kind}`, {
         text,
         ...(format === undefined ? {} : { format }),
+        ...(film ? { film } : {}),
       }),
     onSettled: () => queries.invalidateQueries({ queryKey: keys.state }),
   });
+
+/** Opened: what was made while nobody looked is not new any more. */
+export function useSeen({ id, fresh }: { id: string; fresh: boolean }, shown: boolean): void {
+  useEffect(() => {
+    if (fresh && shown) void post(`${flightUrl(id)}/seen`).catch(() => {});
+  }, [id, fresh, shown]);
+}
 
 /** The PC's time, for counters. */
 export function useNow(): number {

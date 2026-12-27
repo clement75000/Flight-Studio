@@ -18,6 +18,17 @@ export function FirstCut({ v, again = false }: { v: FlightView; again?: boolean 
   const format = picked === undefined ? (v.format?.id ?? null) : picked;
   const go = useNavigate();
   const make = useDo(v.id);
+  const begin = (film: boolean) => {
+    make.mutate(
+      { kind: 'cut', text: wish, format, film },
+      {
+        onSuccess: () => {
+          if (again) draft(of, '');
+          void go(`/flight/${encodeURIComponent(v.id)}/cut`);
+        },
+      },
+    );
+  };
   const busy = isOn(useJob(v.id, 'cut'));
   // A cut that is there already, and costs nothing, goes before one by Claude.
   const offer = useOrigin(v)?.offer;
@@ -27,21 +38,13 @@ export function FirstCut({ v, again = false }: { v: FlightView; again?: boolean 
       <p>
         {again
           ? 'Claude makes a new cut from the whole flight. You can undo it.'
-          : 'Claude finds the story and chooses the clips. It takes a few minutes; you then change what you like.'}
+          : 'Claude finds the story and chooses the clips. It takes a few minutes; you then change what you like. Or have the film rendered at once, and change it afterwards.'}
       </p>
       {!again && v.held && <p>{v.held}</p>}
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          make.mutate(
-            { kind: 'cut', text: wish, format },
-            {
-              onSuccess: () => {
-                if (again) draft(of, '');
-                void go(`/flight/${encodeURIComponent(v.id)}/cut`);
-              },
-            },
-          );
+          begin(false);
         }}
       >
         <FormatPick formats={formats} value={format} choose={pick} />
@@ -65,6 +68,16 @@ export function FirstCut({ v, again = false }: { v: FlightView; again?: boolean 
           >
             {busy ? 'Claude is working' : again ? 'Make a new cut' : 'Make a first cut'}
           </Key>
+          {!again && !busy && (
+            <Key
+              disabled={make.isPending}
+              onClick={() => {
+                begin(true);
+              }}
+            >
+              Make the finished film
+            </Key>
+          )}
           <Usual
             of={[{ kind: 'First cut' }]}
             {...(again
