@@ -38,3 +38,21 @@ export function thinkingFor(
   const own = s.work[kind];
   return { model: own?.model || s.model, effort: own?.effort || s.effort };
 }
+
+/** What Claude may do in a conversation beyond its pictures, the log and the cut. Each is the user's to choose. */
+export const ABILITIES = ['web', 'flight', 'install'] as const;
+export type Ability = (typeof ABILITIES)[number];
+export const GRANTS = ['off', 'ask', 'on'] as const;
+export type Grant = (typeof GRANTS)[number];
+export const abilitiesSchema = z.object({
+  /** Search the web and read pages. Off also stops the search for charts. */
+  web: z.enum(GRANTS).default('on'),
+  /** Read any file of the flight the conversation is about. */
+  flight: z.enum(GRANTS).default('ask'),
+  /** Have the app install a part that is missing. */
+  install: z.enum(GRANTS).default('on'),
+});
+export type Abilities = z.infer<typeof abilitiesSchema>;
+/** How the user answers when Claude asks: this one, everything like it until it has answered, or no. */
+export const PERMITS = ['once', 'answer', 'refused'] as const;
+export type Permit = (typeof PERMITS)[number];

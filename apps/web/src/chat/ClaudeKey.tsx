@@ -1,5 +1,5 @@
 import { useFlight } from '../shared/api';
-import { useChats, useCurrentFlight } from './data';
+import { useAsks, useChats, useCurrentFlight } from './data';
 import { NEXT } from './names';
 import { usePanel } from './state';
 
@@ -14,14 +14,17 @@ function One({ flight }: { flight: string }) {
   const { data: chats } = useChats(flight);
   const { data: v } = useFlight(flight, flight !== NEXT);
   const working = chats?.some((c) => c.on) ?? false;
+  const asks = useAsks(flight);
   const changes = v?.proposal?.ops.length ?? 0;
-  const says = working
-    ? 'Claude is working'
-    : changes
-      ? `Claude, ${changes === 1 ? '1 change waits' : `${changes} changes wait`}`
-      : v?.styleOffer
-        ? 'Claude, a house style waits'
-        : 'Claude';
+  const says = asks
+    ? 'Claude asks you something'
+    : working
+      ? 'Claude is working'
+      : changes
+        ? `Claude, ${changes === 1 ? '1 change waits' : `${changes} changes wait`}`
+        : v?.styleOffer
+          ? 'Claude, a house style waits'
+          : 'Claude';
   return (
     <button
       id="claude-key"
@@ -38,8 +41,9 @@ function One({ flight }: { flight: string }) {
       <span className="badged">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
           <path d="M4 5h16v11H11l-5 4v-4H4z" />
-          {working && <path className="dots" d="M8 10.5h.01M12 10.5h.01M16 10.5h.01" />}
+          {working && !asks && <path className="dots" d="M8 10.5h.01M12 10.5h.01M16 10.5h.01" />}
         </svg>
+        {asks && <span className="badge bad">?</span>}
         {(changes > 0 || v?.styleOffer) && !working && (
           <span className="badge">{changes || 1}</span>
         )}

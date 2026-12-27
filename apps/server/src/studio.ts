@@ -78,6 +78,7 @@ import {
   type Step,
 } from '@flight-studio/media';
 import { brought, cameAlong, giveUp, setBrought } from './bring-cut';
+import { decider, toolsFor } from './gate';
 import { NEXT, type Chats } from './chats';
 import { ask, type Session, type Talk } from './claude';
 import { cameraChanges } from './camera';
@@ -160,6 +161,26 @@ const cutWords = (story: string, clips: z.infer<typeof firstCutSchema>['clips'])
 
 /** A proposal that was rejected whole, and when: its choices are taken back with it. */
 const rejectedSchema = z.object({ at: z.number(), proposal: proposalSchema });
+
+const TEXTS = /\.(jsonl?|txt|md|csv|srt|vtt)$/i;
+const MOST_TEXTS = 80;
+/** The files of a flight that can be read as text, with their sizes. The conversations are left out. */
+function textsOf(dir: string): { file: string; kb: number }[] {
+  return ['', 'logs', 'studio', 'publish']
+    .flatMap((at) => {
+      try {
+        return readdirSync(join(dir, at), { withFileTypes: true })
+          .filter((f) => f.isFile() && TEXTS.test(f.name))
+          .map((f) => ({
+            file: at ? `${at}/${f.name}` : f.name,
+            kb: Math.ceil(statSync(join(dir, at, f.name)).size / 1024),
+          }));
+      } catch {
+        return []; // not every flight has them all
+      }
+    })
+    .slice(0, MOST_TEXTS);
+}
 
 /** An answer that may also name missing parts to install. Only what is missing, and only what the app can install. */
 function withSetUp<T extends z.ZodRawShape>(answer: z.ZodObject<T>, parts: readonly Check[]) {
@@ -582,14 +603,16 @@ export class Studio {
   /** Returns the missing parts the pilot asked for. */
   async note(id: string, note: string, step: Step, talk: Talk): Promise<SetupId[]> {
     const { dir, around } = this.withCut(id);
-    const parts = this.config.checks();
+    const allowed = this.allowed(dir, around.sheets.length > 0, true, talk);
+    const { parts } = allowed;
     this.flights.addChoices(id, [{ did: 'asked', what: note.slice(0, 1000), why: '' }]);
     const a = await ask(this.config, dir, {
       flight: id,
       kind: 'note',
       what: 'Note to the editor',
-      text: notePrompt(note.slice(0, 4000), around, parts),
-      may: around.sheets.length ? 'talk' : 'web',
+      text: notePrompt(note.slice(0, 4000), around, allowed),
+      may: 'talk',
+      gate: allowed.gate,
       bare: true,
       schema: withSetUp(proposalSchema, parts),
       step,
@@ -597,6 +620,19 @@ export class Studio {
     });
     this.propose(id, a.data, talk);
     return setUpIn(a.data, parts);
+  }
+  /** What the user lets Claude do in a conversation: its tools, and what it is told about them. */
+  private allowed(dir: string, sheets: boolean, flight: boolean, talk: Talk) {
+    const { may } = this.config.settings;
+    const gate = {
+      tools: toolsFor(may, { sheets, flight }),
+      decide: decider(dir, may, talk.ask),
+    };
+    // What Claude may not have installed is the user's to set up, like the rest.
+    const parts = this.config
+      .checks()
+      .map(({ setup, ...c }): Check => (setup && may.install !== 'off' ? { ...c, setup } : c));
+    return { may, gate, parts, files: flight && may.flight !== 'off' ? textsOf(dir) : [] };
   }
   /** Changes to the film: kept for the user to accept, one by one. Nothing is changed here. */
   private propose(id: string, data: unknown, talk: Talk): void {
@@ -687,8 +723,8 @@ export class Studio {
   }
 
   /**
-   * Goes on with a conversation, or answers a first question. Whatever started it, Claude gets the web and
-   * this flight's contact sheets: never the publish step's commands. Returns the missing parts the pilot asked for.
+   * Goes on with a conversation, or answers a first question. Whatever started it, Claude gets this flight's
+   * contact sheets and what the user allows: never the publish step's commands. Returns the missing parts the pilot asked for.
    */
   async reply(
     id: string,
@@ -709,7 +745,9 @@ export class Studio {
     const on = fresh ? null : session;
     const before =
       view.items.length > 1 ? transcript({ ...view, items: view.items.slice(0, -1) }) : '';
-    const parts = this.config.checks();
+    const where = home === 'next' ? chats.home(NEXT) : dir;
+    const allowed = this.allowed(where, sheets.length > 0, home === 'flight', talk);
+    const { parts } = allowed;
     const proposes = mayPropose(kind) && cut !== null;
     // Words need no form, until there is something to install.
     const schema = proposes
@@ -717,25 +755,26 @@ export class Studio {
       : canSetUp(parts).length
         ? withSetUp(z.object({ say: z.string() }), parts)
         : null;
-    const a = await ask(this.config, home === 'next' ? chats.home(NEXT) : dir, {
+    const a = await ask(this.config, where, {
       flight: id,
       // Whatever started it: a reply is a reply.
       kind: 'question',
       what: kind === 'question' && !before ? 'Question' : 'Reply in a chat',
       text: on
-        ? replyPrompt(kind, words, cut, camera, parts)
+        ? replyPrompt(kind, words, cut, camera, allowed)
         : talkPrompt(kind, words, {
             facts: flight?.facts ?? '',
             cut,
             camera,
             sheets,
             before,
-            parts,
+            allowed,
             style: this.config.settings.style,
             brief: flight?.v.brief ?? '',
             format: flight?.v.format ?? null,
           }),
-      may: sheets.length ? 'talk' : 'web',
+      may: 'talk',
+      gate: allowed.gate,
       bare: true,
       book: dir,
       step,

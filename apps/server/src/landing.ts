@@ -35,7 +35,10 @@ export class Landing {
       flights.setMeta(r.flight, {
         landing: landingSteps(
           config.settings.landing,
-          config.settings.charts && !this.p.studio.charts.unable(),
+          // Without the web Claude would read the footage for charts that nobody then looks for.
+          config.settings.charts &&
+            config.settings.may.web !== 'off' &&
+            !this.p.studio.charts.unable(),
         ),
         held: '',
       });

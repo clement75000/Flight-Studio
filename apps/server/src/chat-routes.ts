@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { CHAT_TEXT, type ChatKind } from '@flight-studio/core';
+import { CHAT_TEXT, PERMITS, type ChatKind } from '@flight-studio/core';
 import { NEXT } from './chats';
 import { parse, type Parts } from './http';
 import { setUpAsked } from './setup';
@@ -81,5 +81,14 @@ export function chatRoutes(app: FastifyInstance, p: Parts): void {
     jobs.check(id, 'chat', chat);
     chats.ask(id, chat, text);
     return reply(id, chat, fresh);
+  });
+  app.post('/api/flights/:id/chats/:chat/permit', (q) => {
+    const { id, chat } = parse(one, q.params);
+    const { question, how } = parse(
+      z.object({ question: z.string(), how: z.enum(PERMITS) }),
+      q.body,
+    );
+    chats.permit(id, chat, question, how);
+    return { ok: true };
   });
 }

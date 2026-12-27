@@ -10,7 +10,7 @@
   stroke-width: 2.5;
   stroke-linecap: round;
 }
-.claude-key .badge {
+.claude-key .badge:not(.bad) {
   background: var(--pencil);
   color: var(--on-pencil);
   box-shadow: var(--hairline) var(--pencil-line);
@@ -339,6 +339,20 @@
   padding: var(--space-4);
   border: 2px solid var(--pencil-line);
   border-radius: var(--radius-m);
+}
+.chat-question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-m);
+}
+.chat-question code {
+  overflow-wrap: anywhere;
+}
+.chat-answered {
+  overflow-wrap: anywhere;
 }
 .chat-part {
   display: flex;

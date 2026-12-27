@@ -100,3 +100,17 @@ it('never takes an option for a session, and keeps the end of a long transcript'
   expect(transcript(v)).toBe('PILOT: Shorter taxi\n\nCLAUDE: Yes\n\nSTUDIO: Refused');
   expect(transcript(v, 7)).toBe('…Refused');
 });
+
+it('joins a question of Claude’s with its answer', () => {
+  const q: Extract<ChatLine, { t: 'permit' }> = {
+    ...{ t: 'permit', at: 3, id: 'q', ability: 'web' },
+    ...{ text: 'Claude wants', detail: 'x' },
+  };
+  const v = view(open, ask, q, { ...q, id: 'r' }, { t: 'permitted', at: 4, id: 'q', how: 'once' });
+  expect(v.items.slice(1)).toMatchObject([
+    { t: 'permit', id: 'q', how: 'once' },
+    { t: 'permit', id: 'r', how: null },
+  ]);
+  expect(v.count).toBe(5);
+  expect(chatLineSchema.safeParse({ ...q, ability: 'shell' }).success).toBe(false);
+});

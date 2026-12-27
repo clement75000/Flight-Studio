@@ -2,7 +2,13 @@ import { execFileSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
-import { landingSteps, shownFile, stillOf, type ChartsView } from '@flight-studio/core';
+import {
+  landingSteps,
+  shownFile,
+  stillOf,
+  type ChartsView,
+  type Recording,
+} from '@flight-studio/core';
 import { TestServer, until } from './testing';
 
 const s = new TestServer();
@@ -70,4 +76,19 @@ it('stops for good when the user stops the search', async () => {
   await until(() => !s.jobs.working(id));
   expect(s.flights.meta(id).landing).toEqual([]);
   expect((await s.view(id)).cut).toBeNull();
+}, 40_000);
+
+it('leaves the charts out after landing when Claude may not use the web', async () => {
+  const { may } = s.config.settings;
+  s.config.save({ landing: 'critic', charts: true });
+  const list = async (web: 'on' | 'off') => {
+    s.config.save({ may: { ...may, web } });
+    s.landing.ended({ flight: id, state: 'done', test: false } as Recording);
+    const { landing } = s.flights.meta(id);
+    s.landing.forget(id);
+    await until(() => !s.jobs.working(id));
+    return landing;
+  };
+  expect(await list('off')).toEqual(['cut', 'critic']);
+  expect(await list('on')).toEqual(['charts', 'cut', 'critic']);
 }, 40_000);

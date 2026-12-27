@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react';
+import { Link } from 'react-router';
 import { mayPropose, type FlightView } from '@flight-studio/core';
 import { FirstCut } from '../flight/FirstCut';
 import { useReview } from '../flight/review';
 import { isOn, useFlight, useJob } from '../shared/api';
 import { errorText, Key, Trouble } from '../shared/ui';
-import { useChat, useChats, useCurrentFlight } from './data';
+import { useAsks, useChat, useChats, useCurrentFlight } from './data';
 import { Earlier } from './Earlier';
 import { NEXT } from './names';
 import { Say } from './Say';
@@ -27,6 +28,7 @@ function Open({ flight }: { flight: string }) {
   const { waiting } = useReview(v);
   const { data: list = [] } = useChats(flight);
   const job = useJob(flight);
+  const asks = useAsks(flight);
   const box = useRef<HTMLElement>(null);
 
   const newest = list.find((c) => flight === NEXT || mayPropose(c.kind) || !v?.cut)?.id ?? '';
@@ -71,7 +73,7 @@ function Open({ flight }: { flight: string }) {
           ],
         ]
       : []),
-    ['talk', 'Chat'],
+    ['talk', asks && now !== 'talk' ? 'Chat, a question' : 'Chat'],
     ['earlier', 'Earlier'],
   ];
   return (
@@ -182,7 +184,8 @@ function Conversation({
       </p>
       {flight !== NEXT && (
         <p className="quiet">
-          Claude can also look things up on the web, and install a tool the app is missing.
+          Claude can also look things up on the web, read the files of the flight and install a tool
+          the app is missing, as far as you allow it under <Link to="/settings#may">Settings</Link>.
         </p>
       )}
     </div>
