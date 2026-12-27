@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { PHASES, phaseNow, type Phase, type Sample } from './telemetry';
+import {
+  followPhase,
+  PHASES,
+  startPhases,
+  type Phase,
+  type PhaseMemory,
+  type Sample,
+} from './telemetry';
 
 /** Moves the camera while the pilot flies, through Shot Director. It never touches a flight control. */
 export const DIRECTOR_MODES = ['off', 'suggest', 'auto'] as const;
@@ -215,7 +222,7 @@ export function chooseMove(o: {
 export interface DirectorMemory {
   readonly mode: DirectorMode;
   readonly seed: number;
-  readonly flown: boolean;
+  readonly flight: PhaseMemory;
   readonly played: readonly string[];
   readonly skipped: readonly string[];
   readonly offer: Offer | null;
@@ -241,7 +248,7 @@ export const startDirector = (
 ): DirectorMemory => ({
   mode,
   seed: now,
-  flown,
+  flight: startPhases(flown),
   played: [],
   skipped: [],
   offer: null,
@@ -297,7 +304,7 @@ export function direct(was: DirectorMemory, i: DirectorInput): Step {
   const orders: Order[] = [];
   const sample = i.sample && now - i.sample.at < STALE_MS ? i.sample : null;
   const status = i.status && now - i.statusAt < ANSWER_MS ? i.status : null;
-  if (sample) m.flown ||= !sample.onGround;
+  if (sample) m.flight = followPhase(m.flight, sample);
   const show = (text: string, more: Partial<DirectorView> = {}): Step => ({
     memory: m,
     orders,
@@ -370,7 +377,7 @@ export function direct(was: DirectorMemory, i: DirectorInput): Step {
     m.offer = null;
     return show('The simulator sends no flight data.');
   }
-  const phase = phaseNow(sample, m.flown);
+  const phase = m.flight.phase ?? 'Gate';
   const offered = i.moves.find((x) => x.id === m.offer?.id);
   if (!offered || !fits(offered, sample, status.aircraft))
     m.offer = chooseMove({
