@@ -47,6 +47,7 @@ import {
   styleOfferSchema,
   transcript,
   withIds,
+  type ChatKind,
   type Check,
   type Cut,
   type Format,
@@ -392,7 +393,7 @@ export class Studio {
       charts.map((c) => c.kind),
     );
     const ways = {
-      ...{ what: 'First cut', best: v.best, wrong: () => '' },
+      ...{ kind: 'cut' as const, what: 'First cut', best: v.best, wrong: () => '' },
       // The studio lays the charts over Claude's clips: where they go follows from the flight.
       finish: (whole: Cut) => {
         const { cut, left } = placeCharts(whole, charts, {
@@ -421,7 +422,7 @@ export class Studio {
     const { v, around } = this.withCut(id);
     const text = highlightPrompt(words.slice(0, 2000), around);
     const ways = {
-      ...{ what: 'Highlight', best: [] },
+      ...{ kind: 'highlight' as const, what: 'Highlight', best: [] },
       drop: v.best.map((b) => b.id),
       // One that is too short may be all the footage gives.
       wrong: (cut: Cut) =>
@@ -439,6 +440,7 @@ export class Studio {
     v: FlightView,
     first: string,
     ways: {
+      readonly kind: ChatKind;
       readonly what: string;
       /** Shots that must stay whole. */
       readonly best: FlightView['best'];
@@ -461,6 +463,7 @@ export class Studio {
     for (let n = 1; n <= TRIES; n++) {
       const a = await ask(this.config, dir, {
         flight: v.id,
+        kind: ways.kind,
         what: n === 1 ? ways.what : `${ways.what}, corrected`,
         text,
         may: 'look',
@@ -533,6 +536,7 @@ export class Studio {
     });
     const a = await ask(this.config, dir, {
       flight: 'next',
+      kind: 'plan',
       what: 'Shot plan',
       text: shotPlanPrompt(words, phases, moves, format),
       may: 'none',
@@ -582,6 +586,7 @@ export class Studio {
     this.flights.addChoices(id, [{ did: 'asked', what: note.slice(0, 1000), why: '' }]);
     const a = await ask(this.config, dir, {
       flight: id,
+      kind: 'note',
       what: 'Note to the editor',
       text: notePrompt(note.slice(0, 4000), around, parts),
       may: around.sheets.length ? 'talk' : 'web',
@@ -664,6 +669,7 @@ export class Studio {
       throw new Refused(409, 'There is nothing new to learn from here.');
     const a = await ask(this.config, dir, {
       flight: id,
+      kind: 'style',
       what: 'House style',
       text: stylePrompt(this.config.settings.style, choices, byHand),
       may: 'none',
@@ -713,6 +719,8 @@ export class Studio {
         : null;
     const a = await ask(this.config, home === 'next' ? chats.home(NEXT) : dir, {
       flight: id,
+      // Whatever started it: a reply is a reply.
+      kind: 'question',
       what: kind === 'question' && !before ? 'Question' : 'Reply in a chat',
       text: on
         ? replyPrompt(kind, words, cut, camera, parts)
@@ -759,6 +767,7 @@ export class Studio {
     const film = await filmSheets(this.config.tools, dir, cut, around.camera, step);
     const a = await ask(this.config, dir, {
       flight: id,
+      kind: 'critic',
       what: 'Critic',
       text: criticPrompt(around, film),
       may: film.length ? 'look' : 'none',
@@ -782,6 +791,7 @@ export class Studio {
     const { dir, around } = this.withCut(id);
     const a = await ask(this.config, dir, {
       flight: id,
+      kind: 'music',
       what: 'Music',
       text: musicPrompt(words, around),
       may: 'none',
@@ -817,6 +827,7 @@ export class Studio {
     for (let n = 1; n <= TRIES; n++) {
       const a = await ask(this.config, dir, {
         flight: id,
+        kind: 'shorts',
         what: 'Shorts',
         text,
         may: around.sheets.length ? 'look' : 'none',
@@ -884,6 +895,7 @@ export class Studio {
       if (!sheets.size) return shorts;
       const a = await ask(this.config, dir, {
         flight: id,
+        kind: 'shorts',
         what: 'Shorts, framing',
         text: framingPrompt([...sheets.keys()]),
         may: 'look',
@@ -911,6 +923,7 @@ export class Studio {
     const has = this.effects.chosen(id).list.filter((e) => e.file !== null);
     const a = await ask(this.config, dir, {
       flight: id,
+      kind: 'effects',
       what: 'Sound effects',
       text: effectsPrompt(words, has, around),
       may: 'none',
@@ -935,6 +948,7 @@ export class Studio {
     const before = this.narration.script(id).lines;
     const a = await ask(this.config, dir, {
       flight: id,
+      kind: 'narrate',
       what: 'Narration',
       text: narrationPrompt(words, before, around),
       may: 'none',
@@ -1055,6 +1069,7 @@ export class Studio {
         .slice(0, 50) || 'flight';
     await ask(this.config, v.folder, {
       flight: id,
+      kind: 'publish',
       what: 'Publish kit',
       text: publishPrompt(
         v,

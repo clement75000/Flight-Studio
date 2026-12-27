@@ -1,23 +1,7 @@
 import { z } from 'zod';
 import { SETUPS, type SetupId } from './api';
+import { CHAT_KINDS, type ChatKind } from './may';
 
-/** A conversation with Claude, kept in the flight's folder as one JSON line per thing that happened. */
-export const CHAT_KINDS = [
-  'plan',
-  'cut',
-  'note',
-  'critic',
-  'publish',
-  'question',
-  'style',
-  'music',
-  'narrate',
-  'effects',
-  'shorts',
-  'highlight',
-  'charts',
-] as const;
-export type ChatKind = (typeof CHAT_KINDS)[number];
 /** Conversations whose replies may propose changes to the film. */
 export const mayPropose = (k: ChatKind): boolean =>
   k === 'cut' || k === 'note' || k === 'critic' || k === 'question';
@@ -39,6 +23,7 @@ export const sessionSchema = z.object({
   id: z.string().regex(/^[A-Za-z0-9][\w-]{0,79}$/),
   totals,
 });
+/** A conversation with Claude, kept in the flight's folder as one JSON line per thing that happened. */
 export const chatLineSchema = z.discriminatedUnion('t', [
   /** `home`: the folder Claude Code knows the session by. A shot plan is made before its flight exists. */
   z.object({

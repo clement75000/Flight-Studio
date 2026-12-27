@@ -376,7 +376,16 @@ export class Charts {
     let session: Session | undefined;
     for (let round = 1; ; round++) {
       const a = await ask(this.config, v.folder, {
-        ...{ flight: id, what: this.what(asks), text, may: 'look', schema: readSchema, step, talk },
+        ...{
+          flight: id,
+          kind: 'charts',
+          what: this.what(asks),
+          text,
+          may: 'look',
+          schema: readSchema,
+          step,
+          talk,
+        },
         ...(session ? { session } : {}),
       });
       session = a.session;
@@ -425,7 +434,16 @@ export class Charts {
     const missing = new Map<ChartKind, string>();
     for (let round = 1; open.length && round <= SEARCHES; round++) {
       const a = await ask(this.config, v.folder, {
-        ...{ flight: id, what: this.what(asks), text, may: 'web', schema: linksSchema, step, talk },
+        ...{
+          flight: id,
+          kind: 'charts',
+          what: this.what(asks),
+          text,
+          may: 'web',
+          schema: linksSchema,
+          step,
+          talk,
+        },
         ...(session ? { session } : {}),
       });
       session = a.session;
@@ -545,7 +563,16 @@ export class Charts {
     let answer: readonly Verdict[] = [];
     for (let round = 1; round <= DRAWS; round++) {
       const a = await ask(this.config, dir, {
-        ...{ flight: id, what: this.what(asks), text, may: 'look', schema: drawSchema, step, talk },
+        ...{
+          flight: id,
+          kind: 'charts',
+          what: this.what(asks),
+          text,
+          may: 'look',
+          schema: drawSchema,
+          step,
+          talk,
+        },
         ...(session ? { session } : {}),
       });
       session = a.session;

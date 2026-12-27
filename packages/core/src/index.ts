@@ -4,6 +4,7 @@ export * from './edl';
 export * from './film';
 export * from './proposal';
 export * from './kit';
+export * from './may';
 export * from './api';
 export * from './director';
 export * from './usage';

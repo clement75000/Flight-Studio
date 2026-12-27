@@ -23,6 +23,10 @@ if (args[0] === 'auth' && args[1] === 'status') {
   process.exit(loggedIn ? 0 : 1);
 }
 const text = readFileSync(0, 'utf8');
+if (process.env.FAKE_OLD === '1' && args.includes('--effort')) {
+  console.error("error: unknown option '--effort'");
+  process.exit(1);
+}
 if (process.env.FAKE_LOG)
   appendFileSync(process.env.FAKE_LOG, `${JSON.stringify({ args, text, cwd: process.cwd() })}\n`);
 const resumed = args.includes('--resume');

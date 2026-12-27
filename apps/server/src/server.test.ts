@@ -162,7 +162,7 @@ it('never writes over footage when two files have the same take name, and copies
 }, 60_000);
 
 it('gives Claude no more than each step needs', () => {
-  const o = { model: 'opus', cap: 2, plugin: '/p' };
+  const o = { model: 'opus', effort: '', cap: 2, plugin: '/p' } as const;
   expect(argsFor({ may: 'none' }, o)).toEqual(
     expect.arrayContaining([
       '--tools',
@@ -174,6 +174,11 @@ it('gives Claude no more than each step needs', () => {
       '2',
     ]),
   );
+  expect(argsFor({ may: 'none' }, o)).not.toContain('--effort');
+  expect(argsFor({ may: 'none' }, { ...o, effort: 'high' }).slice(-4, -2)).toEqual([
+    '--effort',
+    'high',
+  ]);
   const look = argsFor({ may: 'look' }, o);
   expect(look[look.indexOf('--tools') + 1]).toBe('Read');
   // What reads the web gets no files and no commands.
