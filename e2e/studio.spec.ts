@@ -51,6 +51,44 @@ const filmRuns = () => {
   return Boolean(film?.src.endsWith('/awake.mp4') && !film.paused && film.currentTime > 0);
 };
 
+/**
+ * Drags a picture with the mouse, and looks at what the browser takes along: the file itself, by its name.
+ * That it arrives in another window can't be seen here: Playwright's drag never leaves the page.
+ */
+async function dragsAsFile(picture: Locator, name: string) {
+  const page = picture.page();
+  await picture.scrollIntoViewIfNeeded();
+  const file = page.evaluate(
+    () =>
+      new Promise<{ name: string; type: string; bytes: number[] } | null>((done) => {
+        addEventListener(
+          'dragstart',
+          (e) => {
+            const f = e.dataTransfer?.files[0];
+            if (!f) done(null);
+            else
+              void f.arrayBuffer().then((b) => {
+                done({ name: f.name, type: f.type, bytes: [...new Uint8Array(b)] });
+              });
+          },
+          { once: true },
+        );
+      }),
+  );
+  await picture.hover();
+  await page.mouse.down();
+  const box = await picture.boundingBox();
+  if (!box) throw new Error('not there');
+  await page.mouse.move(box.x + box.width / 2 + 30, box.y + box.height / 2 + 30, { steps: 5 });
+  const got = await file;
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  const src = await picture.evaluate((i) => (i as HTMLImageElement).src);
+  const whole = await (await page.request.get(src)).body();
+  expect(got).toMatchObject({ name, type: 'image/jpeg' });
+  expect(Buffer.from(got?.bytes ?? []).equals(whole)).toBe(true);
+}
+
 /** Turns the remote on, and pairs a phone with the code it shows. */
 async function openPhone(page: Page): Promise<[Page, string]> {
   await page.getByRole('link', { name: 'Settings' }).click();
@@ -460,11 +498,14 @@ test('from the first start to the publish kit', async ({ page }) => {
   const other = page.getByRole('radio', { name: /^The approach pilots talk about/ });
   await other.check();
   await tab('Thumbnail').click();
-  await page.getByRole('radio', { name: 'Thumbnail 3' }).check();
+  await page.getByRole('img', { name: 'Thumbnail 3' }).click();
   // The open tab is in the address, so it is there again after a reload.
   await page.reload();
   await expect(page.getByRole('radio', { name: 'Thumbnail 3' })).toBeChecked();
-  await expect(page.getByRole('img', { name: /Thumbnail/ })).toHaveCount(5);
+  await expect(page.getByRole('img', { name: /^Thumbnail \d/ })).toHaveCount(5);
+  await dragsAsFile(page.getByRole('img', { name: 'Thumbnail 1' }), '01.jpg');
+  await expect(page.getByRole('radio', { name: 'Thumbnail 3' })).toBeChecked();
+  await dragsAsFile(page.getByRole('img', { name: 'Thumbnail to post' }), '03.jpg');
   await shot(page, '09-publish-thumbnail');
   await tab('Description and tags').click();
   await expect(page.getByText('Livery by Ana Lima')).toBeVisible();
@@ -479,6 +520,11 @@ test('from the first start to the publish kit', async ({ page }) => {
   await expect(taken).toHaveCount(1);
   await page.waitForTimeout(500);
   await shot(page, '09-publish');
+  for (const width of [390, 900]) {
+    await page.setViewportSize({ width, height: 900 });
+    await shot(page, `09-publish-${width}`);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole('radio', { name: /^Lisbon to Madeira in one/ }).check();
   await expect(taken).toHaveCount(0);
   // The PC has both: the folder, and a copy to download.
