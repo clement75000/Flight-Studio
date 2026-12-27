@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import type { ChartFoxView } from '@flight-studio/core';
 import { call, keys, post, queries, useOnPc } from '../shared/api';
 import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
@@ -12,8 +12,9 @@ const forget = () => call<ChartFoxView>('DELETE', '/api/chartfox/client');
 type Run = (what: () => Promise<ChartFoxView>, then?: () => void) => void;
 
 /**
- * The user's ChartFox account. They enter a client ID once and sign in on ChartFox's own page: the app never sees
- * a password. On a paired device they also bring the answer back, as ChartFox can only send it to the PC's own browser.
+ * The user's ChartFox account. They enter a client ID once, with its secret if it has one, and sign in on ChartFox's
+ * own page: the app never sees a password. On a paired device they also bring the answer back, as ChartFox can only
+ * send it to the PC's own browser.
  */
 export function ChartFoxPanel() {
   const { data: v, error } = useQuery({
@@ -53,7 +54,7 @@ export function ChartFoxPanel() {
             {v.state === 'no-client' && 'Enter a ChartFox client ID to connect.'}
             {v.state === 'off' &&
               v.ownClient &&
-              `Your client ID is saved on ${onPc ? 'this' : 'the'} PC.`}
+              `Your client ID ${v.ownSecret ? 'and secret are' : 'is'} saved on ${onPc ? 'this' : 'the'} PC.`}
           </p>
           {v.problem && <Trouble>{v.problem}</Trouble>}
           {act.error && <Trouble>{errorText(act.error)}</Trouble>}
@@ -103,7 +104,7 @@ export function ChartFoxPanel() {
                       run(forget);
                     }}
                   >
-                    Remove the client ID
+                    Remove the client ID{v.ownSecret && ' and secret'}
                   </Key>
                 )}
               </>
@@ -199,7 +200,7 @@ function BringBack({ v, busy, run }: { v: ChartFoxView; busy: boolean; run: Run 
   );
 }
 
-/** Where the client ID is entered. It is saved by itself, not with the settings around it. */
+/** Where the client ID and its secret are entered. They are saved by themselves, not with the settings around them. */
 function ClientId({
   returnsTo,
   busy,
@@ -213,22 +214,30 @@ function ClientId({
 }) {
   const onPc = useOnPc();
   const [client, setClient] = useState('');
+  const [secret, setSecret] = useState('');
   const ready = client.trim() !== '' && !busy;
   const save = () => {
     if (ready)
       run(
-        () => call<ChartFoxView>('PUT', '/api/chartfox/client', { client }),
+        () => call<ChartFoxView>('PUT', '/api/chartfox/client', { client, secret }),
         () => {
           setClient('');
+          setSecret('');
           onClose?.();
         },
       );
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== 'Enter') return;
+    // The form around it would save the settings.
+    e.preventDefault();
+    save();
   };
   return (
     <>
       <Field
         label="ChartFox client ID"
-        hint={`From your own application at ChartFox. You enter it once. Windows encrypts it on the PC. Your ChartFox password is never asked for here.${onPc ? '' : ' This page isn’t encrypted, so save it only on a network you trust.'}`}
+        hint={`From your own application at ChartFox. You enter it once. Windows encrypts it on the PC. Your ChartFox password is never asked for here.${onPc ? '' : ' This page isn’t encrypted, so save only on a network you trust.'}`}
       >
         <input
           value={client}
@@ -238,12 +247,21 @@ function ClientId({
           onChange={(e) => {
             setClient(e.target.value);
           }}
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter') return;
-            // The form around it would save the settings.
-            e.preventDefault();
-            save();
+          onKeyDown={onKeyDown}
+        />
+      </Field>
+      <Field
+        label="ChartFox client secret (optional)"
+        hint="Leave this empty if ChartFox gave you none. It is encrypted too, and never shown again."
+      >
+        <input
+          type="password"
+          value={secret}
+          autoComplete="off"
+          onChange={(e) => {
+            setSecret(e.target.value);
           }}
+          onKeyDown={onKeyDown}
         />
       </Field>
       <div className="stack">

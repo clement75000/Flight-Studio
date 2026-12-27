@@ -683,6 +683,17 @@ test('the parts of Settings are tabs, by pointer, keyboard and link', async ({ p
   await shot(page, 'chartfox-saved');
   await page.getByRole('button', { name: 'Remove the client ID' }).click();
   await expect(client).toHaveValue('');
+  // With a secret, which is never readable on the page.
+  const secret = page.getByLabel('ChartFox client secret');
+  await expect(secret).toHaveAttribute('type', 'password');
+  await client.fill('a-client-id');
+  await secret.fill('a-client-secret');
+  await secret.press('Enter');
+  await expect(page.getByText('Your client ID and secret are saved on this PC.')).toBeVisible();
+  await shot(page, 'chartfox-secret-saved');
+  await page.getByRole('button', { name: 'Remove the client ID and secret' }).click();
+  await expect(client).toHaveValue('');
+  await expect(secret).toHaveValue('');
 
   // What is typed stays on its tab, and can be saved from every tab.
   await page.goto('/settings?part=recording');

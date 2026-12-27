@@ -21,6 +21,7 @@ const fox = {
   official: true,
   asked: [] as string[],
   clients: [] as (string | null)[],
+  secrets: [] as (string | null)[],
 };
 const chart = (id: number, name: string, type: number) => ({ id, name, code: null, type });
 const s = new TestServer();
@@ -67,6 +68,7 @@ beforeAll(async () => {
         for await (const d of q) body += String(d);
         const b = new URLSearchParams(body);
         fox.clients.push(b.get('client_id'));
+        fox.secrets.push(b.get('client_secret'));
         const proof = createHash('sha256')
           .update(b.get('code_verifier') ?? '')
           .digest('base64url');
@@ -85,13 +87,15 @@ beforeAll(async () => {
       else if (url.pathname.startsWith('/v2/airports/LPMA'))
         json(
           url.searchParams.get('page') === '1'
-            ? { data: [chart(1, 'AERODROME CHART', 3)], meta: { last_page: 2 } }
+            ? { current_page: 1, data: [chart(1, 'AERODROME CHART', 3)], last_page: 2, total: 3 }
             : {
+                current_page: 2,
                 data: [chart(2, 'RNP Z RWY 05', 6), chart(3, 'RNP Z RWY 23', 6)],
-                meta: { last_page: 2 },
+                last_page: 2,
+                total: 3,
               },
         );
-      else if (url.pathname.startsWith('/v2/airports/')) json({ data: [], meta: { last_page: 1 } });
+      else if (url.pathname.startsWith('/v2/airports/')) json({ data: [], last_page: 1 });
       else
         json({
           source_url: fox.official ? 'https://ais.example/chart.pdf?key=PUBLISHERS-KEY' : null,
@@ -119,6 +123,7 @@ beforeEach(() => {
     official: true,
     asked: [],
     clients: [],
+    secrets: [],
   });
 });
 afterAll(async () => {
@@ -213,16 +218,12 @@ it('hands the publisher’s link on, and writes it nowhere', async () => {
 });
 
 it('renews by itself, and says so when ChartFox signed it out', async () => {
-  const old = () => {
-    const k = JSON.parse(readFileSync(file(), 'utf8')) as object;
-    writeFileSync(file(), JSON.stringify({ ...k, until: 0 }));
-  };
-  old();
+  age();
   fox.access = 'a2';
   expect((await s.call('GET', '/api/chartfox/chart/1')).status).toBe(200);
   expect(await kept()).toContain('a2');
   expect((await view()).name).toBe('A Pilot');
-  old();
+  age();
   fox.withdrawn = true;
   expect((await s.call('GET', '/api/chartfox/chart/3')).status).toBe(409);
   expect(await view()).toMatchObject({
@@ -242,7 +243,14 @@ it('forgets everything when it is disconnected', async () => {
 });
 
 const OWN = 'my-own-client-id';
-const useOwn = (client: string) => s.call<ChartFoxView>('PUT', '/api/chartfox/client', { client });
+const SECRET = 'my-own-client-secret';
+const useOwn = (client: string, secret?: string) =>
+  s.call<ChartFoxView>('PUT', '/api/chartfox/client', { client, secret });
+/** Makes the sign-in too old, so that the next question renews it. */
+const age = () => {
+  const k = JSON.parse(readFileSync(file(), 'utf8')) as object;
+  writeFileSync(file(), JSON.stringify({ ...k, until: 0 }));
+};
 
 it('takes a client ID once, and uses it for everything it asks', async () => {
   process.env['CHARTFOX_CLIENT_ID'] = '';
@@ -250,24 +258,80 @@ it('takes a client ID once, and uses it for everything it asks', async () => {
     expect((await useOwn(bad)).status).toBe(422);
   expect((await view()).state).toBe('no-client');
   const r = await useOwn(` ${OWN}\n`);
-  expect(r.body).toMatchObject({ state: 'off', ownClient: true });
+  expect(r.body).toMatchObject({ state: 'off', ownClient: true, ownSecret: false });
   const { v, back, state } = await connect();
   expect(new URL(v.address).searchParams.get('client_id')).toBe(OWN);
   expect(back).toBe(v.returnsTo);
   await fetch(`${back}?code=${fox.code}&state=${state}`);
-  writeFileSync(
-    file(),
-    JSON.stringify({ ...(JSON.parse(readFileSync(file(), 'utf8')) as object), until: 0 }),
-  );
+  age();
   expect((await s.call('GET', '/api/chartfox/chart/1')).status).toBe(200);
   expect(fox.clients).toEqual([OWN, OWN]);
+  // It has no secret, so none is sent: not even an empty one.
+  expect(fox.secrets).toEqual([null, null]);
 });
 
-it('writes and tells neither the client ID nor the keys', async () => {
+it('sends the client secret when there is one, to sign in and to renew, but never to the browser', async () => {
+  for (const bad of ['two words', 'x'.repeat(201), 'é']) {
+    const r = await s.call<{ error: string }>('PUT', '/api/chartfox/client', {
+      client: OWN,
+      secret: bad,
+    });
+    expect([r.status, r.body.error]).toEqual([422, expect.stringContaining('client secret')]);
+  }
+  expect((await useOwn(OWN, ` ${SECRET}\n`)).body).toMatchObject({
+    ownClient: true,
+    ownSecret: true,
+  });
+  const { v, back, state } = await connect();
+  expect(v.address).not.toContain(SECRET);
+  await fetch(`${back}?code=${fox.code}&state=${state}`);
+  age();
+  expect((await s.call('GET', '/api/chartfox/chart/1')).status).toBe(200);
+  expect(fox.clients).toEqual([OWN, OWN]);
+  expect(fox.secrets).toEqual([SECRET, SECRET]);
+  // One entered without a secret doesn't keep the secret of the one before it.
+  expect((await useOwn(OWN)).body.ownSecret).toBe(false);
+  await signIn();
+  expect(fox.secrets.at(-1)).toBe(null);
+});
+
+it('says to enter the client secret when ChartFox refuses an ID without one', async () => {
+  const refused = async () => {
+    const { back, state } = await connect();
+    await fetch(`${back}?code=wrong&state=${state}`);
+    return (await view()).problem;
+  };
+  await useOwn(OWN);
+  expect(await refused()).toContain('If it has a client secret, enter that too.');
+  await useOwn(OWN, SECRET);
+  expect(await refused()).toContain('Check the client ID, the client secret and');
+});
+
+it('still reads the client ID and the sign-in that version 0.1.6 stored', async () => {
+  // The second is a number to JSON, and still a client ID.
+  for (const old of ['an-older-client-id', '12345']) {
+    await s.call('DELETE', '/api/chartfox');
+    const sealed = await pretendVault.seal(old);
+    writeFileSync(join(s.config.data, 'chartfox-app.json'), JSON.stringify({ sealed }));
+    expect(await view()).toMatchObject({ state: 'off', ownClient: true, ownSecret: false });
+    await signIn();
+    expect([fox.clients.at(-1), fox.secrets.at(-1)]).toEqual([old, null]);
+  }
+  const keys = JSON.stringify({ access: 'a0', refresh: fox.refresh, client: 'an-older-client-id' });
+  writeFileSync(
+    file(),
+    JSON.stringify({ name: 'A Pilot', until: 0, sealed: await pretendVault.seal(keys) }),
+  );
+  expect((await s.call('GET', '/api/chartfox/chart/1')).status).toBe(200);
+  expect([fox.clients.at(-1), fox.secrets.at(-1)]).toEqual(['an-older-client-id', null]);
+});
+
+it('writes and tells neither the client ID, its secret nor the keys', async () => {
   Object.assign(fox, { access: 'secret-access', refresh: 'secret-refresh' });
+  await useOwn(OWN, SECRET);
   await signIn();
   await viewing();
-  const secret = /my-own-client-id|secret-access|secret-refresh/;
+  const secret = /my-own-client|secret-access|secret-refresh/;
   expect(await kept()).toMatch(secret);
   for (const f of readdirSync(s.config.data, { recursive: true, withFileTypes: true }))
     if (f.isFile()) expect(readFileSync(join(f.parentPath, f.name), 'latin1')).not.toMatch(secret);
@@ -283,8 +347,9 @@ it('keeps the client ID when it disconnects, and signs out when that changes', a
   expect(existsSync(file())).toBe(false);
   await signIn();
   const gone = await s.call<ChartFoxView>('DELETE', '/api/chartfox/client');
-  expect(gone.body).toMatchObject({ state: 'no-client', ownClient: false });
+  expect(gone.body).toMatchObject({ state: 'no-client', ownClient: false, ownSecret: false });
   expect(existsSync(file())).toBe(false);
+  expect(existsSync(join(s.config.data, 'chartfox-app.json'))).toBe(false);
   process.env['CHARTFOX_CLIENT_ID'] = 'flight-studio-test';
 });
 
@@ -301,7 +366,10 @@ it('lets a paired device do all of it, with nobody at the PC', async () => {
     fox.challenge = u.searchParams.get('code_challenge') ?? '';
     return { page: u.href, state: u.searchParams.get('state') ?? '' };
   };
-  expect((await ask('PUT', '/client', { client: OWN })).body.ownClient).toBe(true);
+  expect((await ask('PUT', '/client', { client: OWN, secret: SECRET })).body).toMatchObject({
+    ownClient: true,
+    ownSecret: true,
+  });
   expect((await paste('http://127.0.0.1:4485/chartfox?code=x&state=y')).status).toBe(409);
 
   const { page, state } = await begin();
