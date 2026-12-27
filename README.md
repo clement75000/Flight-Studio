@@ -67,7 +67,7 @@ space; from another disk it is copied, and you are told how much before.
 ### Talk with Claude
 
 **Claude** in the top bar opens one panel: the changes that wait for you, the conversation, and the earlier ones, with what
-was asked, what Claude did, its answer and the cost. Hiding the panel doesn't stop the work. A reply can't run anything on your PC. When it changes the film, you get a proposal to accept or
+was asked, what Claude did, its answer and the cost. Hiding the panel doesn't stop the work. Claude can look things up on the web, and links the pages it used. Ask it to install a tool the app is missing (ffmpeg, the media skills, the sound recorder, music and the voice), and the app does that after its answer; Claude runs no commands of its own. When a reply changes the film, you get a proposal to accept or
 reject. Conversations are kept in the flight's folder, under `studio/chats`.
 
 Under **Settings**, **Your house style** says how your films should feel. Claude reads it before every cut, note and

@@ -142,6 +142,7 @@ c1 → c3
 
 See [the approach chart](https://example.com/madeira) and <b>no page of its own</b>.`;
 const pace = /slowly/i.test(words ?? '') ? 250 : 0;
+const reads = (args[args.indexOf('--tools') + 1] ?? '').split(',').includes('Read');
 const only = (tools) => {
   const has = args.includes('--tools') ? args[args.indexOf('--tools') + 1] : 'everything';
   if (has !== tools) throw new Error(`this request may use ${has}, not ${tools}`);
@@ -304,7 +305,7 @@ if (schema.includes('"want"') && schema.includes('"flown"')) {
   });
 } else if (schema.includes('"findings"')) {
   // Its findings hold changes too, so it is known before them.
-  if (args.includes('Read')) await tool('Read', { file_path: 'studio/sheets/_film-1.jpg' });
+  if (reads) await tool('Read', { file_path: 'studio/sheets/_film-1.jpg' });
   await answer({
     verdict: 'A clear little story. The middle needs one more view from outside.',
     findings: [
@@ -417,6 +418,26 @@ if (schema.includes('"want"') && schema.includes('"flown"')) {
     say: 'You like short taxis, and titles that say what is at stake.',
     style: 'Keep the taxi short.\nTitles say what is at stake.',
   });
+} else if (schema.includes('"setUp"') && /install/i.test(words ?? '')) {
+  // Also what is not missing, or not known: the app has to look for itself.
+  await answer({
+    say: 'The app installs **music and voice** now.',
+    ...(schema.includes('"ops"') ? { ops: [] } : {}),
+    setUp: [...(schema.match(/"(?:ffmpeg|skills|sound|music)"/g) ?? [])].map((id) =>
+      JSON.parse(id),
+    ),
+  });
+} else if (schema.includes('"setUp"') && !schema.includes('"ops"')) {
+  await answer({ say: reply, setUp: [] }, pace);
+} else if (words !== null && /on the web/i.test(words)) {
+  await tool('WebSearch', { query: 'Madeira airport wind limits' });
+  await tool('WebFetch', { url: 'https://example.com/madeira' });
+  const say = 'The wind limits are on [this page](https://example.com/madeira).';
+  if (schema) await answer({ say, ops: [] });
+  else {
+    await speak(say);
+    end(undefined, { result: say });
+  }
 } else if (schema.includes('"ops"') && /slowly|what is best/i.test(words ?? '')) {
   await answer({ say: reply, ops: [] }, pace);
 } else if (schema.includes('"ops"') && words !== null && !/shorter|title|change/i.test(words)) {
@@ -443,7 +464,7 @@ if (schema.includes('"want"') && schema.includes('"flown"')) {
     ],
   });
 } else if (words !== null) {
-  if (args.includes('Read')) await tool('Read', { file_path: 'studio/sheets/1.jpg' });
+  if (reads) await tool('Read', { file_path: 'studio/sheets/1.jpg' });
   await speak(reply, pace);
   end(undefined, { result: reply });
 } else {

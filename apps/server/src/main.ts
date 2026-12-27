@@ -16,6 +16,7 @@ import { Remote } from './remote';
 import { Storage } from './storage';
 import { Studio } from './studio';
 import { Usage } from './usage';
+import { install } from '@flight-studio/media';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env['FS_PORT'] ?? 4480);
@@ -115,6 +116,7 @@ const parts: Parts = {
   links,
   storage: new Storage(config, flights, jobs, recordings),
   chartFox,
+  install,
   web,
   version,
   origins,

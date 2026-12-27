@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { CHAT_TEXT, type ChatKind } from '@flight-studio/core';
 import { NEXT } from './chats';
 import { parse, type Parts } from './http';
+import { setUpAsked } from './setup';
 
 export type AskedKind = Exclude<ChatKind, 'plan' | 'question'>;
 /** What a button asks, as the user would say it: the whole request is kept beside it. */
@@ -49,7 +50,10 @@ export function chatRoutes(app: FastifyInstance, p: Parts): void {
     jobs.add(
       id,
       'chat',
-      (s) => chats.turn(id, chat, s, (t) => studio.reply(id, chat, chats, fresh, s, t)),
+      (s) =>
+        chats.turn(id, chat, s, async (t) => {
+          setUpAsked(p, await studio.reply(id, chat, chats, fresh, s, t), t);
+        }),
       chat,
     );
 

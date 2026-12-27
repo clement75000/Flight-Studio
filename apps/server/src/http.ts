@@ -38,7 +38,7 @@ import type { Recordings } from './recording';
 import type { Remote } from './remote';
 import { Refused, said } from './refused';
 import { checkRoom } from './room';
-import { setUp } from './setup';
+import { setUp, setUpAsked, type Installer } from './setup';
 import type { Storage } from './storage';
 import { storageRoutes } from './storage-routes';
 import { soundRoutes } from './sound-routes';
@@ -61,6 +61,7 @@ export interface Parts {
   readonly links: Links;
   readonly storage: Storage;
   readonly chartFox: ChartFox;
+  readonly install: Installer;
   readonly web: string;
   readonly version: string;
   readonly origins: readonly string[];
@@ -305,9 +306,9 @@ export async function appRoutes(
     links.again();
     return { ok: true };
   });
-  // Always the same packages, whoever asks: a paired device may ask for them too.
+  // Always the same programs and packages, whoever asks: a paired device may ask for them too.
   app.post('/api/setup/:part', (q) =>
-    setUp(config, jobs, parse(z.object({ part: z.enum(SETUPS) }), q.params).part),
+    setUp(p, parse(z.object({ part: z.enum(SETUPS) }), q.params).part),
   );
   liveRoutes(app, recordings, director, events);
   app.put('/api/settings', async (q) => {
@@ -439,7 +440,9 @@ export async function appRoutes(
   };
   const asked: Record<AskedKind, (id: string, w: string, s: S, t: Talk) => Promise<void>> = {
     cut: (id, w, s, t) => studio.firstCut(id, w, s, t),
-    note: (id, w, s, t) => studio.note(id, w, s, t),
+    note: async (id, w, s, t) => {
+      setUpAsked(p, await studio.note(id, w, s, t), t);
+    },
     critic: (id, _w, s, t) => studio.critic(id, s, t),
     style: (id, _w, s, t) => studio.learnStyle(id, s, t),
     music: (id, w, s, t) => studio.music(id, w, s, t),

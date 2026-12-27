@@ -1,5 +1,7 @@
 # 0021: The app sets up its own Python parts
 
+Changed by [0022](0022-chat-installs-and-browses.md): the chat may start it too, and Python is installed when there is none.
+
 The sound recorder, and music with the voice, need a few Python packages. They were set up by pasting a line into
 PowerShell. Now the check that says a part is missing has a **Set up** button.
 

@@ -35,9 +35,10 @@ it('builds a conversation from its lines', () => {
     end('done'),
     { ...ask, text: 'And the end?' },
     end('lost', 0.25),
+    { t: 'setup', at: 9, part: 'music' },
   );
   expect(v).toMatchObject({ title: 'Shorter taxi', at: 9, cost: 0.75, on: false, lost: true });
-  expect(v.count).toBe(10);
+  expect(v.count).toBe(11);
   expect(v.items.map((x) => [x.n, x.t])).toEqual([
     [1, 'ask'],
     [4, 'step'],
@@ -46,6 +47,7 @@ it('builds a conversation from its lines', () => {
     [7, 'end'],
     [8, 'ask'],
     [9, 'end'],
+    [10, 'setup'],
   ]);
   expect(v.items[0]).toMatchObject({ prompt: 2 });
   expect(view(open, ask, end('lost'), ask, session).lost).toBe(false);
@@ -88,6 +90,7 @@ it('never takes an option for a session, and keeps the end of a long transcript'
   for (const id of ['--dangerously-skip-permissions', '', 'a b', '../x', '-r'])
     expect(sessionSchema.safeParse({ id, totals: {} }).success, id).toBe(false);
   expect(chatLineSchema.safeParse({ t: 'open', at: 1, kind: 'shell' }).success).toBe(false);
+  expect(chatLineSchema.safeParse({ t: 'setup', at: 1, part: 'git' }).success).toBe(false);
   const v = view(open, ask, { t: 'say', at: 3, text: 'Yes' }, end('done'), {
     t: 'ask',
     at: 4,

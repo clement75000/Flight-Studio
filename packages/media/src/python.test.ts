@@ -79,6 +79,23 @@ it('says how to get Python when there is none', async () => {
   await expect(setUpPython(data, 'music', listen().step, start)).rejects.toThrow(/winget install/);
 });
 
+it.runIf(process.platform === 'win32')('installs Python first when there is none', async () => {
+  const { start } = pretend();
+  const { heard, step } = listen();
+  let there = false;
+  const none: typeof run = (command, args, o) => {
+    if (command === 'winget') {
+      expect(args).toContain('Python.Python.3.13');
+      there = true;
+      return Promise.resolve('');
+    }
+    return there ? start(command, args, o) : Promise.reject(new Failed('not found'));
+  };
+  await setUpPython(data, 'music', step, none);
+  expect(heard).toContain('Installing Python');
+  expect(readdirSync(data)).toEqual(['music-venv']);
+});
+
 it('tries the next Python when the packages are not made for the first', async () => {
   const { asked, start } = pretend();
   let pips = 0;

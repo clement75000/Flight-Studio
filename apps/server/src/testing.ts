@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import type { ChatEvent, FlightView, Job, LandingChoice } from '@flight-studio/core';
+import type { ChatEvent, FlightView, Job, LandingChoice, SetupId } from '@flight-studio/core';
 import { ChartFox } from './chartfox';
 import { Chats } from './chats';
 import { Config } from './config';
@@ -14,6 +14,7 @@ import { Landing } from './landing';
 import { Links } from './links';
 import { Recordings } from './recording';
 import { Remote } from './remote';
+import type { Installer } from './setup';
 import { Storage } from './storage';
 import { Studio } from './studio';
 import { Usage } from './usage';
@@ -36,6 +37,9 @@ export class TestServer {
   studio!: Studio;
   landing!: Landing;
   chartFox!: ChartFox;
+  /** What was asked to be installed. Nothing is: a test says what it does. */
+  readonly installed: SetupId[] = [];
+  install: Installer = () => Promise.resolve();
   parts!: Parts;
   /** What Claude does by itself after a recording. Off, so a test asks for what it is about. */
   byItself: LandingChoice = 'nothing';
@@ -122,6 +126,10 @@ export class TestServer {
       links: this.links,
       storage: new Storage(this.config, flights, this.jobs, this.recordings),
       chartFox,
+      install: (id, o) => {
+        this.installed.push(id);
+        return this.install(id, o);
+      },
       web: join(this.tmp, 'web'),
       version: 'test',
       origins: [`http://${HOST}`],
