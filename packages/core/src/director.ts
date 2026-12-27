@@ -86,7 +86,7 @@ const GAP: Record<Phase, number> = {
 export function autoHolds(s: Sample, seconds = 0): string | null {
   if (s.onGround)
     return s.brake && s.gs < 1 ? null : 'On the ground it waits for the parking brake.';
-  if (s.agl < AUTO_FLOOR) return 'It waits until you are above 1,500 ft.';
+  if (s.agl < AUTO_FLOOR) return 'It waits until you are 1,500 ft above the ground.';
   if (!s.autopilot) return 'It waits for the autopilot.';
   if (Math.abs(s.bank) > 35) return 'It waits for the turn to end.';
   // A descent must not carry the shot through the floor.
