@@ -30,7 +30,7 @@ built of 0.2 and 0.3 so far, which has not been checked in the simulator.
 
 **Still to check in the simulator**
 
-- [ ] A live recording of the game alone
+- [x] A live recording of the game alone
 - [ ] A live recording with Remote Cockpit paired
 - [ ] Which capture method freezes less, `ddagrab` or `gfxcapture`
 
@@ -54,9 +54,9 @@ the camera, never a flight control.
 **Still to check in the simulator**
 
 - [ ] A flight in Suggest, then one in Auto
-- [ ] The autopilot is read correctly on the FlyByWire A32NX
+- [x] The autopilot is read correctly on the FlyByWire A32NX
 - [ ] The remote on a real phone or tablet
-- [ ] The connections button, with the simulator started and closed while the app is open
+- [x] The connections button, with the simulator started and closed while the app is open
 
 **Done when** a real flight was filmed in Suggest and in Auto, Auto never moved the camera outside its limits, and the
 autopilot was read correctly on the FlyByWire A32NX.
