@@ -1,10 +1,11 @@
 import { memo, useState, type ReactNode } from 'react';
-import type { ChatItem, SetupId } from '@flight-studio/core';
+import { Link } from 'react-router';
+import type { ChatItem, Permit, SetupId } from '@flight-studio/core';
 import { useAppState, useFlight } from '../shared/api';
 import { copyText } from '../shared/copy';
 import { dollars } from '../shared/format';
-import { errorText, Key, SetUp } from '../shared/ui';
-import { requestText } from './data';
+import { errorText, Key, SetUp, Trouble } from '../shared/ui';
+import { requestText, usePermit } from './data';
 import { Markdown } from './Markdown';
 import { useClaude } from './state';
 
@@ -27,10 +28,13 @@ export const Items = memo(function Items({
   flight,
   chat,
   items,
+  on,
 }: {
   flight: string;
   chat: string;
   items: readonly ChatItem[];
+  /** Claude is at work in it. */
+  on: boolean;
 }) {
   return grouped(items).map((x): ReactNode => {
     switch (x.t) {
@@ -44,6 +48,14 @@ export const Items = memo(function Items({
         return <Offer key={x.n} flight={flight} changes={x.changes} />;
       case 'setup':
         return <Part key={x.n} id={x.part} />;
+      case 'permit':
+        return x.how === null && on ? (
+          <Question key={x.n} flight={flight} chat={chat} x={x} />
+        ) : (
+          <p key={x.n} className="chat-answered quiet">
+            {ANSWERED[x.how ?? 'gone']} <span className="wrap">{x.detail}</span>
+          </p>
+        );
       case 'end':
         return <End key={x.n} x={x} />;
     }
@@ -168,6 +180,46 @@ function Part({ id }: { id: SetupId }) {
       </p>
       <SetUp check={check} />
     </div>
+  );
+}
+
+const ANSWERED = {
+  once: 'You allowed it:',
+  answer: 'You allowed this and more like it, for that answer:',
+  refused: 'You refused:',
+  late: 'No answer in 5 minutes, so it was refused:',
+  gone: 'It ended before you answered:',
+} as const;
+
+/** Claude waits for a yes or a no. All of what it wants is shown, so nothing is allowed unseen. */
+function Question({ flight, chat, x }: { flight: string; chat: string; x: Of<'permit'> }) {
+  const permit = usePermit(flight, chat);
+  const key = (how: Permit, words: string, look?: 'quiet') => (
+    <Key
+      {...(look ? { look } : {})}
+      disabled={permit.isPending || permit.isSuccess}
+      onClick={() => {
+        permit.mutate({ question: x.id, how });
+      }}
+    >
+      {words}
+    </Key>
+  );
+  return (
+    <section className="chat-question" aria-label="Claude asks you">
+      <strong>{x.text}</strong>
+      <code>{x.detail}</code>
+      {permit.error && <Trouble>{errorText(permit.error)}</Trouble>}
+      <div className="row">
+        {key('once', 'Allow')}
+        {key('refused', 'Refuse')}
+        {key('answer', 'Allow until it has answered', 'quiet')}
+      </div>
+      <p className="quiet">
+        Without an answer in 5 minutes, Claude goes on without it. What you usually allow is set
+        under <Link to="/settings#may">Settings</Link>.
+      </p>
+    </section>
   );
 }
 

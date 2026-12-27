@@ -254,3 +254,49 @@ test('shows how a part that was asked for is installed', async ({ page }) => {
   await expect(part).toContainText('Music and voice is installed.');
   await expect(part.getByRole('button')).toHaveCount(0);
 });
+
+test('asks before Claude reads the files of the flight', async ({ page }) => {
+  await open(page);
+  await tab(page, 'Earlier').click();
+  await page.getByRole('button', { name: 'Start a new conversation' }).click();
+  await page.getByLabel('Tell Claude what to change').fill('What do the logs say?');
+  await page.getByLabel('Tell Claude what to change').press('Control+Enter');
+  const card = page.getByRole('region', { name: 'Claude asks you' });
+  await expect(card).toContainText('Claude wants to read a file of this flight');
+  await expect(card).toContainText('edl.json');
+  await expect(claude(page).getByRole('status').first()).toHaveText('Claude asks you something');
+  await expect(page.getByRole('button', { name: 'Claude asks you something' })).toBeVisible();
+  await shot(page, 'asks');
+  await card.getByRole('button', { name: 'Allow', exact: true }).click();
+  await expect(card).toContainText('touchdown');
+  await expect(claude(page).getByText('You allowed it: edl.json')).toBeVisible();
+
+  // It waits on a phone too, also after the page was opened anew.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await open(page);
+  await page.locator('#claude-key').click();
+  if (await tab(page, /^Chat/).isVisible()) await tab(page, /^Chat/).click();
+  await expect(card).toContainText('touchdown');
+  await card.scrollIntoViewIfNeeded();
+  for (const key of await card.getByRole('button').all())
+    expect((await key.boundingBox())?.height).toBeGreaterThanOrEqual(43.5);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+  ).toBeLessThanOrEqual(0);
+  await shot(page, 'asks-phone');
+  await card.getByRole('button', { name: 'Refuse' }).click();
+  await expect(claude(page).getByText('You refused: touchdown')).toBeVisible();
+  await expect(claude(page).getByText(/Grep was not allowed/)).toBeVisible();
+
+  // Off: it isn't asked for any more.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/settings#may');
+  const files = page.getByRole('group', { name: 'Read the files of the flight' });
+  await expect(files.getByRole('radio', { name: /^Ask me/ })).toBeChecked();
+  await shot(page, 'may');
+  await files.getByText('Off', { exact: true }).click();
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.locator('.foot-bar').getByText('Settings saved')).toBeVisible();
+  await page.reload();
+  await expect(files.getByRole('radio', { name: /^Off/ })).toBeChecked();
+});

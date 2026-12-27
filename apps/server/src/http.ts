@@ -297,6 +297,7 @@ export async function appRoutes(
     recording: recordings.now,
     marks: recordings.marks,
     jobs: jobs.list,
+    asks: chats.asks,
     mock: config.mock,
     director: director.view,
     plan: studio.nextPlan(),

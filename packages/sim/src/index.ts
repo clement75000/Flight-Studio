@@ -47,8 +47,13 @@ const TELEMETRY = 1;
 const TITLE = 2;
 const FBW = 3;
 const MODEL = 4;
-/** FlyByWire's aircraft fly on their own autopilot: the simulator's `AUTOPILOT MASTER` says nothing about it. */
-const FBW_VARS = ['L:A32NX_AUTOPILOT_1_ACTIVE', 'L:A32NX_AUTOPILOT_2_ACTIVE'];
+/** FlyByWire's aircraft have an autopilot and a parking brake of their own: the simulator's `AUTOPILOT MASTER` and
+ * `BRAKE PARKING POSITION` say nothing about them. The brake comes last. */
+const FBW_VARS = [
+  'L:A32NX_AUTOPILOT_1_ACTIVE',
+  'L:A32NX_AUTOPILOT_2_ACTIVE',
+  'L:A32NX_PARK_BRAKE_LEVER_POS',
+];
 /** By type, not by name: a livery's title seldom says FlyByWire. The default A320neo is caught too, and then
  * reads as flown by hand, which only makes Auto wait. */
 const MAYBE_FBW = /A32NX|A380|A320|A20N|A388|FlyByWire|FBW/i;
@@ -58,6 +63,11 @@ export function autopilotOn(o: { name: string; master: boolean; fbw: boolean | n
   // The variables outlive the aircraft: after a change to another one, they still tell of the last.
   return MAYBE_FBW.test(o.name) ? o.fbw === true : o.name !== '' && o.master;
 }
+
+/** Whether the parking brake is set. The default A320neo has only the simulator's own, FlyByWire's leaves that at 0:
+ * on an aircraft that may be either, one of the two is enough. */
+export const brakeSet = (o: { name: string; own: boolean; fbw: boolean | null }): boolean =>
+  o.own || (MAYBE_FBW.test(o.name) && o.fbw === true);
 
 /** The order of VARS, as a sample. SimConnect's pitch and bank are positive down and left: turned round. */
 export function toSample(v: readonly number[], at: number): Sample {
@@ -130,7 +140,11 @@ export function watchSimulator(name: string, l: SimListener): { stop: () => void
       // On their own: a variable the simulator refuses must not shift the others.
       for (const v of FBW_VARS)
         handle.addToDataDefinition(FBW, v, 'number', SimConnectDataType.FLOAT64);
-      const plane = { title: '', model: '', fbw: null as boolean | null };
+      const plane = {
+        title: '',
+        model: '',
+        fbw: null as { autopilot: boolean; brake: boolean } | null,
+      };
       handle.on('simObjectData', (r) => {
         if (r.requestID === TELEMETRY) {
           const s = toSample(
@@ -140,11 +154,18 @@ export function watchSimulator(name: string, l: SimListener): { stop: () => void
           const name = plane.title && `${plane.title} ${plane.model}`;
           l.onSample({
             ...s,
-            autopilot: autopilotOn({ name, master: s.autopilot, fbw: plane.fbw }),
+            autopilot: autopilotOn({
+              name,
+              master: s.autopilot,
+              fbw: plane.fbw?.autopilot ?? null,
+            }),
+            brake: brakeSet({ name, own: s.brake, fbw: plane.fbw?.brake ?? null }),
           });
         } else if (r.requestID === FBW) {
-          if (r.data.remaining() >= 8 * FBW_VARS.length)
-            plane.fbw = FBW_VARS.map(() => r.data.readFloat64()).some((v) => v > 0.5);
+          if (r.data.remaining() >= 8 * FBW_VARS.length) {
+            const [ap1, ap2, brake] = FBW_VARS.map(() => r.data.readFloat64() > 0.5);
+            plane.fbw = { autopilot: ap1 === true || ap2 === true, brake: brake === true };
+          }
         } else if (r.requestID === MODEL) plane.model = r.data.readString256();
         else if (r.requestID === TITLE) {
           plane.title = r.data.readString256();

@@ -210,3 +210,21 @@ it('takes one off the list and keeps its files', async () => {
   expect(existsSync(join(dir, 'assets', 'plain', 'lppt-ground.png'))).toBe(true);
   expect((await s.call('DELETE', url('/lppt-ground'))).status).toBe(404);
 });
+
+it('looks for none when Claude may not use the web, and says what to do', async () => {
+  const { may } = s.config.settings;
+  s.config.save({ may: { ...may, web: 'off' } });
+  try {
+    expect((await s.run(id, 'charts')).error).toBe('');
+    expect(asked().some((a) => a.args.includes('WebSearch,WebFetch'))).toBe(false);
+    expect((await view()).missing).toContainEqual({
+      kind: 'departure-ground',
+      why: expect.stringContaining('Turn it on under Settings') as string,
+    });
+  } finally {
+    s.config.save({ may });
+  }
+  // Turned on again, it is looked for again.
+  expect((await s.run(id, 'charts')).error).toBe('');
+  expect((await view()).list.some((c) => c.kind === 'departure-ground')).toBe(true);
+}, 60_000);

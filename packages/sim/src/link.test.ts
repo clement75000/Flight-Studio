@@ -14,6 +14,8 @@ class Handle extends EventEmitter {
   requestClientData() {}
   mapClientDataNameToID() {}
   addToClientDataDefinition() {}
+  addToDataDefinition() {}
+  requestDataOnSimObject() {}
 }
 const open = vi.hoisted(() => vi.fn());
 vi.mock('node-simconnect', () => ({
@@ -22,10 +24,15 @@ vi.mock('node-simconnect', () => ({
     Protocol: { KittyHawk: 4 },
     ClientDataPeriod: { ON_SET: 3 },
     ClientDataRequestFlag: { CLIENT_DATA_REQUEST_FLAG_DEFAULT: 0 },
+    DataRequestFlag: {},
+    SimConnectConstants: {},
+    SimConnectDataType: {},
+    SimConnectPeriod: {},
   },
 }));
 const { linkCamera } = await import('./shot-director');
 const { isClosing, makeReach } = await import('./reach');
+const { watchSimulator } = await import('./index');
 
 const seen: boolean[] = [];
 const onLink = (up: boolean) => {
@@ -101,4 +108,36 @@ it('looks for a simulator that is not running in the cheapest way', async () => 
   cfg('nothing useful');
   expect(await reach(64_000)).toBe('never');
   rmSync(dir, { recursive: true });
+});
+
+it("reads the autopilot and the parking brake of FlyByWire's A320 from its own variables", async () => {
+  const handle = new Handle();
+  open.mockResolvedValue({ handle });
+  const got: string[] = [];
+  const w = watchSimulator('test', {
+    onSample: (s) => got.push(`${s.autopilot ? 'AP' : '-'} ${s.brake ? 'brake' : '-'}`),
+    onAircraft: () => {},
+    onLink: () => {},
+  });
+  await wait(0);
+  const numbers = (requestID: number, ...v: number[]) => {
+    const left = [...v];
+    const data = { readFloat64: () => left.shift(), remaining: () => left.length * 8 };
+    handle.emit('simObjectData', { requestID, data });
+  };
+  const text = (requestID: number, t: string) =>
+    handle.emit('simObjectData', { requestID, data: { readString256: () => t } });
+  // As seen in the simulator: its own autopilot and brake stay at 0.
+  const look = () => {
+    numbers(1, ...Array<number>(19).fill(0));
+  };
+  text(2, 'Airbus A320 Neo Air France F-GITK');
+  text(4, 'A20N');
+  look();
+  numbers(3, 0, 0, 1);
+  look();
+  numbers(3, 0, 1, 0);
+  look();
+  expect(got).toEqual(['- -', '- brake', 'AP -']);
+  w.stop();
 });

@@ -1,23 +1,7 @@
 import { z } from 'zod';
 import { SETUPS, type SetupId } from './api';
+import { ABILITIES, CHAT_KINDS, PERMITS, type Ability, type ChatKind, type Permit } from './may';
 
-/** A conversation with Claude, kept in the flight's folder as one JSON line per thing that happened. */
-export const CHAT_KINDS = [
-  'plan',
-  'cut',
-  'note',
-  'critic',
-  'publish',
-  'question',
-  'style',
-  'music',
-  'narrate',
-  'effects',
-  'shorts',
-  'highlight',
-  'charts',
-] as const;
-export type ChatKind = (typeof CHAT_KINDS)[number];
 /** Conversations whose replies may propose changes to the film. */
 export const mayPropose = (k: ChatKind): boolean =>
   k === 'cut' || k === 'note' || k === 'critic' || k === 'question';
@@ -39,6 +23,7 @@ export const sessionSchema = z.object({
   id: z.string().regex(/^[A-Za-z0-9][\w-]{0,79}$/),
   totals,
 });
+/** A conversation with Claude, kept in the flight's folder as one JSON line per thing that happened. */
 export const chatLineSchema = z.discriminatedUnion('t', [
   /** `home`: the folder Claude Code knows the session by. A shot plan is made before its flight exists. */
   z.object({
@@ -56,6 +41,16 @@ export const chatLineSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('offer'), at, changes: z.number() }),
   /** The pilot asked for a missing part, and the app installs it. */
   z.object({ t: z.literal('setup'), at, part: z.enum(SETUPS) }),
+  /** Claude asks whether it may do something, and what the pilot said. `late`: nothing, for too long. */
+  z.object({
+    t: z.literal('permit'),
+    at,
+    id: z.string(),
+    ability: z.enum(ABILITIES),
+    text: z.string(),
+    detail: z.string(),
+  }),
+  z.object({ t: z.literal('permitted'), at, id: z.string(), how: z.enum([...PERMITS, 'late']) }),
   z.object({
     t: z.literal('end'),
     at,
@@ -79,6 +74,15 @@ export type ChatItem = { readonly n: number; readonly at: number } & (
   | { readonly t: 'step'; readonly text: string; readonly detail: string }
   | { readonly t: 'offer'; readonly changes: number }
   | { readonly t: 'setup'; readonly part: SetupId }
+  | {
+      readonly t: 'permit';
+      readonly id: string;
+      readonly ability: Ability;
+      readonly text: string;
+      readonly detail: string;
+      /** Null until it is answered. */
+      readonly how: Permit | 'late' | null;
+    }
   | {
       readonly t: 'end';
       readonly state: 'done' | 'failed' | 'stopped' | 'lost';
@@ -137,6 +141,15 @@ export function addLine(v: ChatView, line: ChatLine): ChatView {
     case 'offer':
     case 'setup':
       return add({ n, ...line });
+    case 'permit':
+      return add({ n, how: null, ...line });
+    case 'permitted':
+      return {
+        ...next,
+        items: v.items.map((x) =>
+          x.t === 'permit' && x.id === line.id ? { ...x, how: line.how } : x,
+        ),
+      };
     case 'end':
       return {
         ...add({ n, ...line }),

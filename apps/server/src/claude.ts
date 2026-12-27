@@ -2,9 +2,17 @@ import { execFile, spawn } from 'node:child_process';
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
-import { fieldSoFar, type SetupId, type SpentRow } from '@flight-studio/core';
+import {
+  fieldSoFar,
+  thinkingFor,
+  type ChatKind,
+  type SetupId,
+  type SpentRow,
+  type Thinking,
+} from '@flight-studio/core';
 import { killTree, probeOf, type Step } from '@flight-studio/media';
 import type { Config } from './config';
+import { GATE_TOOL, openGate, type AskUser, type Decide, type Gate } from './gate';
 import { Refused } from './refused';
 import { keepLimits } from './usage';
 
@@ -25,6 +33,8 @@ const PUBLISH_TOOLS = [
   'Write',
 ];
 const STALL_MS = 15 * 60_000;
+/** How long Claude waits for a yes or a no. The queue and the next recording wait with it, so not for ever. */
+export const PATIENCE_MS = 5 * 60_000;
 
 const usageRow = z.object({
   inputTokens: z.number().default(0),
@@ -77,13 +87,17 @@ type Usage = Record<string, z.infer<typeof usageRow>>;
 
 export interface Ask {
   readonly flight: string;
+  /** Its model and effort are chosen under Settings. */
+  readonly kind: ChatKind;
   readonly what: string;
   readonly text: string;
   /**
    * `none`: words only. `look`: may read this flight's contact sheets. `web`: may search and read the web, and has
-   * no files and no commands. `talk`: both of these. `publish`: may run the studio skill.
+   * no files and no commands. `talk`: what `gate` allows, each time it is used (ADR 0023). `publish`: may run the studio skill.
    */
   readonly may: 'none' | 'look' | 'web' | 'talk' | 'publish';
+  /** The tools of a conversation, and who says yes or no to each use of one. */
+  readonly gate?: { readonly tools: readonly string[]; readonly decide: Decide };
   /** Works without ffmpeg and the skills, so that Claude can be asked to install them. */
   readonly bare?: boolean;
   /** Whose colours and profile the studio scripts use. */
@@ -108,6 +122,8 @@ export interface Talk {
   again(text: string): void;
   /** Changes to the film that wait for the user. */
   offer(changes: number): void;
+  /** Asks the user whether Claude may do something, and waits for the answer. */
+  ask: AskUser;
   /** A missing part that the app installs now. */
   setUp(part: SetupId): void;
   spent(cost: number, tokens: number): void;
@@ -149,8 +165,8 @@ export function spentSince(now: Usage, before: Usage): Omit<SpentRow, 'what' | '
 }
 
 export function argsFor(
-  a: Pick<Ask, 'may' | 'schema' | 'session'>,
-  o: { model: string; cap: number | null; plugin: string; partial?: boolean },
+  a: Pick<Ask, 'may' | 'gate' | 'schema' | 'session'>,
+  o: Thinking & { cap: number | null; plugin: string; partial?: boolean; servers?: string },
 ): string[] {
   // Nothing of the user's own setup (hooks, servers, settings) runs in the studio's requests.
   const args = [
@@ -167,13 +183,14 @@ export function argsFor(
   if (a.may === 'look') args.push('--tools', 'Read', '--allowedTools', 'Read(./studio/sheets/**)');
   if (a.may === 'web')
     args.push('--tools', 'WebSearch,WebFetch', '--allowedTools', 'WebSearch,WebFetch');
-  if (a.may === 'talk')
-    args.push(
-      '--tools',
-      'Read,WebSearch,WebFetch',
-      '--allowedTools',
-      'Read(./studio/sheets/**),WebSearch,WebFetch',
-    );
+  if (a.may === 'talk') {
+    const tools = a.gate?.tools ?? [];
+    args.push('--tools', tools.join(','));
+    // Reading in the folder needs no permission of its own, so every use is made to ask. With nobody to ask: no.
+    if (tools.length) args.push('--settings', JSON.stringify({ permissions: { ask: tools } }));
+    if (tools.length && o.servers)
+      args.push('--mcp-config', o.servers, '--permission-prompt-tool', GATE_TOOL);
+  }
   if (a.may === 'publish')
     args.push(
       '--permission-mode',
@@ -190,6 +207,7 @@ export function argsFor(
   }
   if (a.session?.id) args.push('--resume', a.session.id);
   if (o.model) args.push('--model', o.model);
+  if (o.effort) args.push('--effort', o.effort);
   if (o.cap) args.push('--max-budget-usd', String(o.cap));
   return args;
 }
@@ -204,7 +222,17 @@ export function stepOf(b: Block): { text: string; detail: string } | null {
   const file = of('file_path').split(/[\\/]/).at(-1) ?? '';
   switch (b.name) {
     case 'Read':
-      return { text: 'Claude is looking at the footage', detail: file };
+      return {
+        text: /\.(jpe?g|png)$/i.test(file)
+          ? 'Claude is looking at the footage'
+          : 'Claude is reading a file of the flight',
+        detail: file,
+      };
+    case 'Grep':
+      return {
+        text: 'Claude is searching the files of the flight',
+        detail: of('pattern').slice(0, 400),
+      };
     case 'Bash':
       return {
         text: of('description').slice(0, 120) || 'Claude is running a command',
@@ -311,17 +339,31 @@ let partial = true;
 
 /** Asks Claude through Claude Code, with the user's own account. */
 export async function ask(config: Config, dir: string, a: Ask): Promise<Answer> {
+  const gate = a.gate?.tools.length ? await openGate(a.gate.decide, PATIENCE_MS) : null;
+  try {
+    return await run(config, dir, a, gate);
+  } finally {
+    gate?.close();
+  }
+}
+async function run(config: Config, dir: string, a: Ask, gate: Gate | null): Promise<Answer> {
   const [program = '', ...before] = config.claude;
-  const { model, cap } = config.settings;
+  const { cap } = config.settings;
+  const thinking = thinkingFor(config.settings, a.kind);
   const { ffmpeg, skills } = a.bare ? config.have : config.tools;
   const args = [
     ...before,
-    ...argsFor(a, { model, cap, plugin: skills ? dirname(skills) : '', partial }),
+    ...argsFor(a, {
+      ...{ ...thinking, cap, plugin: skills ? dirname(skills) : '', partial },
+      ...(gate ? { servers: gate.servers } : {}),
+    }),
   ];
   const env: NodeJS.ProcessEnv = {
     ...claudeEnv(),
     ...(ffmpeg ? { FFMPEG: ffmpeg, FFPROBE: probeOf(ffmpeg) } : {}),
     ...(a.product ? { MEDIA_PRODUCT: a.product } : {}),
+    // Claude Code would give up on a question after five minutes without a word.
+    ...(gate ? { CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT: '0' } : {}),
   };
   const book = join(a.book ?? dir, 'studio');
   mkdirSync(dir, { recursive: true });
@@ -393,8 +435,12 @@ export async function ask(config: Config, dir: string, a: Ask): Promise<Answer> 
   );
   if (!result && partial && /unknown option.*include-partial-messages/i.test(words)) {
     partial = false;
-    return ask(config, dir, a);
+    return run(config, dir, a, gate);
   }
+  if (!result && /unknown option.*--effort/i.test(words))
+    throw new Error(
+      'Your Claude Code is too old to set the effort. Update it, or choose “Claude Code’s own choice” for the effort under Settings.',
+    );
   const text = typeof result?.result === 'string' ? result.result : '';
   if (
     a.session &&

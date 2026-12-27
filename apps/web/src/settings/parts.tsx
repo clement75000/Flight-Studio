@@ -1,24 +1,18 @@
 import { Link } from 'react-router';
-import { MODELS, STYLE_TEXT } from '@flight-studio/core';
+import { STYLE_TEXT } from '@flight-studio/core';
 import { Choice } from '../shared/Choice';
 import { Field, Panel } from '../shared/ui';
 import { Usual } from '../usage/Usual';
 import type { Saved } from './draft';
 import { LANDING } from './landing';
+import { Abilities } from './Abilities';
+import { Thinking } from './Thinking';
 import { Icon } from '../shared/Icon';
 
 export interface PartProps {
   s: Saved;
   put: <K extends keyof Saved>(k: K, v: Saved[K]) => void;
 }
-
-const MODEL: Record<(typeof MODELS)[number], string> = {
-  '': 'Claude Code’s own choice',
-  opus: 'Opus',
-  sonnet: 'Sonnet (costs less)',
-  haiku: 'Haiku (costs least)',
-  fable: 'Fable (most capable, costs most)',
-};
 
 export const ClaudePart = ({ s, put }: PartProps) => (
   <>
@@ -36,8 +30,8 @@ export const ClaudePart = ({ s, put }: PartProps) => (
       <label className="tick">
         <input
           type="checkbox"
-          checked={s.charts && s.landing !== 'nothing'}
-          disabled={s.landing === 'nothing'}
+          checked={s.charts && s.landing !== 'nothing' && s.may.web !== 'off'}
+          disabled={s.landing === 'nothing' || s.may.web === 'off'}
           onChange={(e) => {
             put('charts', e.target.checked);
           }}
@@ -46,7 +40,7 @@ export const ClaudePart = ({ s, put }: PartProps) => (
           <strong>Find the charts of the flight first</strong>
           <span className="quiet">
             The official ones, from gate to gate, with your route drawn on them. They go into the
-            first cut.
+            first cut.{s.may.web === 'off' && ' This needs the web, which is off for Claude.'}
           </span>
         </span>
       </label>
@@ -74,22 +68,9 @@ export const ClaudePart = ({ s, put }: PartProps) => (
           placeholder="Short taxi, whole landings. Titles in few words."
         />
       </Field>
-      <Field label="Model">
-        <select
-          value={s.model}
-          onChange={(e) => {
-            const m = MODELS.find((x) => x === e.target.value);
-            if (m !== undefined) put('model', m);
-          }}
-        >
-          {MODELS.map((m) => (
-            <option key={m} value={m}>
-              {MODEL[m]}
-            </option>
-          ))}
-        </select>
-      </Field>
+      <Thinking s={s} put={put} />
     </Panel>
+    <Abilities s={s} put={put} />
     <Panel icon="gauge" title="Spending" id="spending">
       <div className="fields">
         <Field

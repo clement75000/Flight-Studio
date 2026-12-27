@@ -1,6 +1,7 @@
 # 0007: Conversations are kept with the flight, and a reply gets words, not tools
 
 Changed by [0022](0022-chat-installs-and-browses.md): a reply may also read the web, and name a missing part to install.
+Changed by [0023](0023-what-claude-may-do.md): the user chooses that, and may let it read the files of the flight.
 
 Each request to Claude is a conversation the user can read and answer: `studio/chats/<id>.jsonl` in the flight's folder.
 One line is written for each thing that happens: what was asked, the whole request, Claude's words and steps, the Claude

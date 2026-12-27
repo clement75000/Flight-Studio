@@ -178,6 +178,7 @@ function Now({ v }: { v: ChatView }) {
 
 /** Tells a screen reader when something begins or ends, not every word. */
 function Announce({ v, waiting }: { v: ChatView; waiting: boolean }) {
+  const asks = v.on && v.items.some((x) => x.t === 'permit' && x.how === null);
   const [was, setWas] = useState(v.on);
   const [said, setSaid] = useState('');
   if (was !== v.on) {
@@ -195,7 +196,7 @@ function Announce({ v, waiting }: { v: ChatView; waiting: boolean }) {
   }
   return (
     <p className="only-spoken" role="status">
-      {v.on && waiting ? 'Waiting for its turn' : said}
+      {asks ? 'Claude asks you something' : v.on && waiting ? 'Waiting for its turn' : said}
     </p>
   );
 }

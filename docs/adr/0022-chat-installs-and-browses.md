@@ -1,5 +1,7 @@
 # 0022: The chat can look things up and install what is missing
 
+Both can be turned off, or made to ask first, since [0023](0023-what-claude-may-do.md).
+
 Replies to Claude had words and the contact sheets only ([0007](0007-conversations.md)), and Python came from outside
 ([0021](0021-setting-up-python-parts.md)). Asked to install a missing tool, or about an airport's wind limits, Claude could
 only say that it couldn't. Both are changed here; the rest of those decisions holds.

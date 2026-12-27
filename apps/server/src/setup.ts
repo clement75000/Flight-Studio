@@ -30,11 +30,11 @@ export function setUp({ config, jobs, install }: Needs, id: SetupId): Job {
   });
 }
 
-/** Installs what the pilot asked for in a conversation, which shows how it goes. */
+/** Installs what the pilot asked for in a conversation, which shows how it goes. Set to ask first, it shows the key. */
 export function setUpAsked(needs: Needs, parts: readonly SetupId[], talk: Talk): void {
   for (const id of parts) {
     try {
-      setUp(needs, id);
+      if (needs.config.settings.may.install === 'on') setUp(needs, id);
     } catch (e) {
       // It is there by now, or on its way: the conversation shows which.
       if (!(e instanceof Refused)) throw e;

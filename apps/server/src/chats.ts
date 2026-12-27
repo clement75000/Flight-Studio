@@ -5,14 +5,16 @@ import {
   chatLineSchema,
   readChat,
   sessionSchema,
+  type Ability,
   type ChatEvent,
   type ChatKind,
   type ChatLine,
   type ChatSummary,
   type ChatView,
+  type Permit,
 } from '@flight-studio/core';
 import type { Step } from '@flight-studio/media';
-import { SessionGone, type Session, type Talk } from './claude';
+import { PATIENCE_MS, SessionGone, type Session, type Talk } from './claude';
 import type { Config } from './config';
 import { readLines, type Flights } from './flights';
 import { Refused, said } from './refused';
@@ -41,9 +43,21 @@ interface Live {
   timer: ReturnType<typeof setTimeout> | null;
 }
 
+/** A question of Claude's that waits for the user. */
+interface Question {
+  readonly flight: string;
+  readonly chat: string;
+  readonly ability: Ability;
+  /** Null: nobody waits for it any more, so nothing is written down. */
+  readonly answer: (how: Permit | 'late' | null) => void;
+}
+
 /** The conversations with Claude, one file each in the flight's `studio/chats`. */
 export class Chats {
   private readonly live = new Map<string, Live>();
+  private readonly questions = new Map<string, Question>();
+  /** How long a question waits. */
+  patience = PATIENCE_MS;
   constructor(
     private readonly config: Config,
     private readonly flights: Flights,
@@ -169,6 +183,22 @@ export class Chats {
     l.sent = l.partial.length;
   }
 
+  /** The conversation in which Claude waits for a yes or a no. */
+  get asks(): { flight: string; chat: string } | null {
+    const [q] = this.questions.values();
+    return q ? { flight: q.flight, chat: q.chat } : null;
+  }
+  /** What the user says to it. "Until it has answered" counts for all like it that wait. */
+  permit(flight: string, chat: string, id: string, how: Permit): void {
+    const q = this.questions.get(id);
+    if (!q || q.flight !== flight || q.chat !== chat)
+      throw new Refused(409, 'Claude no longer waits for this answer.');
+    if (how === 'answer')
+      for (const x of [...this.questions.values()])
+        if (x.chat === chat && x.ability === q.ability) x.answer(how);
+    q.answer(how);
+  }
+
   /** Does the work of one turn and writes down how it went. The work's own error is passed on. */
   async turn(
     flight: string,
@@ -218,6 +248,28 @@ export class Chats {
       offer: (changes) => {
         add({ t: 'offer', ...now(), changes });
       },
+      ask: (ability, text, detail) =>
+        new Promise((done) => {
+          // Stopped, and not gone yet: nobody is asked any more.
+          if (step.signal.aborted) {
+            done('refused');
+            return;
+          }
+          const question = randomUUID();
+          const answer = (how: Permit | 'late' | null) => {
+            clearTimeout(timer);
+            if (!this.questions.delete(question)) return;
+            if (how) {
+              add({ t: 'permitted', ...now(), id: question, how });
+              if (!this.asks) step.say('Claude is thinking', null);
+            }
+            done(how ?? 'refused');
+          };
+          const timer = setTimeout(answer, this.patience, 'late');
+          this.questions.set(question, { flight, chat: id, ability, answer });
+          add({ t: 'permit', ...now(), id: question, ability, text, detail });
+          step.say('Claude asks you something', null);
+        }),
       setUp: (part) => {
         add({ t: 'setup', ...now(), part });
       },
@@ -225,6 +277,10 @@ export class Chats {
         cost += c;
         tokens += t;
       },
+    };
+    /** Nobody waits for these any more. */
+    const drop = () => {
+      for (const q of [...this.questions.values()]) if (q.chat === id) q.answer(null);
     };
     const end = (state: 'done' | 'failed' | 'stopped' | 'lost', error = '') => {
       const written = this.live.get(id)?.partial.trim();
@@ -234,6 +290,7 @@ export class Chats {
       if (timer) clearTimeout(timer);
       this.live.delete(id);
     };
+    step.signal.addEventListener('abort', drop, { once: true });
     try {
       await work(talk);
       end('done');
@@ -241,6 +298,9 @@ export class Chats {
       if (step.signal.aborted) end('stopped');
       else end(e instanceof SessionGone ? 'lost' : 'failed', said(e));
       throw e;
+    } finally {
+      step.signal.removeEventListener('abort', drop);
+      drop();
     }
   }
 }
