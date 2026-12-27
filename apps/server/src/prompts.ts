@@ -450,6 +450,8 @@ export interface Allowed {
   /** The texts of the flight, when Claude may read them. */
   readonly files: readonly { readonly file: string; readonly kb: number }[];
 }
+const CHARTS =
+  'Charts that the pilot saves in the folder assets/charts of this flight are taken in by the app by itself: it finds out which charts they are and draws the route on them, on the Charts page. The pilot need not tell you their names.';
 const allowedText = ({ may, parts, files }: Allowed): string =>
   [
     may.web === 'off'
@@ -463,6 +465,7 @@ const allowedText = ({ may, parts, files }: Allowed): string =>
     may.web === 'ask' || (files.length > 0 && may.flight === 'ask')
       ? 'The pilot is asked before you may use some of this. Ask for little. When they refuse, answer with what you have, say what you could not look at, and don’t try it again.'
       : '',
+    CHARTS,
     partsText(parts, may.install === 'ask'),
   ]
     .filter(Boolean)

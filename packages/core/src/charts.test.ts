@@ -266,3 +266,28 @@ describe('matching a list of charts', () => {
     ]);
   });
 });
+
+it('looks again at files that were of no use when the route is another, not at what the user took off', () => {
+  const passed = [
+    { file: 'assets/charts/STAR 09.pdf', bytes: 9, why: 'It is for runway 09.' },
+    { file: 'assets/charts/gcts-star.pdf', bytes: 9, why: '' },
+  ];
+  const c = chartsSchema.parse({
+    flown,
+    list: all,
+    passed,
+    begun: ['assets/charts/STAR 09.pdf|9'],
+  });
+  expect(correct(c, { ...flown, star: 'ORTI1W' })).toMatchObject({
+    passed: [passed[1]],
+    begun: [],
+  });
+  expect(correct(c, { ...flown, to: { ...flown.to, stand: '12' } }).passed).toEqual(passed);
+});
+it('knows a file of the user’s by the name it came with, inside the folder for charts only', () => {
+  const own = (file: string) =>
+    chartSchema.safeParse(chart('arrival', { by: 'own', file })).success;
+  expect(own('assets/charts/AD2 GMAD-17 (1) é.pdf')).toBe(true);
+  expect(own('assets/charts/../../a b.pdf')).toBe(false);
+  expect(own('C:/a b.pdf')).toBe(false);
+});

@@ -221,6 +221,25 @@ if (schema.includes('"want"') && schema.includes('"flown"')) {
       },
       seen: 'The runways and routes are on the flight plan page at 2 s.',
     });
+} else if (schema.includes('"purpose"')) {
+  only('Read');
+  // Goes by the file's name, as the stand-in for a chart says nothing.
+  const files = [...text.matchAll(/^- (\S+): "([\w-]+)", from "(.*?)"/gm)];
+  const open = [...text.matchAll(/^- ([a-z-]+) \(/gm)]
+    .map((m) => m[1])
+    .sort((a, b) => b.length - a.length);
+  for (const [, file] of files) await tool('Read', { file_path: file });
+  await answer({
+    say: 'These are charts of your flight.',
+    files: files.map(([, file, id, name]) => {
+      if (!existsSync(file)) throw new Error(`no picture ${file}`);
+      const purpose = open.find((k) => name.toLowerCase().includes(k)) ?? null;
+      return {
+        ...{ id, purpose, title: purpose ? `As printed on ${name}` : name, publisher: 'AIP' },
+        why: purpose ? 'It names the route.' : 'It is the chart of another airport.',
+      };
+    }),
+  });
 } else if (schema.includes('"url"')) {
   only('WebSearch,WebFetch');
   await tool('WebSearch', { query: 'Portugal eAIP LPMA AD 2' });

@@ -350,7 +350,11 @@ export async function appRoutes(
   });
 
   app.get('/api/flights', () => flights.list());
-  app.get('/api/flights/:id', (q) => flights.view(parse(at, q.params).id));
+  app.get('/api/flights/:id', (q) => {
+    const { id } = parse(at, q.params);
+    if (!recordings.on) landing.takeCharts(id).catch(() => {});
+    return flights.view(id);
+  });
   /** Nothing may run for this flight now. */
   const still = (id: string) => recordings.on || jobs.held(id);
   app.patch('/api/flights/:id', async (q) => {
