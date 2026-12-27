@@ -16,9 +16,10 @@ changes something without the user's yes.
 
 Known limits: paired devices use plain HTTP, so use them only on a network you trust (`docs/adr/0009-whole-app-on-the-network.md`).
 
-The ChartFox client ID and sign-in are encrypted for your Windows account. That protects them from other accounts and in
+The ChartFox client ID, client secret and sign-in are encrypted for your Windows account. That protects them from other accounts and in
 copied files, not from a program that already runs as you. Signing in from a paired
-device sends the client ID and ChartFox's one-time answer over plain HTTP, never the keys.
+device sends the client ID, its secret if you enter one there, and ChartFox's one-time answer over plain HTTP, never the
+keys. Enter a client secret on the PC itself when you can.
 
 Out of scope: Claude Code itself (report it to Anthropic), and the media skills
 ([report it there](https://github.com/clement75000/Claude-Skills/security/advisories/new)).

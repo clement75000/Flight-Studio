@@ -22,7 +22,7 @@ Claude finds them after landing, before the first cut, so that the cut has them.
 
 ## ChartFox
 
-A ChartFox account can be connected (OAuth with PKCE, no secret, the answer on `127.0.0.1:4485`). Its terms don't allow
+A ChartFox account can be connected (OAuth with PKCE, the answer on `127.0.0.1:4485`). Its terms don't allow
 its charts to be changed or passed on. So they are only shown, from the app's data folder and never from a flight, with its
 credit; the film takes the official chart. When ChartFox gives the publisher's own link, that is downloaded instead of
 searched for. Nothing of ChartFox's goes to Claude. Disconnecting deletes the sign-in and the copies.
@@ -31,12 +31,17 @@ Signing in needs a client ID. The user enters their own once, in Settings; one p
 (`CHARTFOX_CLIENT_ID`) is used when they haven't. Their application at ChartFox must have the return address above. The app
 never asks for a ChartFox password, as only ChartFox's own page may.
 
-The client ID and the sign-in are sealed by Windows' data protection for the user's account (`vault.ts`), and the
-keys are never sent to any page. A copy of the files is of no use elsewhere; a program that already runs as the user could still open
-them. When Windows can't seal, nothing is stored: there is no plain-text way round. Disconnecting keeps the client ID, and
-changing or removing it signs out.
+ChartFox's documentation says that every application gets a client secret, and does not mention PKCE. So the user can enter
+the secret of their own application beside the ID. It is sent only to ChartFox's token address, with the proof, to sign in
+and to renew; without one, nothing is sent in its place. No secret is ever put in when the app is built: everybody who has
+the app could read it. Entering a client ID again replaces both.
+
+The client ID, its secret and the sign-in are sealed by Windows' data protection for the user's account (`vault.ts`), and the
+secret and the keys are never sent to any page. A copy of the files is of no use elsewhere; a program that already runs as the user could still open
+them. When Windows can't seal, nothing is stored: there is no plain-text way round. Disconnecting keeps the client ID and
+its secret, and changing or removing them signs out.
 
 A paired device can do all of this too, with nobody at the PC. ChartFox answers to `127.0.0.1` only, which on another device
 leads to a page that can't open. The user pastes that page's address, and the PC finishes the sign-in. An answer works once,
-for the sign-in that waits, and with a proof (PKCE) that never leaves the PC. The client ID and the answer cross the network
+for the sign-in that waits, and with a proof (PKCE) that never leaves the PC. The client ID, a secret entered there and the answer cross the network
 unencrypted, like the rest of the app there ([0009](0009-whole-app-on-the-network.md)); ChartFox's keys never do.

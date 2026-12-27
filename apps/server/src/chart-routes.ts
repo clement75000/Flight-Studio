@@ -79,8 +79,9 @@ export function chartRoutes(app: FastifyInstance, p: Parts, events: Events, onPc
     chartFox.answer(parse(z.object({ address: z.string().max(10_000) }), q.body).address),
   );
   app.put('/api/chartfox/client', async (q) => {
-    const { client } = parse(z.object({ client: z.string().max(1000) }), q.body);
-    const v = await chartFox.useClient(client);
+    const text = z.string().max(1000);
+    const { client, secret } = parse(z.object({ client: text, secret: text.optional() }), q.body);
+    const v = await chartFox.useClient(client, secret);
     events.send('state');
     return v;
   });

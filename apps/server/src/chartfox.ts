@@ -39,12 +39,28 @@ const tokenSchema = z.object({
 });
 /** The sign-in as it is on disk. Only what is sealed lets anybody in. */
 const keptSchema = z.object({ name: z.string(), until: z.number(), sealed: z.string().min(1) });
-/** What is sealed: the keys, and the client ID they belong to. */
-const keysSchema = z.object({ access: z.string(), refresh: z.string(), client: z.string() });
-const ownSchema = z.object({ sealed: z.string().min(1) });
+/** The application at ChartFox that signs in. Not every one has a secret: it is then empty, and never sent. */
+const appSchema = z.object({ client: z.string(), secret: z.string().default('') });
+type App = z.infer<typeof appSchema>;
+/** What is sealed: the keys, and the application they belong to. */
+const keysSchema = appSchema.extend({ access: z.string(), refresh: z.string() });
 type Keys = z.infer<typeof keysSchema>;
-/** As ChartFox may write one: no spaces, nothing that can't be seen. */
-const CLIENT = /^[\x21-\x7e]{1,200}$/;
+/** The user's own application as it is on disk. `secret` only says that there is one. */
+const ownSchema = z.object({ sealed: z.string().min(1), secret: z.boolean().default(false) });
+/** What was sealed for it. Version 0.1.6 sealed the client ID alone, as it is. */
+const unsealed = (text: string): App => {
+  try {
+    return appSchema.parse(JSON.parse(text));
+  } catch {
+    return { client: text, secret: '' };
+  }
+};
+const asked = ({ client, secret }: App): Record<string, string> => ({
+  client_id: client,
+  ...(secret && { client_secret: secret }),
+});
+/** As ChartFox may write an ID or a secret: no spaces, nothing that can't be seen. */
+const WRITTEN = /^[\x21-\x7e]{1,200}$/;
 const id = z.union([z.string(), z.number()]).transform(String);
 const listSchema = z.object({
   data: z.array(
@@ -55,7 +71,8 @@ const listSchema = z.object({
       type: z.coerce.number().catch(99),
     }),
   ),
-  meta: z.object({ last_page: z.number().default(1) }).default({ last_page: 1 }),
+  // Without it nobody would notice that the rest of the list is missing.
+  last_page: z.number(),
 });
 const chartSchema = z.object({
   source_url: z.string().nullish().catch(null),
@@ -70,7 +87,7 @@ const cachedSchema = z.array(
 
 interface Waiting {
   readonly turn: number;
-  readonly client: string;
+  readonly app: App;
   readonly state: string;
   readonly verifier: string;
   readonly address: string;
@@ -80,12 +97,14 @@ interface Waiting {
 const NOT_ALLOWED = 'You did not allow it on ChartFox, so nothing is connected.';
 const notConnected = () => new Refused(409, 'ChartFox is not connected.');
 /** Why a sign-in failed, and what to do. */
-const why = (e: unknown): string =>
+const why = (e: unknown, { secret }: App): string =>
   e instanceof VaultFailed
     ? e.message
     : `ChartFox did not let Flight-Studio in: ${said(e)}.${
         e instanceof Refused && [400, 401, 403].includes(e.status)
-          ? ' Check the client ID, and the return address of your application at ChartFox.'
+          ? secret
+            ? ' Check the client ID, the client secret and the return address of your application at ChartFox.'
+            : ' Check the client ID and the return address of your application at ChartFox. If it has a client secret, enter that too.'
           : ''
       }`;
 const page = (title: string, text: string) =>
@@ -93,8 +112,8 @@ const page = (title: string, text: string) =>
 
 /**
  * The user's own ChartFox account (ADR 0018). It signs in as desktop apps do: in the browser, with an answer that
- * is taken once. It comes to this PC by itself, or is pasted on a paired device. The user's client ID and the sign-in
- * are sealed by Windows. What ChartFox shows is for looking at in the app: it is kept outside the flights, never goes
+ * is taken once. It comes to this PC by itself, or is pasted on a paired device. The user's client ID, its
+ * secret and the sign-in are sealed by Windows. What ChartFox shows is for looking at in the app: it is kept outside the flights, never goes
  * into a film or to Claude, and is deleted with the account.
  */
 export class ChartFox {
@@ -131,23 +150,24 @@ export class ChartFox {
   private get back(): string {
     return `http://127.0.0.1:${this.sites.port}/chartfox`;
   }
-  /** The user's own client ID, sealed. */
-  private get own(): string | null {
+  /** The user's own client ID and secret, sealed. */
+  private get own(): z.infer<typeof ownSchema> | null {
     const r = ownSchema.safeParse(readJson(this.ownFile()));
-    return r.success ? r.data.sealed : null;
+    return r.success ? r.data : null;
   }
   private get account(): z.infer<typeof keptSchema> | null {
     const r = keptSchema.safeParse(readJson(this.file()));
     return r.success ? r.data : null;
   }
   view(): ChartFoxView {
-    const { account, waiting, problem } = this;
-    const ownClient = this.own !== null;
+    const { account, waiting, problem, own } = this;
+    const ownClient = own !== null;
     const busy = waiting !== null || this.entering !== null;
     return {
       state: account ? 'on' : busy ? 'waiting' : ownClient || builtIn() ? 'off' : 'no-client',
       name: account?.name ?? '',
       ownClient,
+      ownSecret: own?.secret ?? false,
       returnsTo: this.back,
       address: waiting?.address ?? '',
       problem,
@@ -155,33 +175,39 @@ export class ChartFox {
   }
 
   // The client ID --------------------------------------------------------------------------------
-  /** Stores the user's own client ID. A sign-in made with another one ends. */
-  async useClient(given: string): Promise<ChartFoxView> {
-    const client = given.trim();
-    if (!CLIENT.test(client))
+  /** Stores the user's own client ID, with its secret if it has one, in place of both. An earlier sign-in ends. */
+  async useClient(givenClient: string, givenSecret = ''): Promise<ChartFoxView> {
+    const [client, secret] = [givenClient.trim(), givenSecret.trim()];
+    if (!WRITTEN.test(client))
       throw new Refused(
         422,
         'This is not a client ID. Copy it from ChartFox again, without spaces.',
       );
+    if (secret && !WRITTEN.test(secret))
+      throw new Refused(
+        422,
+        'This is not a client secret. Copy it from ChartFox again, without spaces.',
+      );
     const { turn } = this;
-    const sealed = await this.vault.seal(client);
+    const sealed = await this.vault.seal(JSON.stringify({ client, secret } satisfies App));
     if (turn !== this.turn)
       throw new Refused(409, 'The ChartFox connection changed meanwhile. Try again.');
     this.disconnect();
-    writeWhole(this.ownFile(), JSON.stringify({ sealed }));
+    writeWhole(this.ownFile(), JSON.stringify({ sealed, secret: secret !== '' }));
     return this.view();
   }
-  /** Forgets the user's client ID, and with it the sign-in. */
+  /** Forgets the user's client ID and secret, and with them the sign-in. */
   forgetClient(): void {
     this.disconnect();
     rmSync(this.ownFile(), { force: true });
   }
-  private async client(): Promise<string> {
-    const sealed = this.own;
-    if (!sealed) return builtIn();
-    const client = await this.vault.open(sealed);
-    if (client !== null) return client;
-    if (this.own === sealed) rmSync(this.ownFile(), { force: true });
+  private async app(): Promise<App> {
+    const sealed = this.own?.sealed;
+    // One that everybody gets with the app could not keep a secret.
+    if (!sealed) return { client: builtIn(), secret: '' };
+    const text = await this.vault.open(sealed);
+    if (text !== null) return unsealed(text);
+    if (this.own?.sealed === sealed) rmSync(this.ownFile(), { force: true });
     this.changed();
     throw new Refused(
       409,
@@ -195,8 +221,8 @@ export class ChartFox {
     this.end();
     this.problem = '';
     const turn = ++this.turn;
-    const client = await this.client();
-    if (!client) throw new Refused(409, 'Enter your ChartFox client ID first.');
+    const app = await this.app();
+    if (!app.client) throw new Refused(409, 'Enter your ChartFox client ID first.');
     const { api, port } = this.sites;
     const { back } = this;
     const [state, verifier] = [randomBytes(32), randomBytes(48)].map((b) =>
@@ -205,7 +231,7 @@ export class ChartFox {
     if (!state || !verifier) throw new Error('No random numbers');
     const address = `${api}/oauth/authorize?${new URLSearchParams({
       response_type: 'code',
-      client_id: client,
+      client_id: app.client,
       redirect_uri: back,
       scope: SCOPES,
       state,
@@ -258,7 +284,7 @@ export class ChartFox {
       this.changed();
     }, WAIT_MS);
     timer.unref();
-    this.waiting = { turn, client, state, verifier, address, server, timer };
+    this.waiting = { turn, app, state, verifier, address, server, timer };
     if (here) this.browser(address);
     return this.view();
   }
@@ -291,16 +317,16 @@ export class ChartFox {
     return given.length === ours.length && timingSafeEqual(given, ours) ? w : null;
   }
   /** Takes an answer, once, whatever comes of it. Says whether it let the user in. */
-  private async take({ turn, client, verifier }: Waiting, url: URL): Promise<boolean> {
+  private async take({ turn, app, verifier }: Waiting, url: URL): Promise<boolean> {
     this.end();
     this.entering = turn;
     const code = url.searchParams.get('code');
     try {
-      if (code) await this.enter(turn, client, verifier, code);
+      if (code) await this.enter(turn, app, verifier, code);
       else if (turn === this.turn) this.problem = NOT_ALLOWED;
       return Boolean(code);
     } catch (e) {
-      if (turn === this.turn) this.problem = why(e);
+      if (turn === this.turn) this.problem = why(e, app);
       return false;
     } finally {
       if (this.entering === turn) this.entering = null;
@@ -315,10 +341,11 @@ export class ChartFox {
     clearTimeout(w.timer);
     w.server.close();
   }
-  private async enter(turn: number, client: string, verifier: string, code: string) {
+  private async enter(turn: number, app: App, verifier: string, code: string) {
     const t = await this.ask({
       grant_type: 'authorization_code',
-      ...{ client_id: client, redirect_uri: this.back, code_verifier: verifier, code },
+      ...asked(app),
+      ...{ redirect_uri: this.back, code_verifier: verifier, code },
     });
     if (!t.refresh_token) throw new Error('it gave no lasting access');
     const user = await this.read(
@@ -326,7 +353,7 @@ export class ChartFox {
       t.access_token,
       z.object({ full_name: z.string() }),
     ).catch(() => null);
-    const keys = { access: t.access_token, refresh: t.refresh_token, client };
+    const keys = { access: t.access_token, refresh: t.refresh_token, ...app };
     await this.keep(turn, keys, t.expires_in, (user?.full_name ?? '').slice(0, 100));
   }
   private async keep(turn: number, keys: Keys, seconds: number, name: string): Promise<void> {
@@ -383,7 +410,7 @@ export class ChartFox {
     try {
       const t = await this.ask({
         grant_type: 'refresh_token',
-        client_id: keys.client,
+        ...asked(keys),
         refresh_token: keys.refresh,
       });
       const next = { ...keys, access: t.access_token, refresh: t.refresh_token ?? keys.refresh };
@@ -444,7 +471,7 @@ export class ChartFox {
     const all: ListedChart[] = [];
     for (let n = 1, last = 1; n <= Math.min(last, PAGES); n++) {
       const r = await this.get(`/v2/airports/${icao}/charts?page=${n}`, listSchema);
-      last = r.meta.last_page;
+      last = r.last_page;
       all.push(...r.data.map((c) => ({ ...c, name: c.name ?? '', code: c.code ?? '' })));
     }
     mkdirSync(this.home(), { recursive: true });

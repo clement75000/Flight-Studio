@@ -406,6 +406,8 @@ export interface ChartFoxView {
   readonly name: string;
   /** The user entered a client ID. It is stored, and never shown again. */
   readonly ownClient: boolean;
+  /** And a client secret with it. */
+  readonly ownSecret: boolean;
   /** The address the user's application at ChartFox must send them back to. */
   readonly returnsTo: string;
   /** Where to sign in, while it waits for that. */
