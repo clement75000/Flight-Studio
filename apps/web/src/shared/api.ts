@@ -1,13 +1,14 @@
 import { QueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import type {
-  AppState,
-  ChatEvent,
-  FlightSummary,
-  FlightView,
-  Job,
-  JobKind,
-  Kit,
+import {
+  THE_PC,
+  type AppState,
+  type ChatEvent,
+  type FlightSummary,
+  type FlightView,
+  type Job,
+  type JobKind,
+  type Kit,
 } from '@flight-studio/core';
 import { follow } from './server-link';
 
@@ -185,6 +186,11 @@ export function useEvents(onChat?: (e: ChatEvent) => void): void {
       refused: all,
       chat: onChat,
       topic: (topic) => {
+        // Something was set up, or not: every page may have been waiting for it.
+        if (topic === THE_PC) {
+          all();
+          return;
+        }
         if (topic === 'state') {
           void queries.invalidateQueries({ queryKey: keys.state });
           void queries.invalidateQueries({ queryKey: keys.chartFox });

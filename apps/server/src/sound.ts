@@ -47,7 +47,7 @@ import {
   type SoundCue,
   type Step,
 } from '@flight-studio/media';
-import { readJson, writeWhole, type Config } from './config';
+import { MUSIC_FIX, readJson, writeWhole, type Config } from './config';
 import type { Flights } from './flights';
 import { Refused } from './refused';
 
@@ -208,7 +208,7 @@ export class Sound {
   missing(): string {
     if (!hasMusicSkill(this.config.tools.skills))
       return 'Your media skills are too old to make music. In Claude Code: /plugin update media@claude-skills';
-    return this.config.musicPython ? '' : this.config.musicFix;
+    return this.config.musicPython ? '' : MUSIC_FIX;
   }
   private python(): Python {
     const missing = this.missing();
