@@ -6,6 +6,7 @@ import {
   type ChatSummary,
   type ChatView,
   type Job,
+  type Permit,
 } from '@flight-studio/core';
 import { useEditor } from '../flight/editor';
 import { call, flightUrl, isOn, keys, post, queries, useAppState } from '../shared/api';
@@ -64,6 +65,16 @@ export const requestText = (flight: string, id: string, n: number) =>
 export function useChatJob(id: string): Job | null {
   return useAppState().data?.jobs.findLast((j) => j.chat === id && isOn(j)) ?? null;
 }
+
+/** Whether Claude waits for a yes or a no in this flight's conversations. */
+export const useAsks = (flight: string): boolean => useAppState().data?.asks?.flight === flight;
+/** The answer to it. */
+export const usePermit = (flight: string, id: string) =>
+  useMutation({
+    mutationFn: (o: { question: string; how: Permit }) => post(`${url(flight, id)}/permit`, o),
+    // Answered from another page meanwhile, perhaps.
+    onError: () => queries.invalidateQueries({ queryKey: chatKey(flight, id), exact: true }),
+  });
 
 const settled = (flight: string) => async () => {
   await queries.invalidateQueries({ queryKey: keys.state });

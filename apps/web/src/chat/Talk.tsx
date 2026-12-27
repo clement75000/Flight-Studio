@@ -78,7 +78,7 @@ function Log({ flight, v }: { flight: string; v: ChatView }) {
         {early === 0 && v.left > 0 && (
           <p className="quiet">The beginning is kept in the flight’s folder, under studio/chats.</p>
         )}
-        <Items flight={flight} chat={v.id} items={shown} />
+        <Items flight={flight} chat={v.id} items={shown} on={on} />
         {partial && <Answer text={partial} going />}
         {cut && <p className="chat-end quiet">This ended before Claude answered.</p>}
       </div>

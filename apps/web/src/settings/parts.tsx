@@ -5,6 +5,7 @@ import { Field, Panel } from '../shared/ui';
 import { Usual } from '../usage/Usual';
 import type { Saved } from './draft';
 import { LANDING } from './landing';
+import { Abilities } from './Abilities';
 import { Thinking } from './Thinking';
 import { Icon } from '../shared/Icon';
 
@@ -29,8 +30,8 @@ export const ClaudePart = ({ s, put }: PartProps) => (
       <label className="tick">
         <input
           type="checkbox"
-          checked={s.charts && s.landing !== 'nothing'}
-          disabled={s.landing === 'nothing'}
+          checked={s.charts && s.landing !== 'nothing' && s.may.web !== 'off'}
+          disabled={s.landing === 'nothing' || s.may.web === 'off'}
           onChange={(e) => {
             put('charts', e.target.checked);
           }}
@@ -39,7 +40,7 @@ export const ClaudePart = ({ s, put }: PartProps) => (
           <strong>Find the charts of the flight first</strong>
           <span className="quiet">
             The official ones, from gate to gate, with your route drawn on them. They go into the
-            first cut.
+            first cut.{s.may.web === 'off' && ' This needs the web, which is off for Claude.'}
           </span>
         </span>
       </label>
@@ -69,6 +70,7 @@ export const ClaudePart = ({ s, put }: PartProps) => (
       </Field>
       <Thinking s={s} put={put} />
     </Panel>
+    <Abilities s={s} put={put} />
     <Panel icon="gauge" title="Spending" id="spending">
       <div className="fields">
         <Field

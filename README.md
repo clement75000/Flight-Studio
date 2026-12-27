@@ -67,11 +67,14 @@ space; from another disk it is copied, and you are told how much before.
 ### Talk with Claude
 
 **Claude** in the top bar opens one panel: the changes that wait for you, the conversation, and the earlier ones, with what
-was asked, what Claude did, its answer and the cost. Hiding the panel doesn't stop the work. Claude can look things up on the web, and links the pages it used. Ask it to install a tool the app is missing (ffmpeg, the media skills, the sound recorder, music and the voice), and the app does that after its answer; Claude runs no commands of its own. When a reply changes the film, you get a proposal to accept or
+was asked, what Claude did, its answer and the cost. Hiding the panel doesn't stop the work. Claude can look things up on the web, and links the pages it used. It can read the files of the flight you talk about, such as the logs, and asks you before each one. Ask it to install a tool the app is missing (ffmpeg, the media skills, the sound recorder, music and the voice), and the app does that after its answer; Claude runs no commands of its own. When a reply changes the film, you get a proposal to accept or
 reject. Conversations are kept in the flight's folder, under `studio/chats`.
 
 **Model** and **Effort**, under **Settings**, say which Claude works for you and how hard it thinks. Each kind of work may
 have its own: a small model for replies, a large one for the first cut.
+
+**What Claude may do in a conversation**, under **Settings**, sets the web, the files and installing to **Off**, **Ask me** or
+**On**. When Claude asks, the question waits in the conversation for five minutes, on every device you paired.
 
 Under **Settings**, **Your house style** says how your films should feel. Claude reads it before every cut, note and
 critique. After three changes accepted, rejected or made yourself on a flight, it can suggest a new text from what you chose.

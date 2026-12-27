@@ -16,7 +16,9 @@ changes something without the user's yes.
 
 Known limits: a conversation with Claude can read web pages, and a misleading page could make Claude put something about
 the flight in an address, or start the install of a part the app lists as missing. It can't choose what is run
-(`docs/adr/0022-chat-installs-and-browses.md`).
+(`docs/adr/0022-chat-installs-and-browses.md`). When you also let it read the files of the flight, that holds for what
+they say too. **Ask me**, under Settings, shows you each address and file first (`docs/adr/0023-what-claude-may-do.md`).
+The steps that run by themselves can read their own flight's folder.
 
 Paired devices use plain HTTP, so use them only on a network you trust (`docs/adr/0009-whole-app-on-the-network.md`).
 

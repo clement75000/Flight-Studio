@@ -5,7 +5,7 @@ import type { Cut, BestTake } from './edl';
 import type { Moment, ProfilePoint } from './moments';
 import { DIRECTOR_MODES, type DirectorView, type ShotPlan } from './director';
 import { FIRST_FORMATS, FORMAT, formatSchema, type Format } from './format';
-import { thinkingSchema, workSchema } from './may';
+import { abilitiesSchema, thinkingSchema, workSchema } from './may';
 import type { Phase } from './telemetry';
 import type { SpentRow } from './usage';
 
@@ -41,6 +41,8 @@ export const settingsSchema = z.object({
   /** For every kind of work that has none of its own in `work`. */
   ...thinkingSchema.shape,
   work: workSchema.default({}),
+  /** What Claude may do in a conversation (ADR 0023). */
+  may: abilitiesSchema.default(abilitiesSchema.parse({})),
   /** Dollars one request may cost; null is no limit. */
   cap: z.number().min(0.05).max(1000).nullable().default(null),
   /** Dollars in a calendar month from which the app warns. It never stops a request. */
@@ -245,6 +247,8 @@ export interface AppState {
   /** Moments marked in the take that runs. */
   readonly marks: number;
   readonly jobs: readonly Job[];
+  /** The conversation in which Claude waits for a yes or a no. */
+  readonly asks: { readonly flight: string; readonly chat: string } | null;
   readonly mock: boolean;
   readonly director: DirectorView | null;
   /** Claude's shot plan for the next recording. */

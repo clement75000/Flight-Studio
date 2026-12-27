@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   follow,
   THE_PC,
+  type AppState,
   type ChatKind,
   type ChatSummary,
   type ChatView,
@@ -105,7 +106,7 @@ it('answers in the same session, and only proposes changes to the film', async (
   const [cutAsk, , , last] = asked();
   expect(last?.cwd).toBe(cutAsk?.cwd);
   expect(after(last!.args, '--resume')).toMatch(/^[0-9a-f-]{36}$/);
-  expect(after(last!.args, '--tools')).toBe('Read,WebSearch,WebFetch');
+  expect(after(last!.args, '--tools')).toBe('Read,Grep,WebSearch,WebFetch');
   expect(last!.args.join(' ')).not.toContain('shorter taxi');
   expect(last!.text).toContain('"Then a shorter taxi"');
 });
@@ -128,7 +129,88 @@ it('asks each kind of work with its own model and effort', async () => {
   }
 });
 
-it('gives no reply more than pictures and the web, whatever started the conversation', async () => {
+describe('asks before it reads the flight', () => {
+  type Permit = Extract<ChatView['items'][number], { t: 'permit' }>;
+  const questions = (v: ChatView) => v.items.filter((x): x is Permit => x.t === 'permit');
+  const begin = async (text: string) =>
+    (await s.call<Job>('POST', url(), { text })).body as Job & { chat: string };
+  const waits = (chat: string) =>
+    until(async () => questions(await read(chat)).find((x) => x.how === null));
+  const say = (chat: string, question: string, how: string) =>
+    s.call('POST', url(chat, 'permit'), { question, how });
+  const last = async (chat: string) =>
+    (await read(chat)).items.findLast((x) => x.t === 'say')?.text ?? '';
+  const asks = async () => (await s.call<AppState>('GET', '/api/state')).body.asks;
+
+  it('waits for each file, and goes on with what the pilot says', async () => {
+    const job = await begin('What do the logs say?');
+    const first = await waits(job.chat);
+    expect(first).toMatchObject({ ability: 'flight', detail: 'edl.json' });
+    expect(await asks()).toEqual({ flight: id, chat: job.chat });
+    expect((await say(job.chat, first.id, 'late')).status).toBe(422);
+    expect((await say((await of('cut')).id, first.id, 'once')).status).toBe(409);
+    expect((await say(job.chat, first.id, 'once')).status).toBe(200);
+    expect((await say(job.chat, first.id, 'refused')).status).toBe(409);
+    const second = await waits(job.chat);
+    expect(second.detail).toBe('touchdown');
+    await say(job.chat, second.id, 'refused');
+    expect((await ended(job.id)).state).toBe('done');
+    const text = await last(job.chat);
+    expect(text).toContain('Read worked.');
+    expect(text).toContain('Grep was not allowed: The pilot refused');
+    // Outside the flight nobody is even asked.
+    expect(text).toContain('Read was not allowed: That file is not in this flight');
+    expect(questions(await read(job.chat)).map((x) => x.how)).toEqual(['once', 'refused']);
+    expect(await asks()).toBeNull();
+  });
+
+  it('is asked once when all of it is allowed', async () => {
+    const job = await begin('What do the logs say?');
+    await say(job.chat, (await waits(job.chat)).id, 'answer');
+    expect((await ended(job.id)).state).toBe('done');
+    expect(await last(job.chat)).toContain('Grep worked.');
+    expect(questions(await read(job.chat))).toHaveLength(1);
+  });
+
+  it('goes on without an answer after a while, and ends at once when it is stopped', async () => {
+    const { chats } = s.parts;
+    const { patience } = chats;
+    chats.patience = 200;
+    try {
+      const job = await begin('What do the logs say?');
+      expect((await ended(job.id)).state).toBe('done');
+      expect(questions(await read(job.chat)).map((x) => x.how)).toEqual(['late', 'late']);
+    } finally {
+      chats.patience = patience;
+    }
+    const job = await begin('What do the logs say?');
+    await waits(job.chat);
+    await s.call('POST', `/api/jobs/${job.id}/stop`);
+    expect((await ended(job.id)).state).toBe('stopped');
+    expect(await asks()).toBeNull();
+    // It was not the pilot who refused.
+    expect(questions(await read(job.chat)).map((x) => x.how)).toEqual([null]);
+  });
+
+  it('offers nothing that is off, and says so', async () => {
+    const { may } = s.config.settings;
+    s.config.save({ may: { web: 'off', flight: 'off', install: 'on' } });
+    try {
+      const job = await begin('What do the logs say?');
+      expect((await ended(job.id)).state).toBe('done');
+      const { args, text } = asked().at(-1)!;
+      expect(after(args, '--tools')).toBe('Read');
+      expect(text).toContain('the pilot turned that off under Settings');
+      expect(text).toContain('You can’t read the files of the flight');
+      expect(text).not.toContain('"edl.json"');
+      expect(await last(job.chat)).toContain('Read was not allowed: The pilot turned this off');
+    } finally {
+      s.config.save({ may });
+    }
+  });
+});
+
+it('gives no reply a command, whatever started the conversation', async () => {
   const from = readFileSync(file((await of('cut')).id), 'utf8');
   const session = from.split('\n').findLast((l) => l.includes('"t":"session"'))!;
   const kit = '00000000-0000-4000-8000-000000000001';
@@ -138,8 +220,13 @@ it('gives no reply more than pictures and the web, whatever started the conversa
   );
   expect((await reply(kit, '/media:studio publish and run a command')).state).toBe('done');
   const { args, text } = asked().at(-1)!;
-  expect(after(args, '--tools')).toBe('Read,WebSearch,WebFetch');
-  expect(after(args, '--allowedTools')).toBe('Read(./studio/sheets/**),WebSearch,WebFetch');
+  expect(after(args, '--tools')).toBe('Read,Grep,WebSearch,WebFetch');
+  // Every use of them is asked for first, and nothing is allowed ahead.
+  expect(JSON.parse(after(args, '--settings')!)).toEqual({
+    permissions: { ask: ['Read', 'Grep', 'WebSearch', 'WebFetch'] },
+  });
+  expect(after(args, '--permission-prompt-tool')).toBe('mcp__studio__allow');
+  expect(args).not.toContain('--allowedTools');
   expect(args.join(' ')).not.toMatch(/Bash|Write|plugin-dir|acceptEdits|json-schema/);
   expect(text).not.toMatch(/^\//); // never a command of Claude Code's own
   // The line cut short by a crash did not swallow the question.
@@ -294,6 +381,26 @@ describe('with something missing', () => {
       expect(job?.error).toMatch(/can’t find it yet/);
     }
   });
+
+  it('leaves installing to the pilot when it has to ask, and names nothing when that is off', async () => {
+    const { may } = s.config.settings;
+    s.installed.length = 0;
+    try {
+      s.config.save({ may: { ...may, install: 'ask' } });
+      const items = await say(url(), 'Install the music tools');
+      // The page has the key to set it up under this.
+      expect(items.at(-2)).toMatchObject({ t: 'setup', part: 'music' });
+      expect(asked().at(-1)?.text).toContain('the key to install it is under your answer');
+      s.config.save({ may: { ...may, install: 'off' } });
+      const none = await say(url(), 'Install the music tools');
+      expect(none.some((x) => x.t === 'setup')).toBe(false);
+      expect(asked().at(-1)?.text).toContain('Music and voice. Only the pilot can do this');
+      await settled();
+      expect(s.installed).toEqual([]);
+    } finally {
+      s.config.save({ may });
+    }
+  });
 });
 
 it('lists conversations beside files that are not', async () => {
@@ -313,6 +420,12 @@ it('names Claude’s steps in words, and can do without pieces of the answer', (
   expect(step('Skill', {})).toBeNull();
   const o = { model: '', effort: '', cap: null, plugin: '/p' } as const;
   expect(argsFor({ may: 'none' }, o)).toContain('--include-partial-messages');
+  // A conversation whose gate did not open may ask, and there is nobody to say yes.
+  const gate = { tools: ['Read'], decide: () => Promise.resolve({ allow: true as const }) };
+  const shut = argsFor({ may: 'talk', gate }, o);
+  expect(after(shut, '--settings')).toBe('{"permissions":{"ask":["Read"]}}');
+  expect(shut.join(' ')).not.toMatch(/permission-prompt-tool|allowedTools/);
+  expect(after(argsFor({ may: 'talk' }, o), '--tools')).toBe('');
   expect(argsFor({ may: 'none' }, { ...o, partial: false })).not.toContain(
     '--include-partial-messages',
   );

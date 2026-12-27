@@ -93,6 +93,46 @@ const cutUp = (t) => t.match(/[^]{1,24}/g) ?? [];
 const tool = (name, input, ms = 0) =>
   block({ type: 'tool_use', name, input }, 'input_json', cutUp(JSON.stringify(input)), ms);
 const speak = (t, ms = 0) => block({ type: 'text', text: t }, 'text', cutUp(t), ms);
+/** Before a tool of these is used, the real one asks the server named for it. With nobody to ask, the answer is no. */
+const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : null);
+const mustAsk = JSON.parse(option('--settings') ?? '{}').permissions?.ask ?? [];
+const permitted = async (name, input) => {
+  if (!mustAsk.includes(name)) return '';
+  const who = option('--permission-prompt-tool');
+  if (!who) return `Claude requested permissions to use ${name}, but you haven't granted it yet.`;
+  const [, server, tool] = who.split('__');
+  const { url, headers } = JSON.parse(option('--mcp-config')).mcpServers[server];
+  const post = async (method, params, id = 1) => {
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: {
+        ...headers,
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', ...(id === null ? {} : { id }), method, params }),
+    });
+    return id === null ? null : r.json();
+  };
+  if ((await post('server/discover', {})).error?.code !== -32601) throw new Error('found what?');
+  await post('initialize', { protocolVersion: '2025-11-25', capabilities: {} });
+  await post('notifications/initialized', {}, null);
+  const { tools } = (await post('tools/list', {})).result;
+  if (!tools.some((t) => t.name === tool)) throw new Error(`no tool ${tool}`);
+  const { result } = await post('tools/call', {
+    name: tool,
+    arguments: { tool_name: name, input, tool_use_id: 'toolu_1' },
+    _meta: { progressToken: 6 },
+  });
+  const said = JSON.parse(result.content[0].text);
+  return said.behavior === 'allow' ? '' : said.message;
+};
+/** Uses a tool when it may, and tells what came of it. */
+const use = async (name, input) => {
+  await tool(name, input);
+  const no = await permitted(name, input);
+  return no ? `${name} was not allowed: ${no}` : `${name} worked.`;
+};
 /** An answer in a fixed form is a tool call of its own, then the result. */
 const answer = async (o, ms = 0) => {
   await tool('StructuredOutput', o, ms);
@@ -431,13 +471,25 @@ if (schema.includes('"want"') && schema.includes('"flown"')) {
       JSON.parse(id),
     ),
   });
-} else if (schema.includes('"setUp"') && !schema.includes('"ops"')) {
+} else if (
+  schema.includes('"setUp"') &&
+  !schema.includes('"ops"') &&
+  !/on the web|the logs/i.test(words ?? '')
+) {
   await answer({ say: reply, setUp: [] }, pace);
-} else if (words !== null && /on the web/i.test(words)) {
-  await tool('WebSearch', { query: 'Madeira airport wind limits' });
-  await tool('WebFetch', { url: 'https://example.com/madeira' });
-  const say = 'The wind limits are on [this page](https://example.com/madeira).';
-  if (schema) await answer({ say, ops: [] });
+} else if (words !== null && /on the web|the logs/i.test(words)) {
+  const did = /the logs/i.test(words)
+    ? [
+        await use('Read', { file_path: 'edl.json' }),
+        await use('Grep', { pattern: 'touchdown' }),
+        await use('Read', { file_path: '../../settings.json' }),
+      ]
+    : [
+        await use('WebSearch', { query: 'Madeira airport wind limits' }),
+        await use('WebFetch', { url: 'https://example.com/madeira' }),
+      ];
+  const say = `The wind limits are on [this page](https://example.com/madeira).\n\n${did.map((x) => `- ${x}`).join('\n')}`;
+  if (schema) await answer({ say, ...(schema.includes('"ops"') ? { ops: [] } : {}) });
   else {
     await speak(say);
     end(undefined, { result: say });
