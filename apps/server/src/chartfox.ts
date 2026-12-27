@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -365,8 +365,10 @@ export class ChartFox {
     if (!this.account) throw new Refused(409, 'ChartFox is not connected.');
     const root = this.home();
     const name = `c-${chart.toLowerCase()}`;
-    const file = `assets/plain/${name}.png`;
-    if (existsSync(join(root, file))) return { root, file };
+    // Looked up among the copies that are there: no path is made of what a page asked for.
+    const plain = join(root, 'assets', 'plain');
+    const kept = existsSync(plain) && readdirSync(plain).find((n) => n === `${name}.png`);
+    if (kept) return { root, file: `assets/plain/${kept}` };
     const { tools } = this.config;
     if (!hasChartSkill(tools.skills))
       throw new Refused(
