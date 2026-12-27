@@ -422,6 +422,8 @@ export async function appRoutes(
     text: z.string().max(4000).default(''),
     /** Only for a first cut. Not given: the one the flight has. */
     format: z.string().nullable().optional(),
+    /** Only for a first cut: render the film when it is made. */
+    film: z.boolean().default(false),
   });
   type S = Parameters<Studio['prepare']>[1];
   const work = {
@@ -462,7 +464,7 @@ export async function appRoutes(
       }),
       q.params,
     );
-    const { text: said, format } = parse(text, q.body);
+    const { text: said, format, film } = parse(text, q.body);
     const words = said.trim();
     flights.folder(id);
     if (kind === 'note' && !words) throw new Refused(422, 'Write what to change.');
@@ -471,6 +473,9 @@ export async function appRoutes(
       await checkRoom(config, flights, id, kind, true);
       return jobs.add(id, kind, (s) => work[kind](id, s));
     }
+    // Found by comparing: what the address says is never used as a name itself.
+    const answer = Object.entries(asked).find(([name]) => name === kind)?.[1];
+    if (!answer) throw new Refused(404, 'The studio can’t do that.');
     // Each request to Claude is a conversation, kept from the moment it is asked for.
     jobs.check(id, kind);
     if (kind === 'cut') {
@@ -482,12 +487,9 @@ export async function appRoutes(
     }
     const first = FIRST_WORDS[kind](words);
     const chat = chats.open(id, kind, first.title, first.text);
-    return jobs.add(
-      id,
-      kind,
-      (s) => chats.turn(id, chat, s, (t) => asked[kind](id, words, s, t)),
-      chat,
-    );
+    const turn = (s: S) => chats.turn(id, chat, s, (t) => answer(id, words, s, t));
+    const begin = kind === 'cut' && film ? landing.film(id, chat, words) : turn;
+    return jobs.add(id, kind, begin, chat);
   });
   chatRoutes(app, p);
   app.post('/api/jobs/:id/stop', (q) => {

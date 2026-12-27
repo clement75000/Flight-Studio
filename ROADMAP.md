@@ -8,7 +8,7 @@ and is usable on its own. The full design is in [docs/spec.md](docs/spec.md).
 | **0.1** | The complete path, from recording to publish kit | Released 25 December 2026 |
 | **0.2** | Live director                                    | Built, not yet flown      |
 | **0.3** | Sound and Shorts                                 | In progress               |
-| **0.4** | House style                                      | Planned                   |
+| **0.4** | House style                                      | Built                     |
 
 The order can change. A release has no date: it ships when everything under "Done when" is true.
 
@@ -83,7 +83,7 @@ autopilot was read correctly on the FlyByWire A32NX.
 
 - [x] Learns from the changes you accept, reject and make yourself
 - [x] Formats you can use again, such as "airline route" or "scenic hop"
-- [ ] One button from landing to finished film
+- [x] One button from landing to finished film
 
 **Done when** the first cut of a new flight needs clearly fewer notes than the same flight cut without your style.
 

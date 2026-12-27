@@ -378,7 +378,7 @@ export class Flights {
       freed: takes.some((t) => t.freed) ? Math.max(1, this.freed(id)?.bytes ?? 0) : 0,
       landing: meta.landing,
       held: stage === 'ready' ? meta.held : '',
-      fresh: meta.fresh && stage === 'cut',
+      fresh: meta.fresh && (stage === 'cut' || stage === 'rendered'),
       changes: this.proposal(id)?.ops.length ?? 0,
     };
   }
