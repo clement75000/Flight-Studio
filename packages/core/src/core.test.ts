@@ -385,6 +385,49 @@ describe('the publish kit', () => {
     expect(readCopy('y.md', '# Y\n\n`miniatures/a.jpg`\n')).toMatchObject({ pick: null });
     expect(readCopy('z.md', '# Z\n\n## Tags\n```\na\n```\n').notes).toBe('');
   });
+  it.each([
+    ['a plain line', '## Tags\n\nred kite, a320, sea cliffs\n'],
+    ['a heading with a remark', '## Tags (under 500 characters)\nred kite, a320, sea cliffs\n'],
+    ['a line that names them', 'Tags: red kite, a320, sea cliffs\n'],
+    ['a bold name in a list', '- **Tags:** red kite, a320, sea cliffs\n- Cover: the first\n'],
+    [
+      'a name above a block',
+      '## YouTube Shorts\n- Tags (24 characters, with quotes; the limit is 500):\n  ```\n  red kite, a320, sea cliffs\n  ```\n',
+    ],
+    ['a name above a line', 'Tags:\n\nred kite, a320, sea cliffs\n'],
+    [
+      'a sentence above a block',
+      '## Tags\n\nPaste this, as it is, into the tags field:\n\n```\nred kite, a320, sea cliffs\n```\n\nNot tested, so left out: "b747", on purpose.\n',
+    ],
+    ['one on each line', '## Tags\n\n- red kite\n- a320\n- sea cliffs\n'],
+    ['a line that goes on', '## Tags\n\nred kite, a320, sea\ncliffs\n'],
+    ['one after a comma', 'Tags: red kite, a320,\n  sea cliffs\n'],
+    ['code marks', '## Tags\n\n`red kite, a320, sea cliffs`\n'],
+    ['hashtags below', '## Tags\n\nred kite, a320, sea cliffs\n\nHashtags: #Kite #A320\n'],
+    ['hashtags right below', '## Tags\nred kite, a320, sea cliffs\n#Kite #A320\n'],
+    [
+      'hashtags in a block of their own',
+      '## Tags and hashtags\n```\nred kite, a320, sea cliffs\n```\n```\n#Kite #A320\n```\n',
+    ],
+  ])('finds the tags: %s', (_, text) => {
+    const p = readCopy('youtube-x.md', `# X\n\n${text}`);
+    const tags = p.parts.filter((x) => x.label.startsWith('Tags'));
+    expect(tags).toEqual([
+      { label: 'Tags', text: 'red kite, a320, sea cliffs', count: 28, limit: 500 },
+    ]);
+    expect(p.notes).not.toContain('red kite');
+    const hashtags = p.parts.find((x) => x.label === 'Hashtags')?.text ?? p.notes;
+    if (text.includes('#Kite')) expect(hashtags).toContain('#Kite #A320');
+  });
+  it('takes no other words for tags', () => {
+    const p = readCopy(
+      'short-x.md',
+      '# X\n\n- Tags: none\n\n## Tags\n\nThere are none, as nobody could say what fits.\n\nHashtags: #Kite\n\n## Pinned comment\n\nWhere next, north or south?\n',
+    );
+    expect(p.parts).toEqual([]);
+    expect(p.notes).toContain('as nobody could say');
+    expect(p.notes).toContain('Where next');
+  });
 });
 
 describe('looking at changes before they are taken', () => {
