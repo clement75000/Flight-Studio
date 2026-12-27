@@ -16,6 +16,17 @@ import {
   type Flown,
 } from '@flight-studio/core';
 
+/** The charts of either end of the flight, a tab each. */
+export const ENDS = [
+  { id: 'departure', name: 'Departure', kinds: ['departure-ground', 'departure'] },
+  { id: 'arrival', name: 'Arrival', kinds: ['arrival', 'approach', 'arrival-ground'] },
+] as const satisfies readonly { id: string; name: string; kinds: readonly ChartKind[] }[];
+/** What a closed tab has to say: a chart the flight used that is not there. */
+export function missingOn(c: Pick<ChartsView, 'flown' | 'list'>, kinds: readonly ChartKind[]) {
+  const n = lacking(c).filter((k) => kinds.includes(k)).length;
+  return n > 0 && (n === 1 ? '1 chart is missing' : `${n} charts are missing`);
+}
+
 /** What to ask Claude for next, as the key says it. Null: everything is there. */
 export function nextWork(c: Pick<ChartsView, 'flown' | 'list' | 'missing'>): string | null {
   if (!c.flown.from.icao && !c.flown.to.icao) return 'Find the charts';

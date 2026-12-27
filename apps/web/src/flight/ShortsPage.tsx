@@ -1,8 +1,9 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link } from 'react-router';
 import type { FlightView, Job, ShortsView } from '@flight-studio/core';
 import { blocks, call, flightUrl, isOn, keys, post, queries, useDo, useJob } from '../shared/api';
+import { TabPanel, Tabs, useTab } from '../shared/Tabs';
 import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
 import { Usual } from '../usage/Usual';
 import { useDraft } from './draft';
@@ -10,28 +11,21 @@ import { useView } from './FlightFrame';
 import { HighlightPart } from './HighlightPart';
 import { ShortCard } from './ShortCard';
 
+const PARTS = [
+  { id: 'shorts', name: 'Shorts' },
+  { id: 'highlight', name: 'Highlight' },
+] as const;
+
 /** Films beside the film: vertical Shorts, and a highlight. */
 export function ShortsPage() {
   const v = useView();
-  const [params, setParams] = useSearchParams();
-  const highlight = params.get('part') === 'highlight';
+  const [open, setOpen] = useTab(['shorts', 'highlight']);
   return (
     <>
-      <div className="tabs" role="group" aria-label="What to make">
-        {[false, true].map((is) => (
-          <button
-            key={String(is)}
-            type="button"
-            aria-pressed={is === highlight}
-            onClick={() => {
-              setParams(is ? { part: 'highlight' } : {}, { replace: true });
-            }}
-          >
-            {is ? 'Highlight' : 'Shorts'}
-          </button>
-        ))}
-      </div>
-      {highlight ? <HighlightPart v={v} /> : <ShortsPart v={v} />}
+      <Tabs label="What to make" tabs={PARTS} open={open} onOpen={setOpen} />
+      <TabPanel key={open} id={open}>
+        {open === 'highlight' ? <HighlightPart v={v} /> : <ShortsPart v={v} />}
+      </TabPanel>
     </>
   );
 }

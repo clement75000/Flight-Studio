@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { flownSchema, type Chart } from '@flight-studio/core';
-import { nextWork, pictureOn, placedWords, stateOf, tidy, whyNone } from './charts';
+import { CHART_KINDS, flownSchema, type Chart } from '@flight-studio/core';
+import {
+  ENDS,
+  missingOn,
+  nextWork,
+  pictureOn,
+  placedWords,
+  stateOf,
+  tidy,
+  whyNone,
+} from './charts';
 
 const flown = flownSchema.parse({ from: { icao: 'LPMA' }, to: { icao: 'GCTS' } });
 const chart = (kind: Chart['kind'], o: Partial<Chart> = {}): Chart => ({
@@ -49,6 +58,15 @@ describe('what to ask Claude for next', () => {
     expect(whyNone({ flown, missing }, 'arrival')).toContain('What was flown');
     expect(whyNone({ flown, missing }, 'departure-ground')).toContain('not looked for');
   });
+});
+
+it('has every chart on one of its tabs, which say what is missing', () => {
+  expect(ENDS.flatMap((e) => e.kinds)).toEqual(CHART_KINDS);
+  const [departure, arrival] = ENDS;
+  expect(missingOn({ flown, list: both.slice(1) }, departure.kinds)).toBe('1 chart is missing');
+  expect(missingOn({ flown, list: both.slice(1) }, arrival.kinds)).toBe(false);
+  const all = { ...flown, star: 'NIDUL', approach: 'ILS Z' };
+  expect(missingOn({ flown: all, list: [] }, arrival.kinds)).toBe('3 charts are missing');
 });
 
 it('names what went into the film, and what found no room', () => {

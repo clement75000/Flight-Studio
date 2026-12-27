@@ -2,7 +2,6 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import {
-  CHART_KINDS,
   CHART_NAMES,
   clipWith,
   placeCharts,
@@ -26,11 +25,22 @@ import {
   useDo,
   useJob,
 } from '../shared/api';
+import { TabPanel, Tabs, useTab } from '../shared/Tabs';
 import { errorText, Key, Trouble } from '../shared/ui';
 import { Usual } from '../usage/Usual';
 import { FlownForm } from './FlownForm';
 import { FoxCharts } from './FoxCharts';
-import { nextWork, pictureOn, placedWords, ready, stateOf, waiting, whyNone } from './charts';
+import {
+  ENDS,
+  missingOn,
+  nextWork,
+  pictureOn,
+  placedWords,
+  ready,
+  stateOf,
+  waiting,
+  whyNone,
+} from './charts';
 import { useEditor } from './editor';
 import { useView } from './FlightFrame';
 import { nameIn } from './names';
@@ -63,6 +73,7 @@ const useAdd = (id: string) =>
 /** The charts of the flight from gate to gate, and what they were looked for with. */
 function Charts({ v, data }: { v: FlightView; data: ChartsView }) {
   const [said, setSaid] = useState('');
+  const [open, setOpen] = useTab(['departure', 'arrival']);
   const { cut, edit } = useEditor();
   const now = cut?.now ?? null;
   const ask = useDo(v.id);
@@ -114,25 +125,35 @@ function Charts({ v, data }: { v: FlightView; data: ChartsView }) {
             <p className="lines">{last.error}</p>
           </Trouble>
         )}
-        <ol className="charts">
-          {CHART_KINDS.map((kind) => (
-            <Kind
-              key={kind}
-              v={v}
-              kind={kind}
-              data={data}
-              busy={busy || data.unable !== ''}
-              where={(c) => {
-                const clip = now && clipWith(now, c);
-                return now && clip ? { clip, name: nameIn(v, now, clip) } : null;
-              }}
-              off={(clip) => {
-                edit((c) => takeOff(c, clip));
-                setSaid('Taken out of the film. The chart stays here.');
-              }}
-            />
-          ))}
-        </ol>
+        <Tabs
+          label="Charts"
+          tabs={ENDS.map((e) => ({ id: e.id, name: e.name, needs: missingOn(data, e.kinds) }))}
+          open={open}
+          onOpen={setOpen}
+        />
+        {ENDS.map((e) => (
+          <TabPanel key={e.id} id={e.id} open={e.id === open}>
+            <ol className="charts">
+              {e.kinds.map((kind) => (
+                <Kind
+                  key={kind}
+                  v={v}
+                  kind={kind}
+                  data={data}
+                  busy={busy || data.unable !== ''}
+                  where={(c) => {
+                    const clip = now && clipWith(now, c);
+                    return now && clip ? { clip, name: nameIn(v, now, clip) } : null;
+                  }}
+                  off={(clip) => {
+                    edit((c) => takeOff(c, clip));
+                    setSaid('Taken out of the film. The chart stays here.');
+                  }}
+                />
+              ))}
+            </ol>
+          </TabPanel>
+        ))}
       </section>
       <aside className="stack">
         <FlownForm

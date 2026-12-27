@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router';
+import { Link } from 'react-router';
 import type { EffectsView, FlightView, NarrationView, SoundView } from '@flight-studio/core';
 import { blocks, call, flightUrl, isOn, keys, useDo, useJob } from '../shared/api';
+import { TabPanel, Tabs, useTab } from '../shared/Tabs';
 import { errorText, Trouble } from '../shared/ui';
 import { useView } from './FlightFrame';
 import { DoKey } from './KitKeys';
@@ -23,8 +24,7 @@ const PARTS = [
 /** What the film sounds like beyond the flight itself. Each part can be left out. */
 export function SoundPage() {
   const v = useView();
-  const [params, setParams] = useSearchParams();
-  const open = PARTS.find((p) => p.id === params.get('part'))?.id ?? 'music';
+  const [open, setOpen] = useTab(['music', 'effects', 'narration']);
   if (!v.cut)
     return (
       <div className="empty">
@@ -37,24 +37,13 @@ export function SoundPage() {
     );
   return (
     <>
-      <div className="tabs" role="group" aria-label="What to add">
-        {PARTS.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            aria-pressed={p.id === open}
-            onClick={() => {
-              setParams(p.id === 'music' ? {} : { part: p.id }, { replace: true });
-            }}
-          >
-            {p.name}
-          </button>
-        ))}
-      </div>
+      <Tabs label="What to add" tabs={PARTS} open={open} onOpen={setOpen} />
       <Film v={v} />
-      {open === 'music' && <Music v={v} />}
-      {open === 'effects' && <Heard v={v} />}
-      {open === 'narration' && <Spoken v={v} />}
+      <TabPanel key={open} id={open}>
+        {open === 'music' && <Music v={v} />}
+        {open === 'effects' && <Heard v={v} />}
+        {open === 'narration' && <Spoken v={v} />}
+      </TabPanel>
     </>
   );
 }

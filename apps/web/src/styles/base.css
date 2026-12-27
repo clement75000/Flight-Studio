@@ -25,6 +25,10 @@ ul,
 ol {
   list-style: none;
 }
+/* Also what is laid out as a row or a stack. */
+[hidden] {
+  display: none !important;
+}
 fieldset {
   border: 0;
   min-width: 0;

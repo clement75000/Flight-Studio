@@ -169,7 +169,10 @@ form {
   padding-inline: var(--space-3);
   color: var(--quiet);
 }
-.tabs button[aria-pressed='true'] {
+.tabs button .sign {
+  margin-inline-start: var(--space-2);
+}
+.tabs button:is([aria-pressed='true'], [aria-selected='true']) {
   background: var(--picked);
   box-shadow: var(--hairline) var(--picked-edge);
   color: var(--ink);

@@ -62,6 +62,7 @@ test('shows what Claude used', async ({ page, baseURL }) => {
 
   await page.goto('/');
   await page.getByRole('link', { name: 'Usage' }).click();
+  await page.getByRole('tab', { name: 'Limits' }).click();
   await expect(page.getByText('Not known yet. Claude Code tells them only')).toBeVisible();
   await shot(page, '12-usage-unknown');
   limits();
@@ -69,6 +70,10 @@ test('shows what Claude used', async ({ page, baseURL }) => {
   await expect(page.getByText('42% used')).toBeVisible();
   await expect(page.getByText(/^Starts over .*, in /).first()).toBeVisible();
   await expect(page.getByText(/^Not known since it started over/)).toBeVisible();
+  await shot(page, '12-usage-limits');
+  await page.getByRole('tab', { name: 'What was used' }).click();
+  // A closed tab hides no limit that is close.
+  await expect(page.getByRole('tab', { name: 'Limits' })).toContainText('nearly used up');
   await expect(page.getByText(/Costs are estimates at API prices/)).toBeVisible();
   await page.getByText('Tokens by sort').click();
   await expect(page.getByText('Not split', { exact: true })).toBeVisible();
@@ -128,7 +133,7 @@ test('shows what Claude used', async ({ page, baseURL }) => {
   await expect(page.getByText(/Nothing is blocked/)).toBeVisible();
   await page.goto('/record');
   await expect(page.getByText('You are past your amount for this month').first()).toBeVisible();
-  await page.goto('/usage');
+  await page.goto('/usage?part=limits');
   await page.getByRole('link', { name: 'Change in Settings' }).click();
   await page.getByLabel('Tell me when a month passes, in dollars').fill('');
   await shot(page, '12b-settings');
@@ -147,6 +152,7 @@ test('shows what Claude used', async ({ page, baseURL }) => {
   await expect(page.getByRole('radio', { name: /^First cut Claude/ })).toBeChecked();
   await expect(style).toHaveValue('Slow and quiet.');
   await page.getByRole('link', { name: 'See what Claude used' }).click();
+  await page.getByRole('tab', { name: 'Limits' }).click();
   await page.getByRole('link', { name: 'Change in Settings' }).click();
   await expect(style).toHaveValue('Slow and quiet.');
   await page.getByRole('button', { name: 'Undo the changes' }).click();
@@ -155,6 +161,10 @@ test('shows what Claude used', async ({ page, baseURL }) => {
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.getByRole('button', { name: 'Save settings' })).toBeHidden();
   await page.getByRole('link', { name: 'See what Claude used' }).click();
+  await page.getByRole('tab', { name: 'Requests' }).click();
+  await expect(page.getByRole('heading', { name: 'Requests, newest first' })).toBeVisible();
+  await shot(page, '12-usage-requests');
+  await page.getByRole('tab', { name: 'Limits' }).click();
   await expect(page.getByRole('heading', { name: 'Your own limits' })).toBeVisible();
   await expect(page.getByText(/Nothing is blocked/)).toBeHidden();
   expect(errors).toEqual([]);

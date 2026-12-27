@@ -10,14 +10,17 @@ import {
   type UsageRequest,
   type UsageTotal,
 } from '@flight-studio/core';
-import { call, keys } from '../shared/api';
+import { call, keys, useNow } from '../shared/api';
+import { TabPanel, Tabs, useTab } from '../shared/Tabs';
 import { errorText, Key, Panel, Trouble } from '../shared/ui';
 import { Days } from './Days';
 import { Limits } from './Limits';
 import { MonthWarning } from './Usual';
-import { count, inWords, moment, money, PERIOD, requests, short } from './words';
+import { count, inWords, moment, money, nearlyFull, PERIOD, requests, short } from './words';
 
 export function UsagePage() {
+  const [open, setOpen] = useTab(['used', 'requests', 'limits']);
+  const now = useNow();
   const [period, setPeriod] = useState<Period>('month');
   const { data, error, isPlaceholderData, isFetching, refetch } = useQuery({
     queryKey: [...keys.usage, period],
@@ -27,26 +30,21 @@ export function UsagePage() {
   return (
     <main className="page">
       <h1>Usage</h1>
-      {data && (
-        <>
-          <MonthWarning month={data.month} />
-          <Limits limits={data.limits} month={data.month} />
-        </>
-      )}
-      <div className="tabs periods" role="group" aria-label="Period">
-        {PERIODS.map((p) => (
-          <button
-            key={p}
-            type="button"
-            aria-pressed={p === period}
-            onClick={() => {
-              setPeriod(p);
-            }}
-          >
-            {PERIOD[p]}
-          </button>
-        ))}
-      </div>
+      {data && <MonthWarning month={data.month} />}
+      <Tabs
+        label="Usage"
+        tabs={[
+          { id: 'used', name: 'What was used' },
+          { id: 'requests', name: 'Requests' },
+          {
+            id: 'limits',
+            name: 'Limits',
+            needs: data !== undefined && nearlyFull(data.limits, now) && 'nearly used up',
+          },
+        ]}
+        open={open}
+        onOpen={setOpen}
+      />
       <p className="only-spoken" role="status">
         {data && !isPlaceholderData && `${PERIOD[data.period]}: ${inWords(data.total)}`}
       </p>
@@ -62,8 +60,27 @@ export function UsagePage() {
         </Trouble>
       )}
       {!data && !error && <p className="quiet">Adding up what Claude used</p>}
-      {data && (
-        <>
+      {data && open === 'limits' && (
+        <TabPanel id="limits">
+          <Limits limits={data.limits} month={data.month} />
+        </TabPanel>
+      )}
+      {data && open !== 'limits' && (
+        <TabPanel key={open} id={open}>
+          <div className="tabs periods" role="group" aria-label="Period">
+            {PERIODS.map((p) => (
+              <button
+                key={p}
+                type="button"
+                aria-pressed={p === period}
+                onClick={() => {
+                  setPeriod(p);
+                }}
+              >
+                {PERIOD[p]}
+              </button>
+            ))}
+          </div>
           <div
             className={`stack usage ${isPlaceholderData ? 'waiting' : ''}`}
             aria-busy={isPlaceholderData}
@@ -75,19 +92,18 @@ export function UsagePage() {
                   setPeriod('all');
                 }}
               />
+            ) : open === 'requests' ? (
+              <Requests key={data.period} list={data.requests} of={data.total.requests} />
             ) : (
-              <>
-                <div className="two">
-                  <div className="stack">
-                    <Total total={data.total} period={data.period} />
-                    {data.bars.length > 1 && (
-                      <Days key={data.period} bars={data.bars} step={data.step} />
-                    )}
-                  </div>
-                  <Groups key={data.period} data={data} />
+              <div className="two">
+                <div className="stack">
+                  <Total total={data.total} period={data.period} />
+                  {data.bars.length > 1 && (
+                    <Days key={data.period} bars={data.bars} step={data.step} />
+                  )}
                 </div>
-                <Requests key={data.period} list={data.requests} of={data.total.requests} />
-              </>
+                <Groups key={data.period} data={data} />
+              </div>
             )}
           </div>
           <p className="quiet">
@@ -95,7 +111,7 @@ export function UsagePage() {
             takes its numbers with it. A request you stop is not counted: Claude Code tells what it
             used only at the end.
           </p>
-        </>
+        </TabPanel>
       )}
     </main>
   );

@@ -37,7 +37,7 @@ export function FolderGone() {
         >
           {isFetching ? 'Looking' : 'Look again'}
         </Key>
-        <Link className="key" to="/settings">
+        <Link className="key" to="/settings#folders">
           Open Settings
         </Link>
       </div>
