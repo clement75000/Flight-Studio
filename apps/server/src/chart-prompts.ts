@@ -1,7 +1,8 @@
 import {
   askedFor,
   CHART_NAMES,
-  isDrawnOn,
+  isGround,
+  standOn,
   type Chart,
   type ChartKind,
   type Flown,
@@ -116,7 +117,7 @@ export const sheetRow = (s: Sheet): string =>
 
 export function drawPrompt(f: Flown, sheets: readonly Sheet[], track: string): string {
   const kinds = [...new Set(sheets.map((s) => s.chart.kind))];
-  return `Charts were downloaded for the film of a flight in Microsoft Flight Simulator. Say which of them the flight used, and where its route and its runway lie on them. A program draws that; the film shows the result. The charts are only for this film, never for real flying.
+  return `Charts were downloaded for the film of a flight in Microsoft Flight Simulator. Say which of them the flight used, and where its route, its runway or its stand lies on them. A program draws that; the film shows the result. The charts are only for this film, never for real flying.
 
 WHAT WAS FLOWN
 ${JSON.stringify(f)}
@@ -139,11 +140,12 @@ Look at each with Read. The orange lines on it are numbered in the chart's own p
 2. "why": one short sentence for the pilot.
 3. "crop": the part to show in the film, as "W:H:X:Y": the map with the route and the airport, without the frame's margins, tables and long notes. The film shows it in a box of 1720 by 1000, so what matters must stay readable.
 4. "route": the points flown, in order, each with "x", "y" and its "name" ("" for a bend without one). On a departure: from the runway along the route to its end. On an arrival: along the route and, when it ends before the runway, on along the approach to the runway's threshold, as far as the chart shows it. On an approach: from where it was joined to the threshold. Follow the chart's own line, bends too. No points on an airport chart.
-5. "runway": the two ends of the LANDING runway, on every chart of the arrival airport that shows it. Empty on charts of the departure airport.
-6. Every point lies inside the crop.
+5. "runway": the two ends of the LANDING runway, on an arrival and an approach chart that shows it. Empty on a departure, and on every airport chart.
+6. "stand": only on an airport chart, and only when "WHAT WAS FLOWN" names the stand there: the middle of that stand. Its own number must be printed at it, and you must have read it in an enlarged part. Else null: never the nearest stand, nor the middle of an apron or a terminal. Without it the chart is shown plain, and that is fine.
+7. Every point lies inside the crop.
 
-"say": one plain sentence for the pilot. "done": true only when you have seen every chart you use with its drawing, and it is right: the line on the route, a dot on each named point, the ring round the right runway.
-${kinds.some(isDrawnOn) ? '' : 'Nothing is drawn on these: only choose and crop.\n'}${track ? `\n${track}\n` : ''}`;
+"say": one plain sentence for the pilot. "done": true only when you have seen every chart you use with its drawing, and it is right: the line on the route, a dot on each named point, the ring round the right runway or stand. A chart with nothing drawn on it only needs the right crop.
+${kinds.some((k) => !isGround(k) || standOn(f, k)) ? '' : 'Nothing is drawn on these: only choose and crop.\n'}${track ? `\n${track}\n` : ''}`;
 }
 export const drawAgainPrompt = (
   shown: readonly Shown[],

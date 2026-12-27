@@ -5,6 +5,7 @@ import { call, flightUrl, keys, media, queries } from '../shared/api';
 import { size } from '../shared/format';
 import { errorText, Trouble } from '../shared/ui';
 import { Before, Pictures, Text, Titles } from './Choose';
+import { Files } from './Files';
 import { DoKey, KitCost } from './KitKeys';
 import { tooShort } from './music';
 import { PostList, type PostFilm } from './PostList';
@@ -134,6 +135,7 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
           {now.texts.map((x) => (
             <Text key={x.label} text={x} />
           ))}
+          <Files id={v.id} piece={piece} />
           {v.cut && !old && <Again v={v} />}
         </div>
       </div>

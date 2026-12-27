@@ -1,4 +1,4 @@
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { Kit, Recording } from '@flight-studio/core';
@@ -127,6 +127,50 @@ it('records, cuts, edits, renders and makes the kit', async () => {
     ['Social', 0],
   ]);
 }, 90_000);
+
+it('downloads a published file under its own name, whole or from where it stopped', async () => {
+  const id = s.flights.create('To download');
+  const videos = join(s.flights.folder(id), 'publish', 'videos');
+  mkdirSync(videos, { recursive: true });
+  writeFileSync(join(videos, 'Île de Ré, “full”.mp4'), '0123456789');
+  const url = `/media/${id}/publish/videos/${encodeURIComponent('Île de Ré, “full”.mp4')}`;
+  const ask = (method: 'GET' | 'HEAD', at: string, headers = {}) =>
+    s.app.inject({ method, url: at, headers: { ...s.headers, ...headers } });
+  // Played on the page, saved when asked to.
+  expect((await ask('GET', url)).headers['content-disposition']).toBeUndefined();
+  for (const at of [`${url}?download`, `${url}?v=12&download`]) {
+    const r = await ask('GET', at);
+    expect([r.statusCode, r.body, r.headers['content-type']]).toEqual([
+      200,
+      '0123456789',
+      'video/mp4',
+    ]);
+    const how = String(r.headers['content-disposition']);
+    expect(how).toMatch(/^attachment; /);
+    expect(decodeURIComponent(/filename\*=UTF-8''(\S+)/.exec(how)?.[1] ?? '')).toBe(
+      'Île de Ré, “full”.mp4',
+    );
+  }
+  const rest = await ask('GET', `${url}?download`, { range: 'bytes=6-' });
+  expect([rest.statusCode, rest.body, rest.headers['content-range']]).toEqual([
+    206,
+    '6789',
+    'bytes 6-9/10',
+  ]);
+  // Asked for its size first, as some browsers do: they send no origin with that.
+  const { origin: _, ...plain } = s.headers;
+  const size = await s.app.inject({ method: 'HEAD', url: `${url}?download`, headers: plain });
+  expect([size.statusCode, size.headers['content-length'], size.body]).toEqual([200, '10', '']);
+  // It opens nothing that is not shown.
+  writeFileSync(join(videos, 'page.html'), 'x');
+  for (const p of [
+    'edl.json',
+    'studio/flight.json',
+    'publish/videos/page.html',
+    '..%2f..%2fdata%2fkey',
+  ])
+    expect((await ask('GET', `/media/${id}/${p}?download`)).statusCode, p).toBe(404);
+});
 
 it('shows only films, pictures and texts from inside a flight', async () => {
   const [f] = (await s.call<{ id: string }[]>('GET', '/api/flights')).body;

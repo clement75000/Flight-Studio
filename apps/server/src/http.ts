@@ -1,12 +1,15 @@
 import { spawn } from 'node:child_process';
 import { timingSafeEqual } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { basename, extname, join } from 'node:path';
 import type { ServerResponse } from 'node:http';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
+  FORMAT,
+  formatSchema,
+  newFormatId,
   DIRECTOR_MODES,
   PERIODS,
   edlSchema,
@@ -80,6 +83,8 @@ const SHOWN: Record<string, string> = {
 const CSP =
   "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const COOKIE = 'flight_studio';
+/** Changes nothing. A browser sends no origin with these, also when it asks for a file's size before it downloads. */
+export const reads = (method: string): boolean => method === 'GET' || method === 'HEAD';
 const same = (a: string, b: string) =>
   a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 export const parse = <T extends z.ZodType>(schema: T, body: unknown): z.infer<T> => {
@@ -239,7 +244,7 @@ export async function makeServer(p: Parts, events: Events): Promise<FastifyInsta
         .send(
           '<!doctype html><meta charset="utf-8"><title>Flight-Studio</title><p>Start Flight-Studio from its shortcut: it opens this page signed in.</p>',
         );
-    if (q.method !== 'GET' && !p.origins.includes(q.headers.origin ?? ''))
+    if (!reads(q.method) && !p.origins.includes(q.headers.origin ?? ''))
       return r.code(403).send({ error: 'This request came from another page.' });
   });
 
@@ -315,6 +320,23 @@ export async function appRoutes(
     await remote.apply();
     events.send('state');
     return s;
+  });
+
+  /** One more, whatever else is being changed under Settings. */
+  app.post('/api/formats', (q) => {
+    const f = parse(formatSchema.omit({ id: true }), q.body);
+    const { formats } = config.settings;
+    if (formats.length >= FORMAT.most)
+      throw new Refused(
+        409,
+        `There are ${FORMAT.most} formats already. Remove one under Settings.`,
+      );
+    if (formats.some((x) => x.name.toLowerCase() === f.name.toLowerCase()))
+      throw new Refused(409, `There is a format called ${f.name} already. Choose another name.`);
+    const id = newFormatId();
+    config.save({ formats: [...formats, { id, ...f }] });
+    events.send('state');
+    return { id };
   });
 
   app.get('/api/flights', () => flights.list());
@@ -396,7 +418,11 @@ export async function appRoutes(
     return { ok: true };
   });
 
-  const text = z.object({ text: z.string().max(4000).default('') });
+  const text = z.object({
+    text: z.string().max(4000).default(''),
+    /** Only for a first cut. Not given: the one the flight has. */
+    format: z.string().nullable().optional(),
+  });
   type S = Parameters<Studio['prepare']>[1];
   const work = {
     prepare: (id: string, s: S) => landing.prepare(id, s, true),
@@ -436,7 +462,8 @@ export async function appRoutes(
       }),
       q.params,
     );
-    const words = parse(text, q.body).text.trim();
+    const { text: said, format } = parse(text, q.body);
+    const words = said.trim();
     flights.folder(id);
     if (kind === 'note' && !words) throw new Refused(422, 'Write what to change.');
     if (kind === 'prepare' || kind === 'render') {
@@ -448,7 +475,9 @@ export async function appRoutes(
     jobs.check(id, kind);
     if (kind === 'cut') {
       // The user starts it: nothing more happens by itself, and what they wrote is what the film is about.
+      const chosen = format === undefined ? null : { format: flights.format(format, id) };
       landing.forget(id);
+      if (chosen) flights.setMeta(id, chosen);
       if (words) flights.setMeta(id, { brief: words.slice(0, 2000) });
     }
     const first = FIRST_WORDS[kind](words);
@@ -471,7 +500,15 @@ export async function appRoutes(
 
   // Before the flight ---------------------------------------------------------------------------
   app.post('/api/plan', (q) => {
-    const words = parse(z.object({ text: z.string().max(2000).default('') }), q.body).text.trim();
+    const said = parse(
+      z.object({
+        text: z.string().max(2000).default(''),
+        format: z.string().nullable().default(null),
+      }),
+      q.body,
+    );
+    const words = said.text.trim();
+    const format = config.settings.formats.find((f) => f.id === said.format) ?? null;
     const moves = [...config.moves.values()].map((x) => x.move);
     jobs.check(NEXT, 'plan');
     const chat = chats.open(
@@ -483,7 +520,7 @@ export async function appRoutes(
     return jobs.add(
       NEXT,
       'plan',
-      (s) => chats.turn(NEXT, chat, s, (t) => studio.planShots(words, moves, s, t)),
+      (s) => chats.turn(NEXT, chat, s, (t) => studio.planShots(words, format, moves, s, t)),
       chat,
     );
   });
@@ -576,6 +613,7 @@ export async function appRoutes(
           flight: z.string().nullable().default(null),
           title: z.string().max(80).default(''),
           brief: z.string().trim().max(2000).default(''),
+          format: z.string().nullable().default(null),
         }),
         q.body,
       ),
@@ -595,7 +633,12 @@ export async function appRoutes(
     const type = SHOWN[extname(path).toLowerCase()];
     if (!type) throw new Refused(404, 'That file is not shown here.');
     flights.file(id, path);
-    // Range requests, so a two-hour video seeks at once. The version in the address changes with the file.
-    return r.type(type).sendFile(path, flights.folder(id), { cacheControl: true, maxAge: 0 });
+    const how = { root: flights.folder(id), cacheControl: true, maxAge: 0 };
+    r.type(type);
+    // Range requests, so a two-hour video seeks at once, and a download that was cut off goes on. The version in
+    // the address changes with the file. Told to download, a phone saves a video that it would play.
+    return (q.query as { download?: string }).download === undefined
+      ? r.sendFile(path, how)
+      : r.download(path, basename(path), how);
   });
 }

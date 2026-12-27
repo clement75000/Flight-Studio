@@ -18,6 +18,10 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: var(--space-4) var(--space-5);
 }
+.format {
+  padding-block-end: var(--space-4);
+  border-block-end: 1px solid var(--line);
+}
 .clash {
   flex: 1 0 100%;
   max-width: none;

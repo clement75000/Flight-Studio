@@ -1,5 +1,6 @@
 import {
   fillIn,
+  isTags,
   partCount,
   type CopyPart,
   type CopyPiece,
@@ -68,13 +69,18 @@ export const tooLong = (x: CopyPart): boolean => x.limit !== null && x.count > x
 /** Whether a text comes near what its site allows: before that, its length is no news. */
 export const nearLimit = (x: CopyPart): boolean => x.limit !== null && x.count > x.limit * 0.8;
 
+const NO_TAGS =
+  'This kit has no tags for YouTube. The film can be posted without them; a new kit is asked for them.';
 /** What Claude says beside the texts, with what its index asks to check. The index's lists of files are left out. */
 export function postingNotes(piece: CopyPiece, kit: Pick<Kit, 'index'>): string {
   const asks = kit.index
     .replaceAll('\r', '')
     .split(/^(?=#{1,6}\s)/m)
     .filter((s) => /^#+\s.*(?:before posting|not verified)/i.test(s) && s.includes('\n'));
-  return [piece.notes, ...asks.map((s) => s.trim())].filter(Boolean).join('\n\n');
+  const none = piece.file.startsWith('youtube-') && !piece.parts.some((x) => isTags(x.label));
+  return [none ? NO_TAGS : '', piece.notes, ...asks.map((s) => s.trim())]
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 /** `[LIVERY AUTHOR]` as a label. */

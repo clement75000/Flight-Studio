@@ -166,6 +166,19 @@ it('lets a device in by its code only, and gives it the app without what belongs
   expect((await s.call<AppState>('GET', '/api/state')).body.onPc).toBe(true);
   for (const url of ['/api/flights', '/api/usage', '/api/storage'])
     expect((await ask('GET', url, { cookie })).statusCode, url).toBe(200);
+  // It saves files of a flight, also in a browser that asks for the size first and sends no origin with it.
+  const flown = s.flights.create('To the phone');
+  writeFileSync(join(s.flights.folder(flown), 'final.mp4'), 'film');
+  const film = `/media/${flown}/final.mp4?download`;
+  for (const method of ['GET', 'HEAD'] as const) {
+    const got = await app.inject({ method, url: film, headers: { host: HOST, cookie } });
+    expect([got.statusCode, got.headers['content-disposition']], method).toEqual([
+      200,
+      'attachment; filename=final.mp4',
+    ]);
+    const unknown = await app.inject({ method, url: film, headers: { host: HOST } });
+    expect(unknown.statusCode, method).toBe(401);
+  }
   // It can't let others in, open windows on the PC, or move its folders.
   for (const [method, url] of [
     ['GET', '/api/remote'],

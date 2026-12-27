@@ -2,9 +2,11 @@ import {
   askedFor,
   CHART_NAMES,
   chartIn,
-  clipWith,
+  isGround,
+  isShown,
   lacking,
   nothingFlown,
+  shownFile,
   stillOf,
   undrawn,
   type Chart,
@@ -19,7 +21,11 @@ export function nextWork(c: Pick<ChartsView, 'flown' | 'list' | 'missing'>): str
   if (!c.flown.from.icao && !c.flown.to.icao) return 'Find the charts';
   if (lacking(c).length)
     return c.list.length || c.missing.length ? 'Look for the missing charts' : 'Find the charts';
-  return undrawn(c).length ? 'Have the route drawn' : null;
+  const left = undrawn(c);
+  if (!left.length) return null;
+  return left.every((x) => isGround(x.kind))
+    ? 'Have the airport charts looked at'
+    : 'Have the route drawn';
 }
 const HOW: Record<ChartKind, string> = {
   'departure-ground': 'Write the airport under What was flown.',
@@ -35,17 +41,18 @@ export function whyNone(c: Pick<ChartsView, 'flown' | 'missing'>, kind: ChartKin
 }
 /** Whether a chart can be shown in the film, in words. */
 export function stateOf(c: Chart): string {
-  if (undrawn({ list: [c] }).length)
+  if (shownFile(c) === null)
     return c.by === 'own' ? 'The route is not drawn on it yet.' : 'Claude did not look at it yet.';
-  return c.kind === 'departure-ground'
-    ? 'Ready. Nothing is drawn on this one.'
-    : 'The route is drawn on it.';
+  if (!isGround(c.kind)) return 'The route is drawn on it.';
+  if (!c.stand) return 'Ready. Nothing is drawn on this one.';
+  return c.drawn
+    ? `Ready, with a ring round stand ${c.stand}.`
+    : `Ready. Stand ${c.stand} was not found on it, so nothing is drawn.`;
 }
-export const ready = (list: readonly Chart[]): Chart[] =>
-  list.filter((c) => !undrawn({ list: [c] }).length);
-/** Charts that could go into the film and are not there. */
+export const ready = (list: readonly Chart[]): Chart[] => list.filter((c) => shownFile(c) !== null);
+/** Charts that could go into the film and are not there, or only as they were drawn before. */
 export const waiting = (cut: Cut, list: readonly Chart[]): Chart[] =>
-  ready(list).filter((c) => clipWith(cut, c) === null);
+  ready(list).filter((c) => !isShown(cut, c));
 
 const names = (list: readonly Chart[]) => list.map((c) => CHART_NAMES[c.kind]).join(', ');
 /** What came of putting charts in the film. */

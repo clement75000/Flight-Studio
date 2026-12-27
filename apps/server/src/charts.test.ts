@@ -43,10 +43,10 @@ beforeAll(async () => {
 }, 60_000);
 beforeEach(() => {
   writeFileSync(log, '');
-  unset('FAKE_BLIND', 'FAKE_GONE');
+  unset('FAKE_BLIND', 'FAKE_GONE', 'FAKE_NO_STAND');
 });
 afterAll(async () => {
-  unset('FAKE_LOG', 'FAKE_BLIND', 'FAKE_GONE');
+  unset('FAKE_LOG', 'FAKE_BLIND', 'FAKE_GONE', 'FAKE_NO_STAND');
   await s.clear();
 });
 
@@ -67,7 +67,7 @@ it('reads what was flown, finds the charts and draws on those that fit', async (
     ['departure-ground', 'lppt-ground', '', '500:700:50:50'],
     ['departure', 'lppt-sid', 'assets/lppt-sid.png', '500:700:50:50'],
     ['arrival', 'lpma-star', 'assets/lpma-star.png', '500:700:50:50'],
-    ['arrival-ground', 'lpma-ground', 'assets/lpma-ground.png', '500:700:50:50'],
+    ['arrival-ground', 'lpma-ground', 'assets/lpma-ground-stand-4.png', '500:700:50:50'],
   ]);
   expect(v.missing).toEqual([
     { kind: 'approach', why: 'The list has no approach chart for this runway.' },
@@ -78,6 +78,16 @@ it('reads what was flown, finds the charts and draws on those that fit', async (
   ) as object;
   expect(spec).toMatchObject({ image: 'plain/lppt-sid.png', out: 'lppt-sid.png', runway: false });
   expect(existsSync(join(dir, 'assets', 'lpma-star.png.json'))).toBe(true);
+  // On an airport chart the ring is round the stand, never the runway. Lisbon's stand is not known.
+  const specOf = (n: string) =>
+    JSON.parse(readFileSync(join(dir, 'assets', `${n}.chart.json`), 'utf8')) as object;
+  const ends = (x: number, y: number) => [
+    [300, 500],
+    [x, y],
+  ];
+  expect(specOf('lpma-ground-stand-4')).toMatchObject({ route: false, runway: ends(300, 500) });
+  expect(specOf('lpma-star')).toMatchObject({ runway: ends(340, 540) });
+  expect(readdirSync(join(dir, 'assets')).filter((n) => /^lppt-ground.*json/.test(n))).toEqual([]);
   expect(existsSync(join(dir, 'assets', 'plain', 'lppt-sid-2.png'))).toBe(false);
   // Nothing that was only for Claude's eyes stays.
   expect(readdirSync(join(dir, 'studio', 'sheets')).filter((n) => n.startsWith('_'))).toEqual([]);
@@ -103,6 +113,35 @@ it('gives each request only what it needs', async () => {
     expect(d.args[d.args.indexOf('--tools') + 1]).toBe('Read');
     expect(d.args[d.args.indexOf('--allowedTools') + 1]).toBe('Read(./studio/sheets/**)');
   }
+}, 60_000);
+
+it('looks for a stand again only when it is another, and shows the chart plain without one', async () => {
+  const flown = (await view()).flown;
+  const airport = async () => (await view()).list.find((c) => c.kind === 'arrival-ground');
+  const picture = (await airport())?.picture ?? '';
+  const sheet = readFileSync(join(dir, picture));
+  const to = (stand: string) => correct({ ...flown, to: { ...flown.to, stand } });
+  await to('');
+  expect(await airport()).toMatchObject({ drawn: '', stand: '' });
+  writeFileSync(log, '');
+  expect((await s.run(id, 'charts')).error).toBe('');
+  expect(asked()).toEqual([]);
+
+  // Not printed on the chart: no ring, no error, and it is not looked for twice.
+  process.env['FAKE_NO_STAND'] = '1';
+  await to('99');
+  expect((await s.run(id, 'charts')).error).toBe('');
+  expect(asked()[0]?.text).toContain('"stand":"99"');
+  expect(await airport()).toMatchObject({ drawn: '', stand: '99', crop: '500:700:50:50' });
+  writeFileSync(log, '');
+  expect((await s.run(id, 'charts')).error).toBe('');
+  expect(asked()).toEqual([]);
+
+  unset('FAKE_NO_STAND');
+  await to('4');
+  expect((await s.run(id, 'charts')).error).toBe('');
+  expect(await airport()).toMatchObject({ drawn: 'assets/lpma-ground-stand-4.png', stand: '4' });
+  expect(readFileSync(join(dir, picture)).equals(sheet)).toBe(true);
 }, 60_000);
 
 it('tells why a chart could not be downloaded', async () => {

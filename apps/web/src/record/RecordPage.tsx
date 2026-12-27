@@ -13,6 +13,7 @@ import type {
 import { call, keys, post, queries, useAppState, useFlight } from '../shared/api';
 import { LANDING } from '../settings/landing';
 import { Choice } from '../shared/Choice';
+import { FormatPick, useFormats } from '../shared/FormatPick';
 import { Checks, errorText, Field, Fine, Key, Panel, Trouble, Working } from '../shared/ui';
 import { Usual } from '../usage/Usual';
 import { AfterLanding } from './AfterLanding';
@@ -59,12 +60,18 @@ const useDraft = create<{
   mode: RecordMode;
   title: string;
   brief: string;
-  set: (d: { mode?: RecordMode; title?: string; brief?: string }) => void;
-}>((set) => ({ mode: 'game', title: '', brief: '', set }));
+  format: string | null;
+  set: (d: { mode?: RecordMode; title?: string; brief?: string; format?: string | null }) => void;
+}>((set) => ({ mode: 'game', title: '', brief: '', format: null, set }));
 
 function Before({ last, flight }: { last: Recording | null; flight: string | null }) {
-  const { mode, title, brief, set } = useDraft();
+  const { mode, title, brief, format: picked, set } = useDraft();
   const known = useFlight(flight ?? '', flight !== null).data;
+  const formats = useFormats();
+  // Another take belongs to a film that has its format; one that was removed since is no choice.
+  const format = flight
+    ? (known?.format?.id ?? null)
+    : (formats.find((f) => f.id === picked)?.id ?? null);
   // Work that begins or ends changes the answer at once.
   const busy = useAppState().data?.jobs.filter((j) => j.state === 'running').length ?? 0;
   const checks = useQuery({
@@ -76,7 +83,7 @@ function Before({ last, flight }: { last: Recording | null; flight: string | nul
   });
   const start = useMutation({
     mutationFn: (o: { test: boolean }) =>
-      post<Recording>('/api/record/start', { mode, title, brief, flight, ...o }),
+      post<Recording>('/api/record/start', { mode, title, brief, format, flight, ...o }),
     onSuccess: (r) => {
       if (!r.test) set({ title: '', brief: '' });
     },
@@ -132,6 +139,15 @@ function Before({ last, flight }: { last: Recording | null; flight: string | nul
               />
             </Field>
           )}
+          {!flight && (
+            <FormatPick
+              formats={formats}
+              value={format}
+              choose={(id) => {
+                set({ format: id });
+              }}
+            />
+          )}
           <Choice
             legend="What to film"
             name="mode"
@@ -142,7 +158,7 @@ function Before({ last, flight }: { last: Recording | null; flight: string | nul
             }}
           />
           {mode === 'app' && <Pairing />}
-          <Director brief={flight ? (known?.brief ?? '') : brief} />
+          <Director brief={flight ? (known?.brief ?? '') : brief} format={format} />
         </div>
         <aside className="stack" id="ready" tabIndex={-1} aria-label={says}>
           <Ready

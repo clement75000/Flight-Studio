@@ -1,12 +1,12 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import { flightUrl, media, post, useOnPc } from '../shared/api';
+import { flightUrl, post, saved, useOnPc } from '../shared/api';
 import { copyText } from '../shared/copy';
 import { errorText, Key, Trouble } from '../shared/ui';
 import { DragHint, DragPicture } from './DragPicture';
 import { tooLong, type Take } from './posting';
 
-/** Shows a file in its folder, or downloads it where there is no such folder. */
+/** Downloads a file, on any device. On the PC it is also shown in its folder. */
 export function FileKey({
   id,
   path,
@@ -27,29 +27,28 @@ export function FileKey({
     mutationFn: () => post(`${flightUrl(id)}/reveal`, { path }),
     onSuccess: () => onTake?.(),
   });
-  if (!onPc)
-    return (
+  return (
+    <>
+      {onPc && (
+        <Key
+          {...(main ? { look: 'main' as const } : {})}
+          aria-label={`Show in folder: ${name}`}
+          onClick={() => {
+            show.mutate();
+          }}
+        >
+          Show in folder
+        </Key>
+      )}
       <a
-        className={`key ${main ? 'main' : ''}`}
-        href={media(id, path, at === undefined ? undefined : Math.round(at))}
+        className={`key ${main && !onPc ? 'main' : ''}`}
+        href={saved(id, path, at === undefined ? undefined : Math.round(at))}
         download
         aria-label={`Download ${name}`}
         onClick={onTake}
       >
         Download
       </a>
-    );
-  return (
-    <>
-      <Key
-        {...(main ? { look: 'main' as const } : {})}
-        aria-label={`Show in folder: ${name}`}
-        onClick={() => {
-          show.mutate();
-        }}
-      >
-        Show in folder
-      </Key>
       {show.error && <Trouble>{errorText(show.error)}</Trouble>}
     </>
   );
@@ -129,15 +128,17 @@ export function PostList({
                     take(x.name, x.file, '');
                   }}
                 />
-                <FileKey
-                  id={id}
-                  path={`publish/${x.file}`}
-                  name={`the ${x.name.toLowerCase()}`}
-                  main={next === x.name}
-                  onTake={() => {
-                    take(x.name, x.file, '');
-                  }}
-                />
+                <div className="picture-keys">
+                  <FileKey
+                    id={id}
+                    path={`publish/${x.file}`}
+                    name={`the ${x.name.toLowerCase()}`}
+                    main={next === x.name}
+                    onTake={() => {
+                      take(x.name, x.file, '');
+                    }}
+                  />
+                </div>
               </Row>
             );
           const { text, blanks } = x.text;

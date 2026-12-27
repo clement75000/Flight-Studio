@@ -36,13 +36,15 @@
   border-block-start: 1px solid var(--line);
 }
 .post-list .grow {
+  /* Room for its name beside two keys: without it, the keys go below. */
+  flex-basis: 5.5em;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   column-gap: var(--space-2);
 }
 .post-list .key:not(.quiet) {
-  min-width: 9.5em;
+  min-width: 7em;
 }
 .post-list .key.quiet {
   padding-inline: 0;
@@ -52,6 +54,13 @@
   background: none;
   color: var(--ink);
   box-shadow: var(--hairline) var(--edge);
+}
+/* The keys of a picture go below it together, not one by one. */
+.post-list .picture-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin-inline-start: auto;
 }
 .post-list .drag-picture {
   height: var(--target);
@@ -147,7 +156,8 @@
 }
 
 /* A mouse can drag a picture to another site. Firefox gives the site a link and no file: nothing is promised there. */
-.drag-hint {
+.drag-hint,
+.post-list .drag-picture {
   display: none;
 }
 @media (hover: hover) {
@@ -158,7 +168,30 @@
     .drag-picture {
       cursor: grab;
     }
+    .post-list .drag-picture {
+      display: block;
+    }
+    /* The hint on one line. */
+    .post-list .grow:has(.drag-hint) {
+      flex-basis: 9.5em;
+    }
   }
+}
+
+.files li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-block: var(--space-1);
+}
+.files li + li {
+  border-block-start: 1px solid var(--line);
+}
+.files img {
+  width: 25%;
+  max-width: 120px;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
 }
 
 .folded {
