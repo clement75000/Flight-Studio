@@ -221,6 +221,20 @@ describe('Auto', () => {
     expect(rig.plays).toHaveLength(2);
     expect(rig.plays[0]).not.toBe(rig.plays[1]);
   });
+  it('names the one that does not answer', () => {
+    const text = (up: boolean | null) =>
+      direct(startDirector('suggest', 0), {
+        now: 10_000,
+        sample: null,
+        status: null,
+        statusAt: 0,
+        up,
+        moves: MOVES,
+        plan: null,
+      }).view.text;
+    expect(text(false)).toContain('The simulator is not answering');
+    expect(text(true)).toContain('Shot Director is not answering');
+  });
   it('starts nothing without fresh data', () => {
     const rig = new Rig('auto');
     rig.status = null;
