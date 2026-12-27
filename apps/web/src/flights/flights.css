@@ -1,17 +1,16 @@
-/* As wide as a flight's own pages: this one is made of pictures. */
-.flights-page {
-  max-width: var(--page-wide);
-}
 .flights {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
-  gap: var(--space-8) var(--space-6);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(230px, 17cqi, 340px)), 1fr));
+  gap: var(--space-5);
 }
 .flights a {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  height: 100%;
   text-decoration: none;
+  background: var(--panel);
+  box-shadow: 0 0 0 1px var(--panel-edge);
+  border-radius: var(--radius-m);
 }
 .flights img,
 .no-poster {
@@ -19,7 +18,7 @@
   aspect-ratio: 16 / 9;
   object-fit: cover;
   background: var(--well);
-  border-radius: var(--radius-s);
+  border-radius: var(--radius-m) var(--radius-m) 0 0;
 }
 .no-poster {
   display: grid;
@@ -29,8 +28,10 @@
 }
 .flight-words {
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-width: 0;
+  padding: var(--space-3) var(--space-4);
 }
 .flights strong {
   font-size: var(--text-l);
@@ -38,8 +39,8 @@
   overflow-wrap: anywhere;
 }
 @media (hover: hover) {
-  .flights a:hover strong {
-    text-decoration: underline;
+  .flights a:hover {
+    box-shadow: 0 0 0 2px var(--accent);
   }
 }
 /* What comes next. When it is the user's turn it stands out, and only what Claude proposes is yellow. */
@@ -47,7 +48,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin-block: var(--space-1);
+  margin-block-start: auto;
+  padding-block-start: var(--space-2);
 }
 .next:is(.pencil, .new, .wrong) {
   font-weight: 650;
@@ -62,19 +64,24 @@
 /* On a phone a flight is a line: more of them in sight, to find one. */
 @container page (max-width: 700px) {
   .flights {
-    gap: var(--space-4);
+    gap: var(--space-3);
   }
   .flights a {
     flex-direction: row;
+    padding: var(--space-3);
     gap: var(--space-3);
   }
   .flights :is(img, .no-poster) {
     flex: none;
     align-self: flex-start;
     width: 36%;
+    border-radius: var(--radius-s);
   }
   .flight-words {
-    flex: 1;
+    padding: 0;
+  }
+  .flights-page > .head .key {
+    padding-inline: var(--space-2);
   }
   .flights strong {
     font-size: var(--text-m);
@@ -118,9 +125,6 @@
   min-height: var(--target);
 }
 
-.open-footage {
-  max-width: var(--page);
-}
 /* A folder can hold many: the rest of the form stays near. */
 .takes-list {
   max-height: 320px;

@@ -1,5 +1,6 @@
-/* The only file with colours. A colour-grading room is painted neutral grey so the picture is judged
-   correctly; so is this. Yellow is only ever Claude's proposals, red only ever recording.
+/* The only file with colours. A colour-grading room is painted neutral grey so the picture is judged correctly, and
+   so are Suite, Night and Light. Under them stand the coloured themes, for who prefers one (ADR 0020). In every one
+   yellow is only ever Claude's proposals, red only ever recording.
 
    Every theme gives a value to the same names. `data-theme` on <html> chooses one (shared/theme.ts), and on any
    other element shows that theme there. What each name is for:
@@ -7,9 +8,10 @@
    key, key-down           a button, and one that is pressed or pointed at
    picked                  the chosen one of a row: a tab, a page, a moment
    lit, unlit              the parts of the flight that are in the film, and those that are not
-   *-edge (of those)       a line around it, only where the greys alone don't separate enough
+   *-edge (of those)       a line around it: always around a panel, else only where the fills don't separate enough
    ink, quiet, on-ink      text, lesser text, and text on a surface filled with ink
    edge, line, focus       the border of a field, a faint line, the focus ring
+   accent, on-accent       the main key, the chosen one, progress; as neutral as ink in the neutral themes
    halo                    around a marker that crosses the picture, when the marker is dark
    pencil, record          a surface filled with yellow or red; on-* is the text on it
    pencil-line, record-mark  the same colour as an outline or a dot, seen against the room
@@ -19,12 +21,12 @@
   color-scheme: dark;
   --suite: #2b2d2f;
   --panel: #383b3d;
-  --panel-edge: transparent;
+  --panel-edge: #4d5153;
   --well: #1e2021;
   --key: #4a4e50;
   --key-down: #5a5f61;
   --key-edge: transparent;
-  --picked: #383b3d;
+  --picked: #424648;
   --picked-edge: transparent;
   --lit: #5a5f61;
   --unlit: #1e2021;
@@ -35,11 +37,13 @@
   --line: #4d5153;
   --focus: #ecedeb;
   --halo: transparent;
+  --accent: #ecedeb;
+  --on-accent: #1e2021;
   --pencil: #f2c230;
   --pencil-line: #f2c230;
   --on-pencil: #1e2021;
   --record: #e5484d;
-  --record-mark: #e85358;
+  --record-mark: #ee6469;
   --on-record: #0f1011;
   --screen: #000000;
   --on-screen: #ecedeb;
@@ -52,7 +56,7 @@
   color-scheme: dark;
   --suite: #111213;
   --panel: #1b1d1e;
-  --panel-edge: transparent;
+  --panel-edge: #323637;
   --well: #090a0a;
   --key: #2b2e2f;
   --key-down: #393d3e;
@@ -68,6 +72,8 @@
   --line: #323637;
   --focus: #c6c8c7;
   --halo: transparent;
+  --accent: #c6c8c7;
+  --on-accent: #111213;
   --pencil: #cba128;
   --pencil-line: #cba128;
   --on-pencil: #111213;
@@ -85,7 +91,7 @@
   color-scheme: light;
   --suite: #d5d7d7;
   --panel: #e5e6e6;
-  --panel-edge: transparent;
+  --panel-edge: #b4b8b9;
   --well: #f5f6f6;
   --key: #c3c6c7;
   --key-down: #b0b4b5;
@@ -101,6 +107,8 @@
   --line: #b4b8b9;
   --focus: #1e2021;
   --halo: #f5f6f6;
+  --accent: #1e2021;
+  --on-accent: #f5f6f6;
   --pencil: #f2c230;
   --pencil-line: #7d5f00;
   --on-pencil: #1e2021;
@@ -134,6 +142,8 @@
   --line: #8c8c8c;
   --focus: #ffffff;
   --halo: transparent;
+  --accent: #ffffff;
+  --on-accent: #000000;
   --pencil: #ffd633;
   --pencil-line: #ffd633;
   --on-pencil: #000000;
@@ -144,6 +154,219 @@
   --on-screen: #ecedeb;
   --caption: #1e2021;
   --wave: none; /* the sound's picture is drawn in white */
+}
+
+/* The coloured ones. Each is one hue in its surfaces and one accent, both far from yellow and red, which keep
+   their meaning. The picture stays on black. */
+
+/* The sky after sunset, when the best films are shot: deep blue, with its last light as the accent. */
+[data-theme='bluehour'] {
+  color-scheme: dark;
+  --suite: #121e33;
+  --panel: #1e2b44;
+  --panel-edge: #344461;
+  --well: #081122;
+  --key: #30415f;
+  --key-down: #425475;
+  --key-edge: transparent;
+  --picked: #2a3a58;
+  --picked-edge: transparent;
+  --lit: #425475;
+  --unlit: #081122;
+  --ink: #e8edf5;
+  --on-ink: #081122;
+  --quiet: #b0bbce;
+  --edge: #8393ae;
+  --line: #384865;
+  --focus: #e8edf5;
+  --halo: transparent;
+  --accent: #80c5ff;
+  --on-accent: #081122;
+  --pencil: #f2c230;
+  --pencil-line: #f2c230;
+  --on-pencil: #1e2021;
+  --record: #e5484d;
+  --record-mark: #f0686c;
+  --on-record: #0f1011;
+  --screen: #000000;
+  --on-screen: #ecedeb;
+  --caption: #1e2021;
+  --wave: none; /* the sound's picture is drawn in white */
+}
+
+/* The turquoise grey that flight decks were painted in, because it rests the eyes. */
+[data-theme='cockpit'] {
+  color-scheme: dark;
+  --suite: #082225;
+  --panel: #133034;
+  --panel-edge: #2a4a4d;
+  --well: #021517;
+  --key: #25474b;
+  --key-down: #375b5f;
+  --key-edge: transparent;
+  --picked: #1f4144;
+  --picked-edge: transparent;
+  --lit: #375b5f;
+  --unlit: #021517;
+  --ink: #e4eff1;
+  --on-ink: #021517;
+  --quiet: #a5c1c4;
+  --edge: #729b9f;
+  --line: #2e4e52;
+  --focus: #e4eff1;
+  --halo: transparent;
+  --accent: #58dcd5;
+  --on-accent: #021517;
+  --pencil: #f2c230;
+  --pencil-line: #f2c230;
+  --on-pencil: #1e2021;
+  --record: #e5484d;
+  --record-mark: #f0686c;
+  --on-record: #0f1011;
+  --screen: #000000;
+  --on-screen: #ecedeb;
+  --caption: #1e2021;
+  --wave: none; /* the sound's picture is drawn in white */
+}
+
+/* A field at night, and the green lights of its centreline. */
+[data-theme='taxiway'] {
+  color-scheme: dark;
+  --suite: #132219;
+  --panel: #1f3026;
+  --panel-edge: #36493d;
+  --well: #09150e;
+  --key: #33463a;
+  --key-down: #445a4d;
+  --key-edge: transparent;
+  --picked: #2c4034;
+  --picked-edge: transparent;
+  --lit: #445a4d;
+  --unlit: #09150e;
+  --ink: #e7efea;
+  --on-ink: #09150e;
+  --quiet: #abc1b3;
+  --edge: #7c9b88;
+  --line: #3a4d41;
+  --focus: #e7efea;
+  --halo: transparent;
+  --accent: #56dc85;
+  --on-accent: #09150e;
+  --pencil: #f2c230;
+  --pencil-line: #f2c230;
+  --on-pencil: #1e2021;
+  --record: #e5484d;
+  --record-mark: #f0686c;
+  --on-record: #0f1011;
+  --screen: #000000;
+  --on-screen: #ecedeb;
+  --caption: #1e2021;
+  --wave: none; /* the sound's picture is drawn in white */
+}
+
+/* Violet, as the shadow of the earth climbs behind you. */
+[data-theme='dusk'] {
+  color-scheme: dark;
+  --suite: #221930;
+  --panel: #302540;
+  --panel-edge: #493d5c;
+  --well: #150d20;
+  --key: #473a5a;
+  --key-down: #5a4c6f;
+  --key-edge: transparent;
+  --picked: #403353;
+  --picked-edge: transparent;
+  --lit: #5a4c6f;
+  --unlit: #150d20;
+  --ink: #eeebf4;
+  --on-ink: #150d20;
+  --quiet: #beb6cb;
+  --edge: #978caa;
+  --line: #4d4160;
+  --focus: #eeebf4;
+  --halo: transparent;
+  --accent: #d5a6fe;
+  --on-accent: #150d20;
+  --pencil: #f2c230;
+  --pencil-line: #f2c230;
+  --on-pencil: #1e2021;
+  --record: #e5484d;
+  --record-mark: #f0686c;
+  --on-record: #0f1011;
+  --screen: #000000;
+  --on-screen: #ecedeb;
+  --caption: #1e2021;
+  --wave: none; /* the sound's picture is drawn in white */
+}
+
+/* For a bright room: the haze under a clear sky, and the blue above it. */
+[data-theme='sky'] {
+  color-scheme: light;
+  --suite: #cae0f0;
+  --panel: #e7f2fa;
+  --panel-edge: #abc5d8;
+  --well: #f6fbfe;
+  --key: #b5d0e5;
+  --key-down: #9dc0d9;
+  --key-edge: transparent;
+  --picked: #a9c9e1;
+  --picked-edge: transparent;
+  --lit: #f6fbfe;
+  --unlit: #9dc0d9;
+  --ink: #0e212e;
+  --on-ink: #f6fbfe;
+  --quiet: #394d5c;
+  --edge: #577387;
+  --line: #a8c2d4;
+  --focus: #0e212e;
+  --halo: #f6fbfe;
+  --accent: #004b96;
+  --on-accent: #ffffff;
+  --pencil: #f2c230;
+  --pencil-line: #755800;
+  --on-pencil: #1e2021;
+  --record: #c4262c;
+  --record-mark: #b81f26;
+  --on-record: #ffffff;
+  --screen: #000000;
+  --on-screen: #ecedeb;
+  --caption: #1e2021;
+  --wave: invert(1); /* the sound's picture is drawn in white */
+}
+
+/* For a bright room too: mauve, before the sun is up. */
+[data-theme='dawn'] {
+  color-scheme: light;
+  --suite: #e4d7e7;
+  --panel: #f4edf6;
+  --panel-edge: #cabbce;
+  --well: #fcf9fc;
+  --key: #d6c5da;
+  --key-down: #c7b2cc;
+  --key-edge: transparent;
+  --picked: #d0bcd4;
+  --picked-edge: transparent;
+  --lit: #fcf9fc;
+  --unlit: #c7b2cc;
+  --ink: #271a2a;
+  --on-ink: #fcf9fc;
+  --quiet: #534456;
+  --edge: #7b667f;
+  --line: #c7b8ca;
+  --focus: #271a2a;
+  --halo: #fcf9fc;
+  --accent: #751d82;
+  --on-accent: #ffffff;
+  --pencil: #f2c230;
+  --pencil-line: #755800;
+  --on-pencil: #1e2021;
+  --record: #c4262c;
+  --record-mark: #b81f26;
+  --on-record: #ffffff;
+  --screen: #000000;
+  --on-screen: #ecedeb;
+  --caption: #1e2021;
+  --wave: invert(1); /* the sound's picture is drawn in white */
 }
 
 /* A contrast theme of Windows replaces them all. The picture stays as it is. */
@@ -169,6 +392,8 @@
     --line: GrayText;
     --focus: Highlight;
     --halo: Canvas;
+    --accent: CanvasText;
+    --on-accent: Canvas;
     --pencil: Highlight;
     --pencil-line: Highlight;
     --on-pencil: HighlightText;

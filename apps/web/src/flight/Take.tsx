@@ -64,6 +64,7 @@ export function Take({
         <Trouble
           action={
             <Key
+              icon="refresh"
               onClick={() => {
                 setBroken(false);
                 video.current?.load();

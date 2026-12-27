@@ -75,7 +75,7 @@ export function KeepFormat({ v, cut }: { v: FlightView; cut: Cut }) {
       </Field>
       {keep.error && <Trouble>{errorText(keep.error)}</Trouble>}
       <div className="row">
-        <Key type="submit" disabled={keep.isPending}>
+        <Key icon="check" type="submit" disabled={keep.isPending}>
           Keep the format
         </Key>
         <Key

@@ -24,6 +24,7 @@ export function DoKey({
   return (
     <>
       <Key
+        icon={kind === 'render' ? 'film' : 'upload'}
         {...(main ? { look: 'main' as const } : {})}
         disabled={busy}
         onClick={() => {

@@ -14,11 +14,12 @@ import { EffectList } from './EffectList';
 import { Ideas } from './EffectsFrom';
 import { Script } from './Script';
 import { Quotes, Speak, Write } from './ScriptFrom';
+import { Icon } from '../shared/Icon';
 
 const PARTS = [
-  { id: 'music', name: 'Music' },
-  { id: 'effects', name: 'Effects' },
-  { id: 'narration', name: 'Narration' },
+  { id: 'music', name: 'Music', icon: 'music' },
+  { id: 'effects', name: 'Effects', icon: 'wave' },
+  { id: 'narration', name: 'Narration', icon: 'mic' },
 ] as const;
 
 /** What the film sounds like beyond the flight itself. Each part can be left out. */
@@ -31,6 +32,7 @@ export function SoundPage() {
         <h2>Sound comes after the cut</h2>
         <p>Music, effects and narration follow the film: what it shows, and how long it lasts.</p>
         <Link className="key main" to={`/flight/${encodeURIComponent(v.id)}/cut`}>
+          <Icon name="scissors" />
           Go to the cut
         </Link>
       </div>
@@ -79,7 +81,7 @@ function Music({ v }: { v: FlightView }) {
         )}
         <MusicList v={v} sound={data} />
       </div>
-      <aside className="stack">
+      <aside className="cards">
         <Suggest
           brief={data.brief}
           busy={busy}
@@ -126,7 +128,7 @@ function Effected({ v, saved }: { v: FlightView; saved: EffectsView }) {
         )}
         <EffectList v={v} saved={saved} edit={edit} />
       </div>
-      <aside className="stack">
+      <aside className="cards">
         <Ideas id={v.id} again={edit.value.list.length > 0} busy={busy} />
         <AddOwn id={v.id} kind="effects" />
       </aside>
@@ -158,7 +160,7 @@ function Narrated({ v, saved }: { v: FlightView; saved: NarrationView }) {
         )}
         <Script v={v} n={saved} edit={edit} />
       </div>
-      <aside className="stack">
+      <aside className="cards">
         <Write id={v.id} n={n} busy={busy} />
         <Speak id={v.id} n={saved} edit={edit} busy={busy} />
         <Quotes n={saved} edit={edit} />
@@ -180,6 +182,7 @@ function Film({ v }: { v: FlightView }) {
       </p>
       {film.current ? (
         <Link className="key" to={`/flight/${encodeURIComponent(v.id)}/publish`}>
+          <Icon name="play" />
           Watch the film
         </Link>
       ) : (

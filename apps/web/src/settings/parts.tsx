@@ -5,6 +5,7 @@ import { Field, Panel } from '../shared/ui';
 import { Usual } from '../usage/Usual';
 import type { Saved } from './draft';
 import { LANDING } from './landing';
+import { Icon } from '../shared/Icon';
 
 export interface PartProps {
   s: Saved;
@@ -20,113 +21,120 @@ const MODEL: Record<(typeof MODELS)[number], string> = {
 };
 
 export const ClaudePart = ({ s, put }: PartProps) => (
-  <Panel title="Claude" id="claude">
-    <Choice
-      className="three"
-      legend="When you land"
-      name="landing"
-      options={LANDING}
-      value={s.landing}
-      choose={(v) => {
-        put('landing', v);
-      }}
-    />
-    <label className="tick">
-      <input
-        type="checkbox"
-        checked={s.charts && s.landing !== 'nothing'}
-        disabled={s.landing === 'nothing'}
-        onChange={(e) => {
-          put('charts', e.target.checked);
+  <>
+    <Panel id="landing">
+      <Choice
+        className="one"
+        legend="When you land"
+        name="landing"
+        options={LANDING}
+        value={s.landing}
+        choose={(v) => {
+          put('landing', v);
         }}
       />
-      <span>
-        <strong>Find the charts of the flight first</strong>
-        <span className="quiet">
-          The official ones, from gate to gate, with your route drawn on them. They go into the
-          first cut.
+      <label className="tick">
+        <input
+          type="checkbox"
+          checked={s.charts && s.landing !== 'nothing'}
+          disabled={s.landing === 'nothing'}
+          onChange={(e) => {
+            put('charts', e.target.checked);
+          }}
+        />
+        <span>
+          <strong>Find the charts of the flight first</strong>
+          <span className="quiet">
+            The official ones, from gate to gate, with your route drawn on them. They go into the
+            first cut.
+          </span>
         </span>
-      </span>
-    </label>
-    <Usual
-      of={[
-        { kind: 'Charts', name: 'Charts' },
-        { kind: 'First cut', name: 'First cut' },
-        { kind: 'Critic', name: 'Critic' },
-      ]}
-      first="Charts, a cut and a critic each use Claude."
-    />
-    <Field
-      label="Your house style"
-      hint="How your films should feel. Claude reads it before every cut, note and critique."
-    >
-      <textarea
-        rows={4}
-        maxLength={STYLE_TEXT}
-        value={s.style}
-        onChange={(e) => {
-          put('style', e.target.value);
-        }}
-        placeholder="Short taxi, whole landings. Titles in few words."
+      </label>
+      <Usual
+        of={[
+          { kind: 'Charts', name: 'Charts' },
+          { kind: 'First cut', name: 'First cut' },
+          { kind: 'Critic', name: 'Critic' },
+        ]}
+        first="Charts, a cut and a critic each use Claude."
       />
-    </Field>
-    <Field label="Model">
-      <select
-        value={s.model}
-        onChange={(e) => {
-          const m = MODELS.find((x) => x === e.target.value);
-          if (m !== undefined) put('model', m);
-        }}
-      >
-        {MODELS.map((m) => (
-          <option key={m} value={m}>
-            {MODEL[m]}
-          </option>
-        ))}
-      </select>
-    </Field>
-    <div className="fields" id="spending">
+    </Panel>
+    <Panel icon="chat" title="How Claude works for you" id="claude">
       <Field
-        label="Most one request may cost, in dollars"
-        hint="Empty: no limit. A request that reaches it stops, and what it used still counts."
+        label="Your house style"
+        hint="How your films should feel. Claude reads it before every cut, note and critique."
       >
-        <input
-          type="number"
-          inputMode="decimal"
-          min={0.05}
-          max={1000}
-          step="any"
-          value={s.cap ?? ''}
+        <textarea
+          rows={4}
+          maxLength={STYLE_TEXT}
+          value={s.style}
           onChange={(e) => {
-            put('cap', e.target.value === '' ? null : Number(e.target.value));
+            put('style', e.target.value);
           }}
+          placeholder="Short taxi, whole landings. Titles in few words."
         />
       </Field>
-      <Field
-        label="Tell me when a month passes, in dollars"
-        hint="Empty: never. It only tells you, and stops nothing."
-      >
-        <input
-          type="number"
-          inputMode="decimal"
-          min={1}
-          max={100_000}
-          step="any"
-          value={s.monthly ?? ''}
+      <Field label="Model">
+        <select
+          value={s.model}
           onChange={(e) => {
-            put('monthly', e.target.value === '' ? null : Number(e.target.value));
+            const m = MODELS.find((x) => x === e.target.value);
+            if (m !== undefined) put('model', m);
           }}
-        />
+        >
+          {MODELS.map((m) => (
+            <option key={m} value={m}>
+              {MODEL[m]}
+            </option>
+          ))}
+        </select>
       </Field>
-    </div>
-    <Link className="key" to="/usage">
-      See what Claude used
-    </Link>
-  </Panel>
+    </Panel>
+    <Panel icon="gauge" title="Spending" id="spending">
+      <div className="fields">
+        <Field
+          label="Most one request may cost, in dollars"
+          hint="Empty: no limit. A request that reaches it stops, and what it used still counts."
+        >
+          <input
+            type="number"
+            inputMode="decimal"
+            min={0.05}
+            max={1000}
+            step="any"
+            value={s.cap ?? ''}
+            onChange={(e) => {
+              put('cap', e.target.value === '' ? null : Number(e.target.value));
+            }}
+          />
+        </Field>
+        <Field
+          label="Tell me when a month passes, in dollars"
+          hint="Empty: never. It only tells you, and stops nothing."
+        >
+          <input
+            type="number"
+            inputMode="decimal"
+            min={1}
+            max={100_000}
+            step="any"
+            value={s.monthly ?? ''}
+            onChange={(e) => {
+              put('monthly', e.target.value === '' ? null : Number(e.target.value));
+            }}
+          />
+        </Field>
+      </div>
+      <Link className="key" to="/usage">
+        <Icon name="bars" />
+        See what Claude used
+      </Link>
+    </Panel>
+  </>
 );
 
 export const FoldersPart = ({ s, put, onPc }: PartProps & { onPc: boolean }) => (
-  <Panel title="Folders" id="folders">
+  <Panel icon="folder" title="Folders" id="folders">
     {!onPc && <p className="quiet">Folders are changed on the PC itself.</p>}
     <Field
       label="Flights folder"
@@ -153,6 +161,7 @@ export const FoldersPart = ({ s, put, onPc }: PartProps & { onPc: boolean }) => 
       />
     </Field>
     <Link className="key" to="/storage">
+      <Icon name="disk" />
       See what your flights take
     </Link>
   </Panel>
@@ -171,7 +180,7 @@ const MONITORS = [
 ];
 
 export const RecordingPart = ({ s, put }: PartProps) => (
-  <Panel title="Recording" id="recording">
+  <Panel icon="record" title="Recording" id="recording">
     <p className="quiet">
       Used from the next recording on. A short test on the Record page tells if they are right.
     </p>

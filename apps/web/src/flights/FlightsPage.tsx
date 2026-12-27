@@ -9,6 +9,7 @@ import { space } from '../storage/words';
 import { FolderGone, FolderSetup, useFolder } from './FolderSetup';
 import { OpenFootage } from './OpenFootage';
 import { found, isLive, sorted, type Listed } from './words';
+import { Icon } from '../shared/Icon';
 
 /** From here on a list is too long to look through. */
 const MANY = 12;
@@ -39,10 +40,12 @@ export function FlightsPage() {
   const keys = (
     <div className="row">
       <Link className={`key ${opening ? '' : 'main'}`} to="/record">
+        <Icon name="record" />
         {isLive(state.recording) ? 'Go to the recording' : 'Record a flight'}
       </Link>
       <span ref={openKey}>
         <Key
+          icon="folder"
           aria-expanded={opening}
           onClick={() => {
             setOpening(!opening);
@@ -71,6 +74,7 @@ export function FlightsPage() {
         <Trouble
           action={
             <Key
+              icon="refresh"
               disabled={isFetching}
               onClick={() => {
                 void refetch();

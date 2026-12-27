@@ -84,14 +84,15 @@ function Form({ state }: { state: AppState }) {
     wrong.current = null;
   }, [open]);
   const tabs: Tab<(typeof ON_PC)[number]>[] = [
-    { id: 'claude', name: 'Claude' },
-    { id: 'formats', name: 'Formats' },
-    { id: 'folders', name: 'Folders' },
-    { id: 'recording', name: 'Recording' },
-    { id: 'appearance', name: 'Appearance' },
-    ...(onPc ? [{ id: 'remote', name: 'Remote access' } as const] : []),
+    { id: 'claude', name: 'Claude', icon: 'chat' },
+    { id: 'formats', name: 'Formats', icon: 'film' },
+    { id: 'folders', name: 'Folders', icon: 'folder' },
+    { id: 'recording', name: 'Recording', icon: 'record' },
+    { id: 'appearance', name: 'Appearance', icon: 'palette' },
+    ...(onPc ? [{ id: 'remote', name: 'Remote access', icon: 'phone' } as const] : []),
     {
       id: 'computer',
+      icon: 'screen',
       name: onPc ? 'This computer' : 'The PC',
       needs: tools.some((c) => c.state === 'bad') && 'something is needed',
     },
@@ -127,28 +128,28 @@ function Form({ state }: { state: AppState }) {
           }
         }}
       >
-        <TabPanel id="claude" open={open === 'claude'}>
+        <TabPanel id="claude" className="cards forms" open={open === 'claude'}>
           <ClaudePart {...part} />
         </TabPanel>
-        <TabPanel id="formats" open={open === 'formats'}>
+        <TabPanel id="formats" className="cards forms" open={open === 'formats'}>
           <FormatsPart {...part} />
         </TabPanel>
-        <TabPanel id="folders" open={open === 'folders'}>
+        <TabPanel id="folders" className="cards forms" open={open === 'folders'}>
           <FoldersPart {...part} onPc={onPc} />
         </TabPanel>
-        <TabPanel id="recording" open={open === 'recording'}>
+        <TabPanel id="recording" className="cards forms" open={open === 'recording'}>
           <RecordingPart {...part} />
         </TabPanel>
-        <TabPanel id="appearance" open={open === 'appearance'}>
+        <TabPanel id="appearance" className="cards forms" open={open === 'appearance'}>
           <AppearancePanel />
         </TabPanel>
         {onPc && (
-          <TabPanel id="remote" open={open === 'remote'}>
+          <TabPanel id="remote" className="cards forms" open={open === 'remote'}>
             <RemotePanel />
           </TabPanel>
         )}
-        <TabPanel id="computer" open={open === 'computer'}>
-          <Panel title={onPc ? 'On this computer' : 'On the PC'} id="computer">
+        <TabPanel id="computer" className="cards forms" open={open === 'computer'}>
+          <Panel icon="screen" title={onPc ? 'On this computer' : 'On the PC'} id="computer">
             <Checks list={tools.filter((c) => c.state !== 'ok')} />
             <Fine list={tools.filter((c) => c.state === 'ok')} />
             <p className="quiet">Version {state.version}</p>
@@ -171,6 +172,7 @@ function Form({ state }: { state: AppState }) {
             {changed && (
               <>
                 <Key
+                  icon="undo"
                   disabled={save.isPending}
                   onClick={() => {
                     edit(() => NOTHING);
@@ -179,7 +181,7 @@ function Form({ state }: { state: AppState }) {
                 >
                   Undo the changes
                 </Key>
-                <Key type="submit" look="main" disabled={save.isPending}>
+                <Key icon="check" type="submit" look="main" disabled={save.isPending}>
                   Save settings
                 </Key>
               </>

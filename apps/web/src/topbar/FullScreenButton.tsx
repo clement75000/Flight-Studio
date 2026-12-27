@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { FullIcon, LeaveFullIcon } from './icons';
+import { Icon } from '../shared/Icon';
 
 // F11 is the browser's own full screen: only this query knows of it.
 const whole = window.matchMedia('(display-mode: fullscreen)');
@@ -63,7 +63,7 @@ export function FullScreenButton() {
           void change().then(setTold);
         }}
       >
-        {full ? <LeaveFullIcon /> : <FullIcon />}
+        <Icon name={full ? 'leave' : 'full'} size={22} />
       </button>
       <span role="status" className={told ? 'pop tip' : 'only-spoken'}>
         {told}

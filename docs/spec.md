@@ -70,10 +70,13 @@
 
 ## Design direction
 
-- **Idea.** Colour-grading rooms are painted neutral grey so the picture is judged correctly. The interface does the same: neutral greys, and the footage is the only colourful thing on screen.
+- **Idea.** Colour-grading rooms are painted neutral grey so the picture is judged correctly. By default the interface does the same: neutral greys, and the footage is the only colourful thing on screen.
 - **Signature element: the flight is the timeline.** The altitude profile runs under the clips, so climb, cruise and descent are visible at a glance, and gaps show what was cut out.
 - **Palette.** Suite `#2B2D2F`, Panel `#383B3D`, Well `#1E2021`, Ink `#ECEDEB`, Quiet `#AEB3B4`. **Grease-pencil yellow `#F2C230`** only for Claude's proposals; **red `#E5484D`** only for recording. Contrast is tested.
-- **Themes.** Suite is the default. Night, Light and High contrast give other values to the same names, in neutral greys; System follows the device. No tints and no accent colour, and the picture stays on black. The choice is kept per device.
+- **Themes.** Suite is the default. Night, Light and High contrast are neutral too; System follows the device. Blue hour, Cockpit, Taxiway, Dusk, Sky and Dawn are coloured: one hue and one accent each, never near yellow or red ([0020](adr/0020-coloured-themes.md)). The picture stays on black in all of them. The choice is kept per device.
+- **Layers.** The bar, the flight's own bar, the page and its panels each have their tone and an edge. Pages are a filled key in the bar, parts of a page are underlined tabs, and what filters is one sunk key with several positions.
+- **Room.** A page is as wide as the window. Its panels go side by side as room allows; lines of words stay under 70 characters.
+- **Icons.** One set of line drawings, always with words, on what is pressed or gone to. Where room is short the words stay and the icon goes.
 - **Type.** Archivo (OFL) alone: normal width for text, semi-condensed with tabular figures for times.
 - **Tabs, not long pages.** Separate subjects of a page (Settings, Usage, Charts, Sound, Shorts, what to choose before posting) are tabs, and the open one is in the address. A tab with something that needs the user says so.
 - **Words.** Plain and sentence case: "Make a first cut", "Give the view back".

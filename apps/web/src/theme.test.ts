@@ -19,6 +19,19 @@ const light = (hex: string) => {
     .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
+/** Where a colour is on the wheel, in degrees. */
+const hue = (hex: string) => {
+  const [r = 0, g = 0, b = 0] = parts(hex);
+  return ((Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b) * 180) / Math.PI + 360) % 360;
+};
+const apart = (a: string, b: string) => {
+  const d = Math.abs(hue(a) - hue(b));
+  return Math.min(d, 360 - d);
+};
+const tint = (hex: string) => Math.max(...parts(hex)) - Math.min(...parts(hex));
+const NEUTRAL: readonly Theme[] = ['suite', 'night', 'light', 'contrast'];
+const LIGHT: readonly Theme[] = ['light', 'sky', 'dawn'];
+
 const contrast = (a: string, b: string) => {
   const [x, y] = [light(a), light(b)];
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
@@ -29,6 +42,7 @@ const TEXT: Record<string, string[]> = {
   ink: ['suite', 'panel', 'well', 'key', 'key-down', 'picked', 'lit', 'unlit'],
   quiet: ['suite', 'panel', 'well', 'picked'],
   'on-ink': ['ink'],
+  'on-accent': ['accent'],
   'on-pencil': ['pencil'],
   'on-record': ['record'],
   'on-screen': ['screen', 'caption'],
@@ -37,6 +51,7 @@ const SEEN: Record<string, string[]> = {
   edge: ['suite', 'panel', 'well'],
   focus: ['suite', 'panel', 'well'],
   ink: ['key'],
+  accent: ['suite', 'panel', 'well', 'picked'],
   'pencil-line': ['suite', 'panel', 'well'],
   'record-mark': ['suite', 'panel', 'well', 'picked'],
 };
@@ -56,15 +71,27 @@ describe.each(THEMES)('the %s theme', (theme) => {
       expect(t.get(name)).toBe(tokens('suite').get(name));
     expect(t.get('screen')).toBe('#000000');
   });
-  it('is neutral grey but for yellow and red', () => {
+  it.runIf(NEUTRAL.includes(theme))('is neutral grey but for yellow and red', () => {
     for (const [name, value] of t)
-      if (value.startsWith('#') && !/^(pencil|record)/.test(name)) {
-        const c = parts(value);
-        expect(Math.max(...c) - Math.min(...c), name).toBeLessThanOrEqual(10);
-      }
+      if (value.startsWith('#') && !/^(pencil|record)/.test(name))
+        expect(tint(value), name).toBeLessThanOrEqual(10);
+  });
+  it.skipIf(NEUTRAL.includes(theme))('leaves yellow to Claude and red to recording', () => {
+    for (const name of ['accent', 'suite', 'panel', 'well', 'key', 'picked'])
+      if (name === 'accent' || tint(t.get(name) ?? '') > 10)
+        for (const kept of ['pencil', 'record'])
+          expect(
+            apart(t.get(name) ?? '', t.get(kept) ?? ''),
+            `${name} and ${kept}`,
+          ).toBeGreaterThan(45);
+  });
+  it('draws a line around a panel', () => {
+    expect(t.get('panel-edge')).toMatch(/^#/);
+    for (const on of ['suite', 'panel'])
+      expect(contrast(t.get('panel-edge') ?? '', t.get(on) ?? '')).toBeGreaterThan(1.2);
   });
   it('tells the browser whether it is dark, for its own controls', () => {
-    expect(block(theme)).toContain(`color-scheme: ${theme === 'light' ? 'light' : 'dark'};`);
+    expect(block(theme)).toContain(`color-scheme: ${LIGHT.includes(theme) ? 'light' : 'dark'};`);
   });
 });
 

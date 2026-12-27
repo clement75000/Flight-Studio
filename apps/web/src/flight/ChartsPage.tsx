@@ -104,12 +104,17 @@ function Charts({ v, data }: { v: FlightView; data: ChartsView }) {
         <div className="row">
           <h2 className="grow">From gate to gate</h2>
           {work && (
-            <Key look="main" disabled={busy || !footage || data.unable !== ''} onClick={find}>
+            <Key
+              icon="search"
+              look="main"
+              disabled={busy || !footage || data.unable !== ''}
+              onClick={find}
+            >
               {work}
             </Key>
           )}
           {wait.length > 0 && (
-            <Key {...(work ? {} : { look: 'main' as const })} onClick={put}>
+            <Key icon="film" {...(work ? {} : { look: 'main' as const })} onClick={put}>
               Put {wait.length === 1 ? 'it' : `all ${wait.length}`} in the film
             </Key>
           )}
@@ -127,7 +132,12 @@ function Charts({ v, data }: { v: FlightView; data: ChartsView }) {
         )}
         <Tabs
           label="Charts"
-          tabs={ENDS.map((e) => ({ id: e.id, name: e.name, needs: missingOn(data, e.kinds) }))}
+          tabs={ENDS.map((e) => ({
+            id: e.id,
+            name: e.name,
+            icon: e.id === 'departure' ? 'takeoff' : 'land',
+            needs: missingOn(data, e.kinds),
+          }))}
           open={open}
           onOpen={setOpen}
         />
@@ -155,7 +165,7 @@ function Charts({ v, data }: { v: FlightView; data: ChartsView }) {
           </TabPanel>
         ))}
       </section>
-      <aside className="stack">
+      <aside className="cards">
         <FlownForm
           key={JSON.stringify(data.flown)}
           id={v.id}
@@ -290,6 +300,7 @@ function Card({
             {adding ? 'Adding' : 'Replace'}
           </Pick>
           <Key
+            icon="trash"
             look="quiet"
             disabled={busy || remove.isPending}
             aria-label={`Remove: ${name}`}

@@ -52,6 +52,7 @@ export function ClipRow({
       />
       <Edge key={`out ${id}`} name="Footage to" label="to" value={c.out} side="out" id={id} e={e} />
       <Key
+        icon="pen"
         aria-expanded={more}
         aria-controls={more ? 'clip-more' : undefined}
         onClick={() => {
@@ -166,6 +167,7 @@ export function AddRow({ v, e }: { v: FlightView; e: Edits }) {
         End here
       </Key>
       <Key
+        icon="plus"
         look="main"
         onClick={() => {
           e.add(after);

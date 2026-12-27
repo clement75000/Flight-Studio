@@ -21,6 +21,7 @@ import { errorText, Key, Trouble, Working } from '../shared/ui';
 import { MakeAgain } from '../storage/MakeAgain';
 import { Usual } from '../usage/Usual';
 import { whatNow } from './log';
+import { Icon } from '../shared/Icon';
 
 /** What a request is called in the list of costs. */
 const COSTS: Partial<Record<JobKind, string>> = {
@@ -50,6 +51,7 @@ export function FlightFrame() {
             <div className="row">
               {!(error instanceof ApiError && error.status === 404) && (
                 <Key
+                  icon="refresh"
                   disabled={isFetching}
                   onClick={() => {
                     void refetch();
@@ -59,6 +61,7 @@ export function FlightFrame() {
                 </Key>
               )}
               <Link className="key" to="/">
+                <Icon name="film" />
                 All flights
               </Link>
             </div>
@@ -143,13 +146,29 @@ function Head({ v }: { v: FlightView }) {
         </h1>
         <nav aria-label="Flight">
           <NavLink to={to} end>
+            <Icon name="list" />
             Log
           </NavLink>
-          <NavLink to={`${to}/charts`}>Charts</NavLink>
-          <NavLink to={`${to}/cut`}>Cut</NavLink>
-          <NavLink to={`${to}/sound`}>Sound</NavLink>
-          <NavLink to={`${to}/shorts`}>Shorts</NavLink>
-          <NavLink to={`${to}/publish`}>Publish</NavLink>
+          <NavLink to={`${to}/charts`}>
+            <Icon name="chart" />
+            Charts
+          </NavLink>
+          <NavLink to={`${to}/cut`}>
+            <Icon name="scissors" />
+            Cut
+          </NavLink>
+          <NavLink to={`${to}/sound`}>
+            <Icon name="music" />
+            Sound
+          </NavLink>
+          <NavLink to={`${to}/shorts`}>
+            <Icon name="shorts" />
+            Shorts
+          </NavLink>
+          <NavLink to={`${to}/publish`}>
+            <Icon name="upload" />
+            Publish
+          </NavLink>
         </nav>
         <Cost v={v} />
         <span className="only-spoken" role="status">
@@ -160,7 +179,7 @@ function Head({ v }: { v: FlightView }) {
         <Trouble
           action={
             <div className="row">
-              <Key disabled={save.isPending} onClick={keep}>
+              <Key icon="refresh" disabled={save.isPending} onClick={keep}>
                 Try again
               </Key>
               <Key look="quiet" onClick={drop}>

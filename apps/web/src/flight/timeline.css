@@ -192,7 +192,7 @@
 }
 .clip.selected button {
   background: var(--key-down);
-  box-shadow: inset 0 0 0 2px var(--ink);
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 .clip.selected .thumbs {
   margin-inline: 2px;
@@ -340,6 +340,9 @@
 }
 
 @container page (max-width: 840px) {
+  .timeline-keys .icon {
+    display: none;
+  }
   .timeline-head .quiet {
     display: none;
   }

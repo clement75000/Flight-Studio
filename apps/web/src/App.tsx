@@ -7,6 +7,7 @@ import { BarTools } from './topbar/BarTools';
 import { ClaudePanel } from './chat/ClaudePanel';
 import { hear } from './chat/data';
 import { unsaved, useEditor } from './flight/editor';
+import { Icon } from './shared/Icon';
 import { Pair } from './remote/Pair';
 
 export function App() {
@@ -30,6 +31,7 @@ export function App() {
         </Link>
         <nav aria-label="Main">
           <NavLink to="/" end>
+            <Icon name="film" />
             Flights
           </NavLink>
           <NavLink to="/record">
@@ -41,14 +43,21 @@ export function App() {
                 <span className="rec-word">Recording</span> <Elapsed since={r.startedAt} />
               </span>
             ) : (
-              'Record'
+              <>
+                <Icon name="record" />
+                Record
+              </>
             )}
           </NavLink>
-          <NavLink to="/usage">Usage</NavLink>
+          <NavLink to="/usage">
+            <Icon name="bars" />
+            Usage
+          </NavLink>
           <NavLink
             to="/settings"
             className={({ isActive }) => (isActive || storage ? 'active' : '')}
           >
+            <Icon name="settings" />
             Settings
           </NavLink>
         </nav>

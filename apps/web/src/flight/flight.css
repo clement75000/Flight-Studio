@@ -5,29 +5,45 @@
   flex-direction: column;
   gap: var(--space-4);
   width: 100%;
-  max-width: var(--page-wide);
-  margin-inline: auto;
-  padding: var(--space-2) var(--gutter-end) calc(var(--space-6) + env(safe-area-inset-bottom))
+  padding: 0 var(--gutter-end) calc(var(--space-6) + env(safe-area-inset-bottom))
     var(--gutter-start);
 }
 .flight > * {
   min-width: 0;
 }
+/* A second bar under the first, from edge to edge: the flight that is open, and its pages. */
 .flight-bar {
   display: flex;
   align-items: center;
   gap: var(--space-4);
+  margin-inline: calc(-1 * var(--gutter-start)) calc(-1 * var(--gutter-end));
+  padding-inline: var(--gutter-start) var(--gutter-end);
+  background: var(--panel);
+  border-block-end: 1px solid var(--panel-edge);
+}
+.flight-bar nav a {
+  border-radius: var(--radius-s) var(--radius-s) 0 0;
+}
+.flight-bar nav a.active {
+  background: none;
+  box-shadow: inset 0 -3px var(--accent);
+  font-weight: 600;
 }
 .flight-bar h1 {
   flex: 1;
   min-width: 0;
 }
 input.title:not([type]) {
-  background: none;
+  /* It can be written in: a line under the name, clear of the bar's own edge. */
+  background: linear-gradient(var(--edge), var(--edge)) 0 calc(100% - 7px) / 100% 1px no-repeat;
   border-color: transparent;
+  /* As wide as the name is. */
+  field-sizing: content;
+  width: auto;
+  min-width: 8em;
+  max-width: 100%;
   font-size: var(--text-xl);
   font-weight: 650;
-  border-block-end-color: var(--line); /* it can be written in */
   padding-inline-start: 0;
   text-overflow: ellipsis;
 }
@@ -60,7 +76,8 @@ input.title:not([type]):focus {
 .log {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(300px, 30cqi, 400px);
+  /* The picture is as wide as its height allows, and what is beside it takes the rest. */
+  grid-template-columns: minmax(0, calc(68dvh * 16 / 9)) minmax(clamp(300px, 30cqi, 400px), 1fr);
   gap: var(--space-4) var(--space-6);
 }
 .log-main,
@@ -81,6 +98,10 @@ input.title:not([type]):focus {
 }
 .log-moments {
   flex: 1;
+  padding: var(--space-3) var(--space-3) var(--space-2);
+  background: var(--panel);
+  box-shadow: var(--hairline) var(--panel-edge);
+  border-radius: var(--radius-m);
 }
 .log-moments select {
   width: auto;
@@ -140,7 +161,14 @@ input.title:not([type]):focus {
 }
 .moments button[aria-current='true'] {
   background: var(--picked);
-  box-shadow: var(--hairline) var(--picked-edge);
+  box-shadow:
+    var(--hairline) var(--picked-edge),
+    inset 3px 0 var(--accent);
+}
+@media (hover: hover) {
+  .moments button:hover {
+    background: var(--picked);
+  }
 }
 .moments .time {
   min-width: 3.6em;
@@ -219,6 +247,14 @@ input.title:not([type]):focus {
 
 /* One column: the picture stays in sight above the moments. */
 @container page (max-width: 840px) {
+  .flight-bar nav a {
+    justify-content: center;
+    min-width: var(--target);
+    padding-inline: var(--space-2);
+  }
+  .flight-bar nav .icon {
+    display: none;
+  }
   .log {
     display: flex;
     flex-direction: column;
@@ -275,8 +311,15 @@ input.title:not([type]):focus {
   /* Six pages, side by side on a phone. */
   .flight-bar nav a {
     flex: 1;
+    flex-direction: column;
     justify-content: center;
+    gap: 2px;
     min-width: var(--target);
-    padding-inline: var(--space-1);
+    padding-inline: 2px;
+    font-size: var(--text-xs);
+    line-height: 1.2;
+  }
+  .flight-bar nav .icon {
+    display: block;
   }
 }

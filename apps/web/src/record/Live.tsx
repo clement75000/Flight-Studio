@@ -6,6 +6,7 @@ import { useAwake } from '../shared/awake';
 import { clock, feet, size } from '../shared/format';
 import { useServerLink } from '../shared/server-link';
 import { Key } from '../shared/ui';
+import { Icon } from '../shared/Icon';
 import { Camera } from './Camera';
 import { refused, SILENT_MS, wrongWith } from './wrong';
 
@@ -216,11 +217,13 @@ function LiveKeys({
         aria-label={`Mark this moment${marks > 0 ? `, ${marks} marked` : ''}`}
         onClick={mark}
       >
+        <Icon name={marked ? 'check' : 'flag'} />
         <span>{marked ? 'Marked' : 'Mark this moment'}</span>
         {marks > 0 && <span className="time">{marks}</span>}
       </Key>
       <Key
         big
+        {...(asking || stopping ? {} : { icon: 'stop' as const })}
         onClick={() => {
           setAsking(!asking && !stopping);
         }}
@@ -234,6 +237,7 @@ function LiveKeys({
             landing begins.
           </p>
           <Key
+            icon="stop"
             big
             look="record"
             onClick={() => {

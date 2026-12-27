@@ -76,7 +76,7 @@ export function EffectList({
           />
         ))}
       </ul>
-      <Key onClick={add} disabled={value.list.length >= 30}>
+      <Key icon="plus" onClick={add} disabled={value.list.length >= 30}>
         Add a sound
       </Key>
     </section>
@@ -107,7 +107,7 @@ function Row({
     <li className="panel">
       <div className="row">
         <h3 className="grow wrap">{e.name}</h3>
-        <Key look="quiet" aria-label={`Remove ${e.name}`} onClick={remove}>
+        <Key icon="trash" look="quiet" aria-label={`Remove ${e.name}`} onClick={remove}>
           Remove
         </Key>
       </div>

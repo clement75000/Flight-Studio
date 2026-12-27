@@ -94,8 +94,9 @@ To use the app from a laptop, phone or tablet at home, open **Settings**, turn o
 may ask about the network: allow private networks only. The page isn't encrypted, so use it only on a network you trust.
 A paired device has the whole app; folders and remote access itself are changed on the PC. On a phone the cut is for watching.
 
-**Settings**, under **Appearance**, has the themes: System, Suite (neutral grey), Night, Light and High contrast. Each device
-keeps its own, so a phone can be on Night while the PC is not.
+**Settings**, under **Appearance**, has the themes. System, Suite, Night, Light and High contrast are neutral, to judge the
+colours of your film. Blue hour, Cockpit, Taxiway, Dusk, Sky and Dawn are coloured. Each device keeps its own, so a phone
+can be on Night while the PC is not.
 
 **Open footage** brings in a sim-session folder, a finished Sim-Pilot run or any video. The originals are only read.
 A folder that was already edited with the studio skill brings its cut (`edl.json`) too, with its title sequences and pictures; the

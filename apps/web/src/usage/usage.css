@@ -59,10 +59,6 @@
 :is(.limits progress, .meter)::-webkit-progress-bar {
   background: var(--well);
 }
-/* On a panel, the chosen one of a row needs more than the panel's own grey. */
-.usage .panel .tabs button[aria-pressed='true'] {
-  background: var(--key);
-}
 .own div {
   display: flex;
   flex-wrap: wrap;
@@ -98,7 +94,7 @@
   min-height: 3px;
 }
 .columns .on {
-  background: var(--ink);
+  background: var(--accent);
 }
 /* Under the chosen one: seen on a day without requests too, and where both greys are one. */
 .columns .on::after {
@@ -107,7 +103,7 @@
   inset-block-start: calc(100% + 1px);
   width: calc(100cqw / var(--n) - min(2px, 0.4cqw));
   height: 4px;
-  background: var(--ink);
+  background: var(--accent);
 }
 /* The thumb is as wide as a column, so pressing a column chooses that one. */
 .plot input {
@@ -177,6 +173,9 @@ a.named span:first-child {
   font-weight: 600;
 }
 @container page (max-width: 700px) {
+  .tabs.periods {
+    width: 100%;
+  }
   .periods button {
     flex: 1 1 auto;
     padding-inline: var(--space-1);

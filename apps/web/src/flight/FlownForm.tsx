@@ -92,7 +92,7 @@ export function FlownForm({
     </Field>
   );
   return (
-    <Panel title="What was flown">
+    <Panel icon="takeoff" title="What was flown">
       <p className="quiet wrap">
         {data.told
           ? 'As you wrote it.'
@@ -136,6 +136,7 @@ export function FlownForm({
                 </Key>
               )}
               <Key
+                icon="undo"
                 look="quiet"
                 onClick={() => {
                   setTyped(data.flown);

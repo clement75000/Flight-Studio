@@ -19,6 +19,7 @@ import { reached, useReview, type Side } from './review';
 import { Screen } from './Screen';
 import { Timeline } from './Timeline';
 import { useKeys } from './use-keys';
+import { Icon } from '../shared/Icon';
 
 export function CutPage() {
   const v = useView();
@@ -71,6 +72,7 @@ function NotReady({ v }: { v: FlightView }) {
         <h2>This flight is being recorded</h2>
         <p>The cut waits until the recording has ended.</p>
         <Link className="key main" to="/record">
+          <Icon name="record" />
           Go to the recording
         </Link>
       </div>
@@ -81,6 +83,7 @@ function NotReady({ v }: { v: FlightView }) {
         <h2>Nothing is recorded here yet</h2>
         <p>Once you have flown, the film is cut here from what was recorded.</p>
         <Link className="key main" to={`/record?flight=${encodeURIComponent(v.id)}`}>
+          <Icon name="record" />
           Record a take
         </Link>
       </div>
@@ -101,6 +104,7 @@ function NotReady({ v }: { v: FlightView }) {
       <p>{on ? `${then} You can leave this page.` : then}</p>
       {!on && (
         <Key
+          icon="film"
           look="main"
           disabled={prepare.isPending}
           onClick={() => {
@@ -263,6 +267,7 @@ function NotSaved() {
       <Trouble
         action={
           <Key
+            icon="refresh"
             onClick={() => {
               void flush();
             }}
@@ -297,6 +302,7 @@ function Transport({
   return (
     <div className="transport">
       <Key
+        icon={p.playing ? 'pause' : 'play'}
         className="play"
         {...(raw ? {} : { look: 'main' })}
         title={p.playing ? 'Pause (Space)' : 'Play (Space)'}
@@ -347,6 +353,7 @@ function Transport({
       <span className="grow" />
       {!raw && (
         <Key
+          icon="scissors"
           className="edit"
           title="Split here (S)"
           aria-keyshortcuts="S"
@@ -357,6 +364,7 @@ function Transport({
         </Key>
       )}
       <Key
+        icon="undo"
         className="edit"
         title="Undo (Ctrl + Z)"
         aria-keyshortcuts="Control+Z"
@@ -366,6 +374,7 @@ function Transport({
         Undo
       </Key>
       <Key
+        icon="redo"
         className="edit"
         title="Redo (Ctrl + Y)"
         aria-keyshortcuts="Control+Y"

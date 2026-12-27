@@ -173,6 +173,7 @@ export function Timeline({
           <span className="quiet">Lit parts are in the film. Slide for the rest.</span>
         </div>
         <Key
+          icon="previous"
           title="Previous clip (↑)"
           aria-keyshortcuts="ArrowUp"
           onClick={() => {
@@ -182,6 +183,7 @@ export function Timeline({
           Previous clip
         </Key>
         <Key
+          icon="next"
           title="Next clip (↓)"
           aria-keyshortcuts="ArrowDown"
           onClick={() => {
@@ -191,6 +193,7 @@ export function Timeline({
           Next clip
         </Key>
         <Key
+          icon="zoomOut"
           className="edit"
           disabled={zoom === 1}
           onClick={() => {
@@ -200,6 +203,7 @@ export function Timeline({
           Zoom out
         </Key>
         <Key
+          icon="zoomIn"
           className="edit"
           disabled={zoom >= CLOSEST}
           onClick={() => {

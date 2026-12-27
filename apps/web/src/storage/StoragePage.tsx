@@ -35,6 +35,7 @@ export function StoragePage() {
         <Trouble
           action={
             <Key
+              icon="refresh"
               disabled={isFetching}
               onClick={() => {
                 void refetch();
@@ -135,6 +136,7 @@ function Row({ f, still, say }: { f: FlightSize; still: boolean; say: (text: str
         )}
         {!fixed && Boolean(f.sizes?.freeable) && (
           <Key
+            icon="disk"
             className="storage-free"
             aria-expanded={open === 'free'}
             aria-label={`Free up space in ${f.title}`}
@@ -148,6 +150,7 @@ function Row({ f, still, say }: { f: FlightSize; still: boolean; say: (text: str
         )}
         {!fixed && (
           <Key
+            icon="trash"
             look="quiet"
             className="storage-delete"
             aria-expanded={open === 'delete'}

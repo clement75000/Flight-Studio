@@ -2,23 +2,32 @@ import { useMutation } from '@tanstack/react-query';
 import type { ComponentPropsWithRef, ReactNode } from 'react';
 import type { Check, Job } from '@flight-studio/core';
 import { post } from './api';
+import { Icon, type IconName } from './Icon';
 
 type KeyProps = ComponentPropsWithRef<'button'> & {
   look?: 'main' | 'quiet' | 'pencil' | 'record';
   big?: boolean;
+  /** Before its words. */
+  icon?: IconName;
 };
-export const Key = ({ look, big, className = '', ...p }: KeyProps) => (
-  <button type="button" className={`key ${look ?? ''} ${big ? 'big' : ''} ${className}`} {...p} />
+export const Key = ({ look, big, icon, className = '', children, ...p }: KeyProps) => (
+  <button type="button" className={`key ${look ?? ''} ${big ? 'big' : ''} ${className}`} {...p}>
+    {icon && <Icon name={icon} />}
+    {children}
+  </button>
 );
 
 export const Panel = ({
   title,
   id,
   aside,
+  icon,
   children,
   className = '',
 }: {
   title?: string;
+  /** Before the title. */
+  icon?: IconName;
   /** Where a link on or to this page leads. */
   id?: string;
   aside?: ReactNode;
@@ -28,7 +37,10 @@ export const Panel = ({
   <section id={id} className={`panel ${className}`}>
     {title && (
       <header className="panel-head">
-        <h2>{title}</h2>
+        <h2>
+          {icon && <Icon name={icon} />}
+          {title}
+        </h2>
         {aside}
       </header>
     )}
@@ -104,6 +116,7 @@ export function Working({ job, children }: { job: Job; children?: ReactNode }) {
       </div>
       {children}
       <Key
+        icon="stop"
         disabled={stop.isPending || stop.isSuccess}
         onClick={() => {
           stop.mutate();

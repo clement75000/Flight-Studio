@@ -117,13 +117,14 @@ export function Say({
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send();
           }}
         />
-        <Key type="submit" look="main" disabled={stop || !text.trim()}>
+        <Key icon="send" type="submit" look="main" disabled={stop || !text.trim()}>
           Send
         </Key>
       </form>
       {hasCut && (
         <div className="row">
           <Key
+            icon="chat"
             disabled={stop}
             onClick={() => {
               start('critic');
@@ -131,7 +132,7 @@ export function Say({
           >
             Ask a critic
           </Key>
-          <Key look="quiet" onClick={again}>
+          <Key icon="scissors" look="quiet" onClick={again}>
             New cut
           </Key>
         </div>

@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { CHART_NAMES, type ChartFoxView, type Viewing } from '@flight-studio/core';
 import { call, flightUrl, keys, useOnPc } from '../shared/api';
 import { errorText, Panel, Trouble } from '../shared/ui';
+import { Icon } from '../shared/Icon';
 
 /** The credit ChartFox asks for, wherever something of its is shown. */
 export const FoxCredit = () => (
@@ -28,18 +29,19 @@ export function FoxCharts({ id }: { id: string }) {
   if (!fox || fox.state === 'unable') return null;
   if (fox.state !== 'on')
     return onPc ? (
-      <Panel title="ChartFox">
+      <Panel icon="chart" title="ChartFox">
         <p className="quiet">
           With a ChartFox account you can look at its charts of your flight here, and the official
           ones are found faster.
         </p>
         <Link className="key" to="/settings#chartfox">
+          <Icon name="settings" />
           Connect it in Settings
         </Link>
       </Panel>
     ) : null;
   return (
-    <Panel title="On ChartFox">
+    <Panel icon="chart" title="On ChartFox">
       {error && <Trouble>{errorText(error)}</Trouble>}
       {!data && isFetching && <p className="quiet">Asking ChartFox.</p>}
       {data?.charts.length === 0 && (
