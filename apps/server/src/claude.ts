@@ -2,8 +2,8 @@ import { execFile, spawn } from 'node:child_process';
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
-import { fieldSoFar, type SpentRow } from '@flight-studio/core';
-import { killTree, type Step } from '@flight-studio/media';
+import { fieldSoFar, type SetupId, type SpentRow } from '@flight-studio/core';
+import { killTree, probeOf, type Step } from '@flight-studio/media';
 import type { Config } from './config';
 import { Refused } from './refused';
 import { keepLimits } from './usage';
@@ -81,9 +81,11 @@ export interface Ask {
   readonly text: string;
   /**
    * `none`: words only. `look`: may read this flight's contact sheets. `web`: may search and read the web, and has
-   * no files and no commands. `publish`: may run the studio skill.
+   * no files and no commands. `talk`: both of these. `publish`: may run the studio skill.
    */
-  readonly may: 'none' | 'look' | 'web' | 'publish';
+  readonly may: 'none' | 'look' | 'web' | 'talk' | 'publish';
+  /** Works without ffmpeg and the skills, so that Claude can be asked to install them. */
+  readonly bare?: boolean;
   /** Whose colours and profile the studio scripts use. */
   readonly product?: string;
   readonly schema?: z.ZodType;
@@ -106,6 +108,8 @@ export interface Talk {
   again(text: string): void;
   /** Changes to the film that wait for the user. */
   offer(changes: number): void;
+  /** A missing part that the app installs now. */
+  setUp(part: SetupId): void;
   spent(cost: number, tokens: number): void;
 }
 /** Claude Code no longer has the conversation it was asked to continue. */
@@ -163,6 +167,13 @@ export function argsFor(
   if (a.may === 'look') args.push('--tools', 'Read', '--allowedTools', 'Read(./studio/sheets/**)');
   if (a.may === 'web')
     args.push('--tools', 'WebSearch,WebFetch', '--allowedTools', 'WebSearch,WebFetch');
+  if (a.may === 'talk')
+    args.push(
+      '--tools',
+      'Read,WebSearch,WebFetch',
+      '--allowedTools',
+      'Read(./studio/sheets/**),WebSearch,WebFetch',
+    );
   if (a.may === 'publish')
     args.push(
       '--permission-mode',
@@ -302,14 +313,14 @@ let partial = true;
 export async function ask(config: Config, dir: string, a: Ask): Promise<Answer> {
   const [program = '', ...before] = config.claude;
   const { model, cap } = config.settings;
+  const { ffmpeg, skills } = a.bare ? config.have : config.tools;
   const args = [
     ...before,
-    ...argsFor(a, { model, cap, plugin: dirname(config.tools.skills), partial }),
+    ...argsFor(a, { model, cap, plugin: skills ? dirname(skills) : '', partial }),
   ];
   const env: NodeJS.ProcessEnv = {
     ...claudeEnv(),
-    FFMPEG: config.tools.ffmpeg,
-    FFPROBE: config.tools.ffprobe,
+    ...(ffmpeg ? { FFMPEG: ffmpeg, FFPROBE: probeOf(ffmpeg) } : {}),
     ...(a.product ? { MEDIA_PRODUCT: a.product } : {}),
   };
   const book = join(a.book ?? dir, 'studio');

@@ -59,8 +59,8 @@ export const settingsSchema = z.object({
 export type Settings = z.infer<typeof settingsSchema>;
 
 export type RecordMode = 'game' | 'app';
-/** Parts of the app that it can set up by itself. */
-export const SETUPS = ['sound', 'music'] as const;
+/** What the app can install by itself when it is missing. Each has the name of its check. */
+export const SETUPS = ['ffmpeg', 'skills', 'sound', 'music'] as const;
 export type SetupId = (typeof SETUPS)[number];
 export interface Check {
   readonly id: string;
@@ -124,13 +124,17 @@ export type JobKind =
   | 'highlight'
   | 'short'
   | 'voice'
+  | 'setup-ffmpeg'
+  | 'setup-skills'
   | 'setup-sound'
   | 'setup-music'
   | 'chat';
-export const SETUP_JOB = { sound: 'setup-sound', music: 'setup-music' } as const satisfies Record<
-  SetupId,
-  JobKind
->;
+export const SETUP_JOB = {
+  ffmpeg: 'setup-ffmpeg',
+  skills: 'setup-skills',
+  sound: 'setup-sound',
+  music: 'setup-music',
+} as const satisfies Record<SetupId, JobKind>;
 /** Stands where a job has its flight, for work on the PC itself. No folder can have this name. */
 export const THE_PC = 'pc:';
 export interface Job {

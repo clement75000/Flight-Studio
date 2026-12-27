@@ -166,6 +166,11 @@ export class Config {
       );
     return { ffmpeg, ffprobe: probeOf(ffmpeg), skills, encoder: this.current.encoder };
   }
+  /** The same, for work that can do without them. */
+  get have(): { ffmpeg: string | null; skills: string | null } {
+    const { ffmpeg, skills } = this.look();
+    return { ffmpeg, skills };
+  }
   get python(): string | null {
     return findAudioPython(this.data, this.current.remoteCockpit);
   }
@@ -214,7 +219,14 @@ export class Config {
         name: 'ffmpeg',
         state: ffmpeg ? 'ok' : 'bad',
         text: ffmpeg ?? 'Not found',
-        ...(ffmpeg ? {} : { fix: 'winget install --id Gyan.FFmpeg -e' }),
+        ...(ffmpeg
+          ? {}
+          : process.platform === 'win32'
+            ? {
+                fix: 'Set up installs it with winget, for the whole PC. By hand: winget install --id Gyan.FFmpeg -e',
+                setup: 'ffmpeg' as const,
+              }
+            : { fix: 'Install ffmpeg, and start Flight-Studio again.' }),
       },
       {
         id: 'card',
@@ -232,7 +244,14 @@ export class Config {
         name: 'Media skills',
         state: skills ? 'ok' : 'bad',
         text: skills ?? 'Not found',
-        ...(skills ? {} : { fix: '/plugin install media@claude-skills' }),
+        ...(skills
+          ? {}
+          : claude
+            ? {
+                fix: 'Set up installs them as a plugin of Claude Code.',
+                setup: 'skills' as const,
+              }
+            : { fix: 'Install Claude Code first: they are a plugin of it.' }),
       },
       {
         id: 'claude',
@@ -251,7 +270,7 @@ export class Config {
         ...(sound
           ? {}
           : {
-              fix: 'Set up downloads a small Python package, for this app only.',
+              fix: 'Set up downloads a small Python package for this app, and Python itself if this PC has none.',
               setup: 'sound' as const,
             }),
       },
@@ -270,7 +289,7 @@ export class Config {
         ...(music && voice
           ? {}
           : {
-              fix: 'Set up downloads about 20 MB of Python packages, for this app only.',
+              fix: 'Set up downloads about 20 MB of Python packages for this app, and Python itself if this PC has none.',
               setup: 'music' as const,
             }),
       },

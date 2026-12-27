@@ -14,7 +14,11 @@ In scope: another web page or program reaching the app through its local address
 file read or written outside the flight folders, and text from Claude or from a flight's files that runs commands or
 changes something without the user's yes.
 
-Known limits: paired devices use plain HTTP, so use them only on a network you trust (`docs/adr/0009-whole-app-on-the-network.md`).
+Known limits: a conversation with Claude can read web pages, and a misleading page could make Claude put something about
+the flight in an address, or start the install of a part the app lists as missing. It can't choose what is run
+(`docs/adr/0022-chat-installs-and-browses.md`).
+
+Paired devices use plain HTTP, so use them only on a network you trust (`docs/adr/0009-whole-app-on-the-network.md`).
 
 The ChartFox client ID, client secret and sign-in are encrypted for your Windows account. That protects them from other accounts and in
 copied files, not from a program that already runs as you. Signing in from a paired

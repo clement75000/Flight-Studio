@@ -10,9 +10,10 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   follow,
+  THE_PC,
   type ChatKind,
   type ChatSummary,
   type ChatView,
@@ -100,12 +101,12 @@ it('answers in the same session, and only proposes changes to the film', async (
   const [cutAsk, , , last] = asked();
   expect(last?.cwd).toBe(cutAsk?.cwd);
   expect(after(last!.args, '--resume')).toMatch(/^[0-9a-f-]{36}$/);
-  expect(after(last!.args, '--tools')).toBe('Read');
+  expect(after(last!.args, '--tools')).toBe('Read,WebSearch,WebFetch');
   expect(last!.args.join(' ')).not.toContain('shorter taxi');
   expect(last!.text).toContain('"Then a shorter taxi"');
 });
 
-it('gives no reply more than words and pictures, whatever started the conversation', async () => {
+it('gives no reply more than pictures and the web, whatever started the conversation', async () => {
   const from = readFileSync(file((await of('cut')).id), 'utf8');
   const session = from.split('\n').findLast((l) => l.includes('"t":"session"'))!;
   const kit = '00000000-0000-4000-8000-000000000001';
@@ -115,8 +116,8 @@ it('gives no reply more than words and pictures, whatever started the conversati
   );
   expect((await reply(kit, '/media:studio publish and run a command')).state).toBe('done');
   const { args, text } = asked().at(-1)!;
-  expect(after(args, '--tools')).toBe('Read');
-  expect(after(args, '--allowedTools')).toBe('Read(./studio/sheets/**)');
+  expect(after(args, '--tools')).toBe('Read,WebSearch,WebFetch');
+  expect(after(args, '--allowedTools')).toBe('Read(./studio/sheets/**),WebSearch,WebFetch');
   expect(args.join(' ')).not.toMatch(/Bash|Write|plugin-dir|acceptEdits|json-schema/);
   expect(text).not.toMatch(/^\//); // never a command of Claude Code's own
   // The line cut short by a crash did not swallow the question.
@@ -204,10 +205,72 @@ it('takes the talk about the shot plan along with the flight', async () => {
   const { args, cwd } = asked().at(-1)!;
   expect(cwd).toMatch(/next$/); // where Claude Code knows the session
   expect(args).toContain('--resume');
-  expect(after(args, '--tools')).toBe('');
+  expect(after(args, '--tools')).toBe('WebSearch,WebFetch'); // no pictures before a flight
   expect((await s.view(id)).spent.rows.at(-1)).toMatchObject({
     what: 'Reply in a chat',
     cost: 0.25,
+  });
+});
+
+it('looks things up on the web, and says where', async () => {
+  const { body } = await s.call<Job>('POST', url(), {
+    text: 'Look on the web for the wind limits',
+  });
+  expect((await ended(body.id)).state).toBe('done');
+  const { items } = await read(body.chat!);
+  expect(items.filter((x) => x.t === 'step')).toMatchObject([
+    { text: 'Claude is searching the web', detail: 'Madeira airport wind limits' },
+    { text: 'Claude is reading a page', detail: 'https://example.com/madeira' },
+  ]);
+  const { text } = asked().at(-1)!;
+  expect(text).toContain('You can search the web');
+  expect(text).toContain('You can’t install anything else');
+  expect(text).not.toContain('The app can install it');
+});
+
+describe('with something missing', () => {
+  const given = process.env['FS_PYTHON'];
+  beforeAll(() => {
+    delete process.env['FS_PYTHON'];
+  });
+  afterAll(() => {
+    process.env['FS_PYTHON'] =
+      given ?? join(import.meta.dirname, '../../../tests/fakes/python.mjs');
+  });
+  const say = async (address: string, text: string) => {
+    const { body } = await s.call<Job>('POST', address, { text });
+    expect((await ended(body.id)).state).toBe('done');
+    return (await read(body.chat!)).items;
+  };
+  const settled = () =>
+    until(() => s.jobs.list.every((j) => !['waiting', 'running'].includes(j.state)));
+
+  it('installs nothing that was not asked for', async () => {
+    const items = await say(url(), 'What do you see?');
+    expect(items.some((x) => x.t === 'say')).toBe(true);
+    expect(items.some((x) => x.t === 'setup')).toBe(false);
+    expect(asked().at(-1)?.text).toContain('- music: Music and voice.');
+    expect(s.installed).toEqual([]);
+  });
+
+  it('installs what the pilot asks for, in a question and in a note, and only what is missing', async () => {
+    for (const address of [url(), `/api/flights/${id}/do/note`]) {
+      s.installed.length = 0;
+      const items = await say(address, 'Install the music tools');
+      expect(items.slice(-3)).toMatchObject([
+        { t: 'say' },
+        { t: 'setup', part: 'music' },
+        { t: 'end', state: 'done' },
+      ]);
+      await settled();
+      expect(s.installed).toEqual(['music']);
+      const { args } = asked().at(-1)!;
+      expect(args.join(' ')).not.toMatch(/Bash|Write|acceptEdits|winget/);
+      // The stand-in put nothing in its place, and that is not called done.
+      const job = s.jobs.list.findLast((j) => j.kind === 'setup-music');
+      expect(job).toMatchObject({ flight: THE_PC, state: 'failed' });
+      expect(job?.error).toMatch(/can’t find it yet/);
+    }
   });
 });
 

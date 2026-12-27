@@ -1,9 +1,9 @@
 import { memo, useState, type ReactNode } from 'react';
-import type { ChatItem } from '@flight-studio/core';
-import { useFlight } from '../shared/api';
+import type { ChatItem, SetupId } from '@flight-studio/core';
+import { useAppState, useFlight } from '../shared/api';
 import { copyText } from '../shared/copy';
 import { dollars } from '../shared/format';
-import { errorText, Key } from '../shared/ui';
+import { errorText, Key, SetUp } from '../shared/ui';
 import { requestText } from './data';
 import { Markdown } from './Markdown';
 import { useClaude } from './state';
@@ -42,6 +42,8 @@ export const Items = memo(function Items({
         return <Steps key={x.n} of={x.of} />;
       case 'offer':
         return <Offer key={x.n} flight={flight} changes={x.changes} />;
+      case 'setup':
+        return <Part key={x.n} id={x.part} />;
       case 'end':
         return <End key={x.n} x={x} />;
     }
@@ -150,6 +152,21 @@ function Offer({ flight, changes }: { flight: string; changes: number }) {
           Look at what waits
         </Key>
       )}
+    </div>
+  );
+}
+
+/** A missing part that was asked for: how installing it goes, and what to do when it failed. */
+function Part({ id }: { id: SetupId }) {
+  const check = useAppState().data?.tools.find((c) => c.id === id);
+  if (!check) return null;
+  const missing = check.setup !== undefined;
+  return (
+    <div className="chat-part">
+      <p>
+        <strong>{check.name}</strong> {missing ? 'is not installed yet.' : 'is installed.'}
+      </p>
+      <SetUp check={check} />
     </div>
   );
 }

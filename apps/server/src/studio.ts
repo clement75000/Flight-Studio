@@ -47,9 +47,11 @@ import {
   styleOfferSchema,
   transcript,
   withIds,
+  type Check,
   type Cut,
   type Format,
   type FlightView,
+  type SetupId,
   type TakeInfo,
   kitChoicesSchema,
   type Kit,
@@ -94,6 +96,7 @@ import {
   narrationPrompt,
   notePrompt,
   publishPrompt,
+  canSetUp,
   replyPrompt,
   shotPlanPrompt,
   stylePrompt,
@@ -156,6 +159,16 @@ const cutWords = (story: string, clips: z.infer<typeof firstCutSchema>['clips'])
 
 /** A proposal that was rejected whole, and when: its choices are taken back with it. */
 const rejectedSchema = z.object({ at: z.number(), proposal: proposalSchema });
+
+/** An answer that may also name missing parts to install. Only what is missing, and only what the app can install. */
+function withSetUp<T extends z.ZodRawShape>(answer: z.ZodObject<T>, parts: readonly Check[]) {
+  const [first, ...rest] = canSetUp(parts);
+  return first ? answer.extend({ setUp: z.array(z.enum([first, ...rest])).default([]) }) : answer;
+}
+function setUpIn(data: unknown, parts: readonly Check[]): SetupId[] {
+  const got = z.object({ setUp: z.array(z.string()).default([]) }).safeParse(data);
+  return got.success ? canSetUp(parts).filter((id) => got.data.setUp.includes(id)) : [];
+}
 
 /** One name for everything that is laid on a film; empty when nothing is. */
 const together = (...stamps: string[]) => stamps.filter(Boolean).join('+');
@@ -523,6 +536,7 @@ export class Studio {
       what: 'Shot plan',
       text: shotPlanPrompt(words, phases, moves, format),
       may: 'none',
+      bare: true,
       schema: answer,
       step,
       talk,
@@ -561,19 +575,23 @@ export class Studio {
       : null;
   }
 
-  async note(id: string, note: string, step: Step, talk: Talk): Promise<void> {
+  /** Returns the missing parts the pilot asked for. */
+  async note(id: string, note: string, step: Step, talk: Talk): Promise<SetupId[]> {
     const { dir, around } = this.withCut(id);
+    const parts = this.config.checks();
     this.flights.addChoices(id, [{ did: 'asked', what: note.slice(0, 1000), why: '' }]);
     const a = await ask(this.config, dir, {
       flight: id,
       what: 'Note to the editor',
-      text: notePrompt(note.slice(0, 4000), around),
-      may: around.sheets.length ? 'look' : 'none',
-      schema: proposalSchema,
+      text: notePrompt(note.slice(0, 4000), around, parts),
+      may: around.sheets.length ? 'talk' : 'web',
+      bare: true,
+      schema: withSetUp(proposalSchema, parts),
       step,
       talk,
     });
     this.propose(id, a.data, talk);
+    return setUpIn(a.data, parts);
   }
   /** Changes to the film: kept for the user to accept, one by one. Nothing is changed here. */
   private propose(id: string, data: unknown, talk: Talk): void {
@@ -663,10 +681,17 @@ export class Studio {
   }
 
   /**
-   * Goes on with a conversation, or answers a first question. Whatever started it, Claude gets words only,
-   * or this flight's contact sheets: never the publish step's commands.
+   * Goes on with a conversation, or answers a first question. Whatever started it, Claude gets the web and
+   * this flight's contact sheets: never the publish step's commands. Returns the missing parts the pilot asked for.
    */
-  async reply(id: string, chat: string, chats: Chats, fresh: boolean, step: Step, talk: Talk) {
+  async reply(
+    id: string,
+    chat: string,
+    chats: Chats,
+    fresh: boolean,
+    step: Step,
+    talk: Talk,
+  ): Promise<SetupId[]> {
     const { view, session, home } = chats.kept(id, chat);
     const { kind } = view;
     const words = view.items.findLast((x) => x.t === 'ask')?.text ?? '';
@@ -678,34 +703,46 @@ export class Studio {
     const on = fresh ? null : session;
     const before =
       view.items.length > 1 ? transcript({ ...view, items: view.items.slice(0, -1) }) : '';
-    const schema = mayPropose(kind) && cut ? proposalSchema : null;
+    const parts = this.config.checks();
+    const proposes = mayPropose(kind) && cut !== null;
+    // Words need no form, until there is something to install.
+    const schema = proposes
+      ? withSetUp(proposalSchema, parts)
+      : canSetUp(parts).length
+        ? withSetUp(z.object({ say: z.string() }), parts)
+        : null;
     const a = await ask(this.config, home === 'next' ? chats.home(NEXT) : dir, {
       flight: id,
       what: kind === 'question' && !before ? 'Question' : 'Reply in a chat',
       text: on
-        ? replyPrompt(kind, words, cut, camera)
+        ? replyPrompt(kind, words, cut, camera, parts)
         : talkPrompt(kind, words, {
             facts: flight?.facts ?? '',
             cut,
             camera,
             sheets,
             before,
+            parts,
             style: this.config.settings.style,
             brief: flight?.v.brief ?? '',
             format: flight?.v.format ?? null,
           }),
-      may: sheets.length ? 'look' : 'none',
+      may: sheets.length ? 'talk' : 'web',
+      bare: true,
       book: dir,
       step,
       talk,
       ...(schema ? { schema } : {}),
       ...(on ? { session: on } : {}),
     });
-    if (!schema) return;
-    const got = schema.safeParse(a.data);
-    if (got.success && got.data.ops.length)
-      this.flights.addChoices(id, [{ did: 'asked', what: words.slice(0, 1000), why: '' }]);
-    this.propose(id, a.data, talk);
+    if (!schema) return [];
+    if (proposes) {
+      const got = proposalSchema.safeParse(a.data);
+      if (got.success && got.data.ops.length)
+        this.flights.addChoices(id, [{ did: 'asked', what: words.slice(0, 1000), why: '' }]);
+      this.propose(id, a.data, talk);
+    } else talk.say(z.object({ say: z.string() }).parse(a.data).say);
+    return setUpIn(a.data, parts);
   }
   private sheets(dir: string): string[] {
     const sheets = join(dir, 'studio', 'sheets');

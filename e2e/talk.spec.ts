@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import type { AppState, ChatView, Job } from '@flight-studio/core';
 import { door } from './data.ts';
 
 // Runs after studio.spec.ts, on the flight it recorded.
@@ -181,3 +182,59 @@ for (const [name, width, height] of [
     await page.getByRole('button', { name: 'Hide Claude' }).click();
     await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   });
+
+test('shows how a part that was asked for is installed', async ({ page }) => {
+  // The stand-ins have everything: the page is told that music is missing and was asked for.
+  let job: Partial<Job> | null = { state: 'running', text: 'Downloading numpy' };
+  let missing = true;
+  await page.route('**/api/state', async (route) => {
+    const r = await route.fetch();
+    const s = (await r.json()) as AppState;
+    const base = { id: 'x', flight: 'pc:', kind: 'setup-music', at: 1, progress: null, error: '' };
+    await route.fulfill({
+      response: r,
+      json: {
+        ...s,
+        tools: s.tools.map((c) =>
+          c.id === 'music' && missing ? { ...c, state: 'warn', setup: 'music' } : c,
+        ),
+        jobs: job ? [...s.jobs, { ...base, ...job }] : s.jobs,
+      },
+    });
+  });
+  await page.route(/\/chats\/[0-9a-f-]{36}$/, async (route) => {
+    const r = await route.fetch();
+    const v = (await r.json()) as ChatView;
+    const part = { t: 'setup', n: v.count, at: v.at, part: 'music' };
+    await route.fulfill({ response: r, json: { ...v, items: [...v.items, part] } });
+  });
+  const part = page.locator('.chat-part');
+  const show = async () => {
+    await open(page);
+    await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+    if (!(await claude(page).isVisible())) await page.locator('#claude-key').click();
+    if (await tab(page, 'Chat').isVisible()) await tab(page, 'Chat').click();
+    await expect(part).toBeVisible();
+    await part.scrollIntoViewIfNeeded();
+  };
+  await show();
+  await expect(part).toContainText('Music and voice is not installed yet.');
+  await expect(part.getByRole('status')).toContainText('Downloading numpy');
+  await expect(part.getByRole('button', { name: 'Stop' })).toBeVisible();
+  await shot(page, 'part-running');
+  job = { state: 'failed', text: '', error: 'The packages could not be downloaded.' };
+  await page.setViewportSize({ width: 390, height: 800 });
+  await show();
+  await expect(part.getByRole('alert')).toContainText('could not be downloaded');
+  const again = part.getByRole('button', { name: 'Try again: Music and voice' });
+  expect((await again.boundingBox())?.height).toBeGreaterThanOrEqual(43.5);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+  ).toBeLessThanOrEqual(0);
+  await shot(page, 'part-failed');
+  job = null;
+  missing = false;
+  await show();
+  await expect(part).toContainText('Music and voice is installed.');
+  await expect(part.getByRole('button')).toHaveCount(0);
+});

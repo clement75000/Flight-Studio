@@ -1,8 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { THE_PC, type AppState } from '@flight-studio/core';
-import { setUp } from './setup';
+import { THE_PC, type AppState, type Job } from '@flight-studio/core';
 import { TestServer, until } from './testing';
 
 const s = new TestServer();
@@ -28,7 +27,7 @@ it('sets up music and the voice as work on the PC, once at a time', async () => 
   delete process.env['FS_PYTHON'];
   expect(music()).toMatchObject({ state: 'warn', setup: 'music' });
   let end = () => {};
-  const job = setUp(s.config, s.jobs, 'music', async (data) => {
+  s.install = async (_id, { data }) => {
     await new Promise<void>((r) => (end = r));
     const windows = process.platform === 'win32';
     const lib = windows ? 'Lib/site-packages' : 'lib/python3/site-packages';
@@ -38,7 +37,8 @@ it('sets up music and the voice as work on the PC, once at a time', async () => 
       `${lib}/edge_tts`,
     ])
       mkdirSync(join(data, 'music-venv', d), { recursive: true });
-  });
+  };
+  const job = (await s.call<Job>('POST', '/api/setup/music')).body;
   expect((await s.call('POST', '/api/setup/music')).status).toBe(409);
   const { body } = await s.call<AppState>('GET', '/api/state');
   expect(body.jobs).toMatchObject([{ flight: THE_PC, kind: 'setup-music', state: 'running' }]);

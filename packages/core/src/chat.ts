@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SETUPS, type SetupId } from './api';
 
 /** A conversation with Claude, kept in the flight's folder as one JSON line per thing that happened. */
 export const CHAT_KINDS = [
@@ -53,6 +54,8 @@ export const chatLineSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('say'), at, text: z.string() }),
   z.object({ t: z.literal('step'), at, text: z.string(), detail: z.string().default('') }),
   z.object({ t: z.literal('offer'), at, changes: z.number() }),
+  /** The pilot asked for a missing part, and the app installs it. */
+  z.object({ t: z.literal('setup'), at, part: z.enum(SETUPS) }),
   z.object({
     t: z.literal('end'),
     at,
@@ -75,6 +78,7 @@ export type ChatItem = { readonly n: number; readonly at: number } & (
   | { readonly t: 'say'; readonly text: string }
   | { readonly t: 'step'; readonly text: string; readonly detail: string }
   | { readonly t: 'offer'; readonly changes: number }
+  | { readonly t: 'setup'; readonly part: SetupId }
   | {
       readonly t: 'end';
       readonly state: 'done' | 'failed' | 'stopped' | 'lost';
@@ -131,6 +135,7 @@ export function addLine(v: ChatView, line: ChatLine): ChatView {
     case 'say':
     case 'step':
     case 'offer':
+    case 'setup':
       return add({ n, ...line });
     case 'end':
       return {

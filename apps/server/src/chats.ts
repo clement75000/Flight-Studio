@@ -218,6 +218,9 @@ export class Chats {
       offer: (changes) => {
         add({ t: 'offer', ...now(), changes });
       },
+      setUp: (part) => {
+        add({ t: 'setup', ...now(), part });
+      },
       spent: (c, t) => {
         cost += c;
         tokens += t;

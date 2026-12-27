@@ -180,6 +180,11 @@ function Conversation({
             ? 'Say what you would change. Claude answers with changes you can look at in the film, and nothing is changed until you accept.'
             : 'Ask anything about this flight. Claude knows its moments and what was filmed.'}
       </p>
+      {flight !== NEXT && (
+        <p className="quiet">
+          Claude can also look things up on the web, and install a tool the app is missing.
+        </p>
+      )}
     </div>
   );
 }

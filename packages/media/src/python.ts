@@ -1,12 +1,13 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { SetupId } from '@flight-studio/core';
 import type { Step } from './prepare';
 import { Failed, run } from './run';
+import { winget } from './winget';
 
 /** Each part has a Python folder of its own in the app's data, so that one can't break another. */
-const PARTS: Record<SetupId, { folder: string; packages: string[]; modules: string[] }> = {
+export type PythonPart = 'sound' | 'music';
+const PARTS: Record<PythonPart, { folder: string; packages: string[]; modules: string[] }> = {
   sound: { folder: 'audio-venv', packages: ['pyaudiowpatch'], modules: ['pyaudiowpatch'] },
   music: { folder: 'music-venv', packages: ['numpy', 'edge-tts'], modules: ['numpy', 'edge_tts'] },
 };
@@ -56,7 +57,7 @@ export function setupTrouble(said: string): string {
  */
 export async function setUpPython(
   data: string,
-  id: SetupId,
+  id: PythonPart,
   step: Step,
   start: typeof run = run,
 ): Promise<void> {
@@ -72,7 +73,13 @@ export async function setUpPython(
     else if (line.startsWith('Installing collected')) step.say('Installing', null);
   };
   step.say('Looking for Python', null);
-  const found = await findPythons(start, signal);
+  let found = await findPythons(start, signal);
+  if (!found.length && windows) {
+    step.say('Installing Python', null);
+    await winget('python', signal, start);
+    found = await findPythons(start, signal);
+  }
+  if (!found.length) throw new Failed(NO_PYTHON);
   const clear = (dir: string) => rm(dir, { recursive: true, force: true, maxRetries: 5 });
   const make = async ([program = '', ...first]: string[]) => {
     await clear(made);
@@ -121,7 +128,6 @@ async function findPythons(start: typeof run, signal: AbortSignal): Promise<stri
       // The Microsoft Store's stand-in for Python, one that is too old, or none.
       if (signal.aborted) throw e;
     }
-  if (!found.size) throw new Failed(NO_PYTHON);
   return [...found.values()];
 }
 
