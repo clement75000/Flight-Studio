@@ -13,6 +13,10 @@ Claude finds them after landing, before the first cut, so that the cut has them.
   `assets/plain`, `assets`. A session in Claude Code finds them there. The app's list is `studio/charts.json`.
 - **The app places them**, not Claude: which part of the flight a chart belongs to is known. A clip needs six seconds from
   one camera. One without room is named.
+- **On an airport chart the runway is not ringed.** The stand is ringed instead, when it is known and Claude has read its number on the chart. It is never guessed: without it the chart is
+  shown plain. `chart.mjs` rings a stand when both ends of its "runway" are the same point. Each stand gets a file of its
+  own, so that a cut keeps the picture it was made with. A chart that still has a ring round its runway is shown plain, and
+  "Put it in the film" takes the new picture over into a cut that has the old one.
 - **A chart is never removed to free space**: its site may only have a newer edition by then.
 - **A failed search never costs the film.** The cut is made without charts, and the page says why each is missing.
 

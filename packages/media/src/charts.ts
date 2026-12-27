@@ -108,17 +108,18 @@ export interface ChartDrawing {
   readonly out: string;
   readonly crop?: string;
   readonly route: readonly (readonly [number, number, string])[] | false;
+  /** What the ring goes round: the runway's two ends, or the same point twice for a stand. */
   readonly runway: readonly [readonly [number, number], readonly [number, number]] | false;
 }
-/** Draws the flown route and the landing runway. The drawing is kept beside the chart, as the skill keeps it. */
+/** Draws the flown route and the landing runway, or the ring round a stand. The drawing is kept beside the chart, as the skill keeps it. */
 export async function drawChart(
   t: Tools,
   flight: string,
-  id: string,
+  name: string,
   drawing: ChartDrawing,
   step: Step,
 ): Promise<void> {
-  const file = join(flight, 'assets', `${id}.chart.json`);
+  const file = join(flight, 'assets', `${name}.chart.json`);
   writeFileSync(file, `${JSON.stringify(drawing, null, 1)}\n`);
   await node(t, flight, 'chart.mjs', [file], step);
 }
