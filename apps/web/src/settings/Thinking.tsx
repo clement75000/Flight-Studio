@@ -10,7 +10,6 @@ import { Field } from '../shared/ui';
 import type { PartProps } from './parts';
 
 const OWN = 'Claude Code’s own choice';
-const ABOVE = 'As above';
 const MODEL: Record<Exclude<Chosen['model'], ''>, string> = {
   opus: 'Opus',
   sonnet: 'Sonnet (costs less)',
@@ -109,7 +108,7 @@ export function Thinking({ s, put }: PartProps) {
                 label={`Model for ${nameOf(k)}`}
                 list={MODELS}
                 names={MODEL}
-                none={ABOVE}
+                none="Model as above"
                 value={s.work[k]?.model ?? ''}
                 choose={(model) => {
                   change(k, { model });
@@ -119,7 +118,7 @@ export function Thinking({ s, put }: PartProps) {
                 label={`Effort for ${nameOf(k)}`}
                 list={EFFORTS}
                 names={EFFORT}
-                none={ABOVE}
+                none="Effort as above"
                 value={s.work[k]?.effort ?? ''}
                 choose={(effort) => {
                   change(k, { effort });
