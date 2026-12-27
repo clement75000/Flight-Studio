@@ -1,8 +1,9 @@
 import { useMutation } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FlightView, Kit as KitView, KitChoices } from '@flight-studio/core';
 import { call, flightUrl, keys, media, queries } from '../shared/api';
 import { size } from '../shared/format';
+import { TabPanel, tabPanel, Tabs, useTab, type Tab } from '../shared/Tabs';
 import { errorText, Trouble } from '../shared/ui';
 import { Before, Pictures, Text, Titles } from './Choose';
 import { Files } from './Files';
@@ -10,12 +11,18 @@ import { DoKey, KitCost } from './KitKeys';
 import { tooShort } from './music';
 import { PostList, type PostFilm } from './PostList';
 import { Subtitles } from './Subtitles';
-import { postingNotes, settled, takes } from './posting';
+import { textsName } from './desk';
+import { postingNotes, settled, takes, tooLong } from './posting';
+
+const PARTS = ['title', 'thumbnail', 'texts', 'before'] as const;
 
 /** The desk to post from: the film as it will look and what to take along, beside what is still to choose. */
 export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
   const [mine, setMine] = useState(kit.choices);
-  const [open, setOpen] = useState(0);
+  // The page shows this only for a kit with something in it.
+  const files = kit.pieces.map((p) => p.file) as [string, ...string[]];
+  const [file, openPiece] = useTab(files, { part: 'post' });
+  const [part, openPart] = useTab(PARTS);
   const [taken, setTaken] = useState<Readonly<Record<string, Readonly<Record<string, string>>>>>(
     {},
   );
@@ -30,32 +37,63 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
     setMine(next);
     save.mutate(next);
   };
-  const piece = kit.pieces[open] ?? kit.pieces[0];
+  /** The first blank still to fill in, wherever it is asked for from. */
+  const wanted = useRef(false);
+  const toBlank = () => {
+    const fields = [...(blanks.current?.querySelectorAll('input') ?? [])];
+    (fields.find((f) => !f.value.trim()) ?? fields[0])?.focus();
+    wanted.current = false;
+  };
+  useEffect(() => {
+    if (wanted.current && part === 'before') toBlank();
+  }, [part]);
+  const piece = kit.pieces.find((p) => p.file === file) ?? kit.pieces[0];
   if (!piece) return null;
   const now = settled(piece, mine);
   const old = behind(v, kit);
   const film = piece === kit.pieces[0] ? filmOf(v, kit) : ownFilm(piece.video);
   const holes = [...new Set(kit.pieces.flatMap((p) => p.holes))];
+  const notes = postingNotes(piece, kit);
+  const blank = holes.filter((h) => !mine.fills[h]?.trim()).length;
+  const tabs: Tab<(typeof PARTS)[number]>[] = [];
+  if (now.titles.length > 1)
+    tabs.push({
+      id: 'title',
+      name: 'Title',
+      needs: now.title !== null && tooLong(now.title) && 'too long',
+    });
+  if (piece.pictures.length > 1) tabs.push({ id: 'thumbnail', name: 'Thumbnail' });
+  if (now.texts.length)
+    tabs.push({
+      id: 'texts',
+      name: textsName(now.texts.map((x) => x.label)),
+      needs: now.texts.some(tooLong) && 'too long',
+    });
+  if (holes.length || notes)
+    tabs.push({
+      id: 'before',
+      name: 'Before you post',
+      needs: blank > 0 && (blank === 1 ? '1 blank to fill in' : `${blank} blanks to fill in`),
+    });
+  // Another film's kit may not have the tab that was open.
+  const shown = (tabs.find((t) => t.id === part) ?? tabs[0])?.id;
   return (
     <>
       {old && <Outdated id={v.id} what={old} />}
       {kit.pieces.length > 1 && (
-        <div className="tabs" role="group" aria-label="What to post">
-          {kit.pieces.map((p, i) => (
-            <button
-              key={p.file}
-              type="button"
-              aria-pressed={p === piece}
-              onClick={() => {
-                setOpen(i);
-              }}
-            >
-              {p.title}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          label="What to post"
+          part="post"
+          tabs={kit.pieces.map((p) => ({ id: p.file, name: p.title }))}
+          open={piece.file}
+          onOpen={openPiece}
+        />
       )}
-      <div className="desk" key={piece.file}>
+      <div
+        className="desk"
+        key={piece.file}
+        {...(kit.pieces.length > 1 ? tabPanel(piece.file, 'post') : {})}
+      >
         <section className="desk-post stack" aria-label="Post it">
           {film && (
             <video
@@ -81,8 +119,9 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
               setTaken((t) => ({ ...t, [piece.file]: { ...t[piece.file], [name]: what } }));
             }}
             onBlanks={() => {
-              const fields = [...(blanks.current?.querySelectorAll('input') ?? [])];
-              (fields.find((f) => !f.value.trim()) ?? fields[0])?.focus();
+              wanted.current = true;
+              if (shown === 'before') toBlank();
+              else openPart('before');
             }}
           />
           {!old && v.films[0]?.subtitles && (
@@ -102,39 +141,52 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
               <p className="wrap">{kit.problems}</p>
             </Trouble>
           )}
-          <Before
-            ref={blanks}
-            holes={holes}
-            fills={mine.fills}
-            notes={postingNotes(piece, kit)}
-            onFill={(hole, by) => {
-              setMine({ ...mine, fills: { ...mine.fills, [hole]: by } });
-            }}
-            onDone={() => {
-              save.mutate(mine);
-            }}
-          />
-          {now.titles.length > 1 && (
-            <Titles
-              post={now}
-              onChoose={(was) => {
-                settle({ titles: { ...mine.titles, [piece.file]: was } });
-              }}
-            />
+          {shown && <Tabs label="What to choose" tabs={tabs} open={shown} onOpen={openPart} />}
+          {shown === 'title' && (
+            <TabPanel id="title">
+              <Titles
+                post={now}
+                onChoose={(was) => {
+                  settle({ titles: { ...mine.titles, [piece.file]: was } });
+                }}
+              />
+            </TabPanel>
           )}
-          {piece.pictures.length > 1 && (
-            <Pictures
-              id={v.id}
-              piece={piece}
-              chosen={now.picture}
-              onChoose={(f) => {
-                settle({ pictures: { ...mine.pictures, [piece.file]: f } });
-              }}
-            />
+          {shown === 'thumbnail' && (
+            <TabPanel id="thumbnail">
+              <Pictures
+                id={v.id}
+                piece={piece}
+                chosen={now.picture}
+                onChoose={(f) => {
+                  settle({ pictures: { ...mine.pictures, [piece.file]: f } });
+                }}
+              />
+            </TabPanel>
           )}
-          {now.texts.map((x) => (
-            <Text key={x.label} text={x} />
-          ))}
+          {shown === 'texts' && (
+            <TabPanel id="texts">
+              {now.texts.map((x) => (
+                <Text key={x.label} text={x} />
+              ))}
+            </TabPanel>
+          )}
+          {shown === 'before' && (
+            <TabPanel id="before">
+              <Before
+                ref={blanks}
+                holes={holes}
+                fills={mine.fills}
+                notes={notes}
+                onFill={(hole, by) => {
+                  setMine({ ...mine, fills: { ...mine.fills, [hole]: by } });
+                }}
+                onDone={() => {
+                  save.mutate(mine);
+                }}
+              />
+            </TabPanel>
+          )}
           <Files id={v.id} piece={piece} />
           {v.cut && !old && <Again v={v} />}
         </div>

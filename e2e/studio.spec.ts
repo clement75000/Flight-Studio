@@ -92,6 +92,7 @@ async function dragsAsFile(picture: Locator, name: string) {
 /** Turns the remote on, and pairs a phone with the code it shows. */
 async function openPhone(page: Page): Promise<[Page, string]> {
   await page.getByRole('link', { name: 'Settings' }).click();
+  await page.getByRole('tab', { name: 'Remote access' }).click();
   await page.getByRole('button', { name: 'Turn on' }).click();
   await page.getByRole('button', { name: 'Show a code' }).click();
   const code = (await page.locator('strong.code').textContent()) ?? '';
@@ -111,9 +112,12 @@ async function openPhone(page: Page): Promise<[Page, string]> {
   await phone.getByRole('button', { name: 'Pair' }).click();
   // The whole app, but for what belongs to the PC. The phone has a theme of its own.
   await phone.getByRole('link', { name: 'Settings' }).click();
+  await phone.getByRole('tab', { name: 'The PC' }).click();
   await expect(phone.getByRole('heading', { name: 'On the PC' })).toBeVisible();
+  await phone.getByRole('tab', { name: 'Folders' }).click();
   await expect(phone.getByLabel('Flights folder')).toBeDisabled();
-  await expect(phone.getByRole('heading', { name: 'Remote access' })).toBeHidden();
+  await expect(phone.getByRole('tab', { name: 'Remote access' })).toHaveCount(0);
+  await phone.getByRole('tab', { name: 'Appearance' }).click();
   await phone.getByRole('radio', { name: /^Night/ }).check();
   await expect(phone.locator('html')).toHaveAttribute('data-theme', 'night');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'suite');
@@ -387,7 +391,7 @@ test('from the first start to the publish kit', async ({ page }) => {
   await inThemes(page, '08c-music');
 
   // Effects: Claude says what is missing, the user brings the file and says whose it is.
-  await page.getByRole('button', { name: 'Effects', exact: true }).click();
+  await page.getByRole('tab', { name: 'Effects' }).click();
   await page.getByRole('button', { name: 'Ask Claude', exact: true }).click();
   const waves = page
     .getByRole('listitem')
@@ -405,7 +409,7 @@ test('from the first start to the publish kit', async ({ page }) => {
   await waves.getByLabel('How loud').selectOption('Louder');
   await inThemes(page, '08c-effects-chosen');
   // Narration: Claude writes, the user changes, and only their button gives it a voice.
-  await page.getByRole('button', { name: 'Narration', exact: true }).click();
+  await page.getByRole('tab', { name: 'Narration' }).click();
   await page.getByRole('button', { name: 'Write a script' }).click();
   const first = page.getByLabel(/^Line 1/);
   await expect(first).toHaveValue('Lisbon, early.');
@@ -458,7 +462,7 @@ test('from the first start to the publish kit', async ({ page }) => {
   await third.getByRole('button', { name: 'Yes, delete it' }).click();
   await expect(third).toHaveCount(0);
   // The highlight: a cut of its own, played before it is made.
-  await page.getByRole('button', { name: 'Highlight', exact: true }).click();
+  await page.getByRole('tab', { name: 'Highlight' }).click();
   await page.getByRole('button', { name: 'Ask Claude', exact: true }).click();
   const best = page.getByRole('list', { name: 'Clips of the highlight' });
   await expect(best.getByRole('listitem')).toHaveCount(5);
@@ -474,26 +478,39 @@ test('from the first start to the publish kit', async ({ page }) => {
   await expect(page.getByText('This is your latest cut.')).toBeVisible();
   await page.getByRole('button', { name: 'Make the publish kit' }).click();
   // Claude's thumbnail is chosen until the user takes another, and what it says beside the texts is there.
+  const tab = (name: string) => page.getByRole('tab', { name });
+  await tab('Thumbnail').click();
   await expect(page.getByRole('radio', { name: /^Thumbnail 2/ })).toBeChecked();
+  await tab('Before you post').click();
   await page.getByText('Claude’s notes for posting').click();
   await expect(page.getByText('Altered or synthetic content: yes')).toBeVisible();
-  // What only the user knows goes into the texts, and the choices are kept.
+  // What only the user knows goes into the texts, and the choices are kept. Its tab says that it waits.
+  await tab('Description and tags').click();
   await expect(page.getByText('Livery by [LIVERY AUTHOR]')).toBeVisible();
+  await expect(tab('Before you post')).toContainText('1 blank to fill in');
   await page.getByRole('button', { name: '1 blank to fill in' }).click();
   await expect(page.getByLabel('Livery author')).toBeFocused();
   await page.getByLabel('Livery author').fill('Ana Lima');
+  await expect(tab('Before you post')).not.toContainText('blank');
+  await tab('Description and tags').click();
   await expect(page.getByText('Livery by Ana Lima')).toBeVisible();
+  await tab('Title').click();
   const other = page.getByRole('radio', { name: /^The approach pilots talk about/ });
   await other.check();
+  await tab('Thumbnail').click();
   await page.getByRole('img', { name: 'Thumbnail 3' }).click();
+  // The open tab is in the address, so it is there again after a reload.
   await page.reload();
-  await expect(other).toBeChecked();
   await expect(page.getByRole('radio', { name: 'Thumbnail 3' })).toBeChecked();
-  await expect(page.getByText('Livery by Ana Lima')).toBeVisible();
   await expect(page.getByRole('img', { name: /^Thumbnail \d/ })).toHaveCount(5);
   await dragsAsFile(page.getByRole('img', { name: 'Thumbnail 1' }), '01.jpg');
   await expect(page.getByRole('radio', { name: 'Thumbnail 3' })).toBeChecked();
   await dragsAsFile(page.getByRole('img', { name: 'Thumbnail to post' }), '03.jpg');
+  await shot(page, '09-publish-thumbnail');
+  await tab('Description and tags').click();
+  await expect(page.getByText('Livery by Ana Lima')).toBeVisible();
+  await tab('Title').click();
+  await expect(other).toBeChecked();
   // What is taken has a tick, until it changes.
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.getByRole('button', { name: 'Copy the title' }).click();
@@ -555,14 +572,17 @@ test('from the first start to the publish kit', async ({ page }) => {
   await shot(page, '10-flights');
   await page.getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Remote access' })).toBeVisible();
   await shot(page, '11-settings');
+  await tab('Formats').click();
   const kept = page.getByRole('group', { name: 'Island approach' });
   await expect(kept.getByLabel('What such a film is like')).toHaveValue(/The opening takes/);
   await page.getByRole('button', { name: 'Remove Airline route' }).click();
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.locator('.foot-bar').getByText('Settings saved')).toBeVisible();
   await expect(page.getByRole('group', { name: 'Airline route' })).toHaveCount(0);
+  await shot(page, '11-settings-formats');
+  await tab('Remote access').click();
+  await expect(page.getByRole('heading', { name: 'Remote access' })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -577,12 +597,81 @@ test('a wide page has its keys at the edge and no hole in the middle', async ({ 
   const key = await box(page.getByRole('link', { name: 'Watch the film' }));
   const bar = await box(page.getByRole('region', { name: 'Your last recording' }));
   expect(bar.right - key.right).toBeLessThanOrEqual(20);
+  await page.goto('/settings?part=folders');
+  const start = await box(page.getByRole('heading', { name: 'Settings', exact: true }));
+  const panel = await box(page.locator('#folders'));
+  expect(Math.abs(panel.left - start.left)).toBeLessThanOrEqual(1);
+});
+
+test('the parts of Settings are tabs, by pointer, keyboard and link', async ({ page }) => {
+  await enter(page);
   await page.goto('/settings');
-  const panel = (name: string) =>
-    page.locator('.panel').filter({ has: page.getByRole('heading', { name, exact: true }) });
-  const gap = (await box(panel('Appearance'))).left - (await box(panel('Folders'))).right;
-  expect(gap).toBeGreaterThan(0);
-  expect(gap).toBeLessThanOrEqual(40);
+  const tab = (name: string) => page.getByRole('tab', { name });
+  await expect(tab('Claude')).toHaveAttribute('aria-selected', 'true');
+  // One stop for the Tab key; the arrows go on from there, round the end.
+  await tab('Claude').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(tab('Formats')).toBeFocused();
+  await expect(page.getByRole('tabpanel', { name: 'Formats' })).toBeVisible();
+  await expect(page.getByRole('tabpanel')).toHaveCount(1);
+  await page.keyboard.press('End');
+  await expect(tab('This computer')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(tab('Claude')).toBeFocused();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Home');
+  await expect(tab('Claude')).toHaveAttribute('aria-selected', 'true');
+
+  // It is there after a reload and on the way back.
+  await tab('Recording').click();
+  await expect(page).toHaveURL(/\?part=recording$/);
+  await page.reload();
+  await expect(page.getByLabel('Sound device')).toBeVisible();
+  await page.getByRole('link', { name: 'Flights' }).click();
+  await page.goBack();
+  await expect(page.getByLabel('Sound device')).toBeVisible();
+
+  // Links from before the tabs, to a part of the page or to something in it.
+  for (const [hash, name, holds] of [
+    ['claude', 'Claude', 'Your house style'],
+    ['spending', 'Claude', 'Most one request may cost, in dollars'],
+    ['folders', 'Folders', 'Flights folder'],
+    ['recording', 'Recording', 'Sound device'],
+  ] as const) {
+    await page.goto('/');
+    await page.goto(`/settings#${hash}`);
+    await expect(tab(name)).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByLabel(holds)).toBeInViewport();
+  }
+  for (const [hash, heading] of [
+    ['formats', 'Your formats'],
+    ['appearance', 'Appearance'],
+    ['remote', 'Remote access'],
+    ['computer', 'On this computer'],
+    ['chartfox', 'ChartFox'],
+  ] as const) {
+    await page.goto('/');
+    await page.goto(`/settings#${hash}`);
+    await expect(page.getByRole('heading', { name: heading })).toBeInViewport();
+  }
+
+  // What is typed stays on its tab, and can be saved from every tab.
+  await page.goto('/settings?part=recording');
+  const sound = page.getByLabel('Sound device');
+  const was = await sound.inputValue();
+  await sound.fill('Headset');
+  await tab('Claude').click();
+  await expect(page.getByRole('button', { name: 'Save settings' })).toBeVisible();
+  await tab('Recording').click();
+  await expect(sound).toHaveValue('Headset');
+  // A field that can't be saved opens its tab.
+  await page.getByLabel('Position of the Remote Cockpit window').fill('left');
+  await tab('Folders').click();
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByLabel('Position of the Remote Cockpit window')).toBeFocused();
+  await expect(tab('Recording')).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('button', { name: 'Undo the changes' }).click();
+  await expect(sound).toHaveValue(was);
 });
 
 for (const [name, width, height] of [
@@ -600,8 +689,15 @@ for (const [name, width, height] of [
       '/',
       '/record',
       '/settings',
+      '/settings?part=formats',
+      '/settings?part=folders',
+      '/settings?part=recording',
+      '/settings?part=appearance',
+      '/settings?part=remote',
+      '/settings?part=computer',
       flight,
       `${flight}/charts`,
+      `${flight}/charts?part=arrival`,
       `${flight}/cut`,
       `${flight}/sound`,
       `${flight}/sound?part=effects`,
@@ -609,6 +705,9 @@ for (const [name, width, height] of [
       `${flight}/shorts`,
       `${flight}/shorts?part=highlight`,
       `${flight}/publish`,
+      `${flight}/publish?part=thumbnail`,
+      `${flight}/publish?part=texts`,
+      `${flight}/publish?part=before`,
     ]) {
       await page.goto(path);
       await page.locator('main').waitFor();
@@ -657,7 +756,13 @@ test('the charts were found after landing, and are the user’s to change', asyn
   const charts = page.getByRole('region', { name: 'Charts of this flight' });
   const row = (name: string) =>
     charts.getByRole('listitem').filter({ has: page.getByRole('heading', { name, exact: true }) });
-  await expect(charts.getByRole('article')).toHaveCount(4);
+  const end = (name: string) => charts.getByRole('tab', { name });
+  await expect(charts.getByRole('article')).toHaveCount(2);
+  // The other end says that a chart is missing on it.
+  await expect(end('Arrival')).toContainText('1 chart is missing');
+  await expect(end('Departure')).not.toContainText('missing');
+  await end('Arrival').click();
+  await expect(charts.getByRole('article')).toHaveCount(2);
   await expect(row('Approach')).toContainText('The list has no approach chart for this runway.');
   // This flight is a few seconds long, so no clip has room for one. That is said, and nothing changes.
   await charts.getByRole('button', { name: 'Put all 4 in the film' }).click();

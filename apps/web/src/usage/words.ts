@@ -90,3 +90,7 @@ const overage = (status: string | null): string =>
       : status?.startsWith('allowed')
         ? 'Available, not in use'
         : 'Claude Code did not say';
+
+/** Whether a limit of the plan is close, so that the closed tab with the limits says so. */
+export const nearlyFull = (limits: UsageReport['limits'], now: number): boolean =>
+  limits.some((l) => l.used !== null && l.used >= 0.8 && (l.resets === null || l.resets > now));

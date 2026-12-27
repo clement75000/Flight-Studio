@@ -109,6 +109,7 @@ test('keeps the page when the server is lost, and comes back by itself', async (
   try {
     await enter(page, `http://127.0.0.1:${between.port}`);
     await page.getByRole('link', { name: 'Settings', exact: true }).click();
+    await page.getByRole('tab', { name: 'Folders' }).click();
     await expect(button(page)).toHaveText(/Connected/);
     await between.cut();
     await expect(button(page)).toHaveText(/Reconnecting/);

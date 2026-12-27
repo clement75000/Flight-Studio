@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { inOrder, limitName, limitText, money, soon } from './words';
+import { inOrder, limitName, limitText, money, nearlyFull, soon } from './words';
 
 const now = 1_800_000_000_000;
 const limit = { kind: 'five_hour', status: 'allowed', used: 0.42, resets: now + 1000, at: now };
@@ -51,4 +51,11 @@ it('puts the limits in order, unknown ones last', () => {
     'Another limit (new one)',
   ]);
   expect([0, 0.004, 1.5].map(money)).toEqual(['$0.00', 'under $0.01', '$1.50']);
+});
+
+it('tells when a limit is close, until it starts over', () => {
+  expect(nearlyFull([limit], now)).toBe(false);
+  expect(nearlyFull([limit, { ...limit, used: 0.81 }], now)).toBe(true);
+  expect(nearlyFull([{ ...limit, used: 1, resets: now }], now)).toBe(false);
+  expect(nearlyFull([{ ...limit, used: null }], now)).toBe(false);
 });

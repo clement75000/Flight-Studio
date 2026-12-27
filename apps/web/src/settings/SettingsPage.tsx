@@ -1,8 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { useLocation } from 'react-router';
 import type { AppState } from '@flight-studio/core';
 import { call, queries, useAppState } from '../shared/api';
 import { AppearancePanel } from '../shared/Appearance';
+import { TabPanel, Tabs, useTab, type Tab } from '../shared/Tabs';
 import { Checks, errorText, Fine, Key, Panel, Trouble } from '../shared/ui';
 import { ChartFoxPanel } from './ChartFoxPanel';
 import { change, changes, clashes, NOTHING, settle, useDraft, type Saved } from './draft';
@@ -26,6 +28,19 @@ const NAME: Partial<Record<keyof Saved, string>> = {
   capture: 'Capture method',
   appWindow: 'Position of the Remote Cockpit window',
 };
+
+const ON_PC = [
+  'claude',
+  'formats',
+  'folders',
+  'recording',
+  'appearance',
+  'remote',
+  'computer',
+] as const;
+const ON_DEVICE = ['claude', 'formats', 'folders', 'recording', 'appearance', 'computer'] as const;
+/** Where a link from another page leads, when that is only a part of a tab. */
+const INSIDE = { spending: 'claude', chartfox: 'computer' } as const;
 
 /** How long "Settings saved" stays. */
 const SAID_MS = 5000;
@@ -56,10 +71,31 @@ function Form({ state }: { state: AppState }) {
     },
   };
   useLeaving(changed);
+  const [open, setOpen] = useTab<(typeof ON_PC)[number]>(onPc ? ON_PC : ON_DEVICE, { on: INSIDE });
+  const { hash } = useLocation();
   useEffect(() => {
-    // A link from another page may lead to one part of this one.
-    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
-  }, []);
+    // A link from another page may lead to one part of a tab.
+    if (hash.slice(1) in INSIDE) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash]);
+  /** A field that can't be saved as it is. It may be on another tab: that one opens, and says why. */
+  const wrong = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    wrong.current?.reportValidity();
+    wrong.current = null;
+  }, [open]);
+  const tabs: Tab<(typeof ON_PC)[number]>[] = [
+    { id: 'claude', name: 'Claude' },
+    { id: 'formats', name: 'Formats' },
+    { id: 'folders', name: 'Folders' },
+    { id: 'recording', name: 'Recording' },
+    { id: 'appearance', name: 'Appearance' },
+    ...(onPc ? [{ id: 'remote', name: 'Remote access' } as const] : []),
+    {
+      id: 'computer',
+      name: onPc ? 'This computer' : 'The PC',
+      needs: tools.some((c) => c.state === 'bad') && 'something is needed',
+    },
+  ];
   const done = save.isSuccess && !changed;
   const { reset } = save;
   useEffect(() => {
@@ -71,43 +107,54 @@ function Form({ state }: { state: AppState }) {
   }, [done, reset]);
   return (
     <main className="page">
-      <div className="head">
-        <h1>Settings</h1>
-        <nav className="on-page" aria-label="Parts of this page">
-          <a href="#claude">Claude</a>
-          <a href="#formats">Formats</a>
-          <a href="#folders">Folders</a>
-          <a href="#recording">Recording</a>
-          <a href="#appearance">Appearance</a>
-          {onPc && <a href="#remote">Remote access</a>}
-          <a href="#computer">{onPc ? 'This computer' : 'The PC'}</a>
-        </nav>
-      </div>
+      <h1>Settings</h1>
+      <Tabs label="Settings" tabs={tabs} open={open} onOpen={setOpen} />
       <form
         className="settings"
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          if (changed) save.mutate(mine);
+          const bad = e.currentTarget.querySelector<HTMLInputElement>(
+            ':is(input, select, textarea):invalid',
+          );
+          const on = tabs.find((t) => bad?.closest(`#part-${t.id}`))?.id;
+          if (!bad) {
+            if (changed) save.mutate(mine);
+          } else if (!on || on === open) bad.reportValidity();
+          else {
+            wrong.current = bad;
+            setOpen(on);
+          }
         }}
       >
-        <div className="two">
-          <div className="stack">
-            <ClaudePart {...part} />
-            <FormatsPart {...part} />
-            <FoldersPart {...part} onPc={onPc} />
-            <RecordingPart {...part} />
-          </div>
-          <div className="stack">
-            <AppearancePanel />
-            {onPc && <RemotePanel />}
-            {onPc && <ChartFoxPanel />}
-            <Panel title={onPc ? 'On this computer' : 'On the PC'} id="computer">
-              <Checks list={tools.filter((c) => c.state !== 'ok')} />
-              <Fine list={tools.filter((c) => c.state === 'ok')} />
-              <p className="quiet">Version {state.version}</p>
-            </Panel>
-          </div>
-        </div>
+        <TabPanel id="claude" open={open === 'claude'}>
+          <ClaudePart {...part} />
+        </TabPanel>
+        <TabPanel id="formats" open={open === 'formats'}>
+          <FormatsPart {...part} />
+        </TabPanel>
+        <TabPanel id="folders" open={open === 'folders'}>
+          <FoldersPart {...part} onPc={onPc} />
+        </TabPanel>
+        <TabPanel id="recording" open={open === 'recording'}>
+          <RecordingPart {...part} />
+        </TabPanel>
+        <TabPanel id="appearance" open={open === 'appearance'}>
+          <AppearancePanel />
+        </TabPanel>
+        {onPc && (
+          <TabPanel id="remote" open={open === 'remote'}>
+            <RemotePanel />
+          </TabPanel>
+        )}
+        <TabPanel id="computer" open={open === 'computer'}>
+          <Panel title={onPc ? 'On this computer' : 'On the PC'} id="computer">
+            <Checks list={tools.filter((c) => c.state !== 'ok')} />
+            <Fine list={tools.filter((c) => c.state === 'ok')} />
+            <p className="quiet">Version {state.version}</p>
+          </Panel>
+          {onPc && <ChartFoxPanel />}
+        </TabPanel>
         <p className="only-spoken" role="status">
           {changed ? 'Not saved yet' : done ? 'Settings saved' : ''}
         </p>

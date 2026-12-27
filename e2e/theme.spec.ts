@@ -26,12 +26,13 @@ test('a theme applies at once, everywhere, and stays', async ({ page, context })
     ['High contrast', 'contrast'],
     ['Suite', 'suite'],
   ] as const) {
-    await page.goto('/settings');
+    await page.goto('/settings?part=appearance');
     await choose(page, name);
     expect(await theme(page)).toBe(id);
     await expect(other.locator('html')).toHaveAttribute('data-theme', id);
     for (const [path, view] of [
       ['/settings', 'settings'],
+      ['/settings?part=appearance', 'appearance'],
       ['/', 'flights'],
       ['/record', 'record'],
       [flight ?? '', 'log'],
@@ -62,7 +63,7 @@ test('a theme applies at once, everywhere, and stays', async ({ page, context })
 
 test('System follows the device, also before the page has started', async ({ page }) => {
   await enter(page);
-  await page.goto('/settings');
+  await page.goto('/settings?part=appearance');
   await page.emulateMedia({ colorScheme: 'light' });
   expect(await theme(page)).toBe('suite');
   await choose(page, 'System');
@@ -82,7 +83,7 @@ test('the chooser works by keyboard, on a phone and with a contrast theme of Win
   await enter(page);
   for (const width of [360, 820, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto('/settings');
+    await page.goto('/settings?part=appearance');
     await choose(page, 'Suite');
     await page.getByRole('radio', { name: /^Suite/ }).press('ArrowRight');
     expect(await theme(page)).toBe('night');

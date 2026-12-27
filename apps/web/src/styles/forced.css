@@ -39,7 +39,7 @@
     outline-offset: -3px;
   }
   nav a.active,
-  .tabs button[aria-pressed='true'],
+  .tabs button:is([aria-pressed='true'], [aria-selected='true']),
   .moments button[aria-current='true'] {
     border: 2px solid var(--picked-edge);
   }
