@@ -54,9 +54,6 @@ a {
   color: inherit;
 }
 a,
-.format-words {
-  white-space: pre-line;
-}
 summary {
   text-underline-offset: 3px;
 }

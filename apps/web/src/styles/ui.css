@@ -34,6 +34,9 @@ form {
 .lines {
   white-space: pre-wrap;
 }
+.format-words {
+  white-space: pre-line;
+}
 .time {
   font-stretch: 85%;
   font-variant-numeric: tabular-nums;
