@@ -70,6 +70,9 @@ space; from another disk it is copied, and you are told how much before.
 was asked, what Claude did, its answer and the cost. Hiding the panel doesn't stop the work. Claude can look things up on the web, and links the pages it used. Ask it to install a tool the app is missing (ffmpeg, the media skills, the sound recorder, music and the voice), and the app does that after its answer; Claude runs no commands of its own. When a reply changes the film, you get a proposal to accept or
 reject. Conversations are kept in the flight's folder, under `studio/chats`.
 
+**Model** and **Effort**, under **Settings**, say which Claude works for you and how hard it thinks. Each kind of work may
+have its own: a small model for replies, a large one for the first cut.
+
 Under **Settings**, **Your house style** says how your films should feel. Claude reads it before every cut, note and
 critique. After three changes accepted, rejected or made yourself on a flight, it can suggest a new text from what you chose.
 

@@ -47,6 +47,10 @@ const of = async (kind: ChatKind) => (await list()).find((c) => c.kind === kind)
 beforeAll(async () => {
   await s.start();
   process.env['FAKE_LOG'] = log();
+  s.config.save({
+    effort: 'medium',
+    work: { cut: { model: 'opus', effort: 'high' }, question: { model: 'haiku' } },
+  });
   const video = join(s.tmp, 'hop.mp4');
   const make = ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=30:duration=8'];
   spawnSync(findFfmpeg()!, [...make, '-pix_fmt', 'yuv420p', video]);
@@ -104,6 +108,24 @@ it('answers in the same session, and only proposes changes to the film', async (
   expect(after(last!.args, '--tools')).toBe('Read,WebSearch,WebFetch');
   expect(last!.args.join(' ')).not.toContain('shorter taxi');
   expect(last!.text).toContain('"Then a shorter taxi"');
+});
+
+it('asks each kind of work with its own model and effort', async () => {
+  const [cut, again, , reply] = asked().map((r) => r.args);
+  for (const args of [cut!, again!]) {
+    expect(after(args, '--model')).toBe('opus');
+    expect(after(args, '--effort')).toBe('high');
+  }
+  // A reply is one, also in the conversation of the cut.
+  expect(after(reply!, '--model')).toBe('haiku');
+  expect(after(reply!, '--effort')).toBe('medium');
+  process.env['FAKE_OLD'] = '1';
+  try {
+    const old = await s.run(id, 'critic');
+    expect(old.error).toContain('too old to set the effort');
+  } finally {
+    delete process.env['FAKE_OLD'];
+  }
 });
 
 it('gives no reply more than pictures and the web, whatever started the conversation', async () => {
@@ -289,7 +311,7 @@ it('names Claude’s steps in words, and can do without pieces of the answer', (
     detail: 'node x.mjs',
   });
   expect(step('Skill', {})).toBeNull();
-  const o = { model: '', cap: null, plugin: '/p' };
+  const o = { model: '', effort: '', cap: null, plugin: '/p' } as const;
   expect(argsFor({ may: 'none' }, o)).toContain('--include-partial-messages');
   expect(argsFor({ may: 'none' }, { ...o, partial: false })).not.toContain(
     '--include-partial-messages',

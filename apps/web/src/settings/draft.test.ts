@@ -31,3 +31,18 @@ it('keeps what was typed while a save ran, and lets go of what the server wrote 
     style: 'Slower',
   });
 });
+
+it('knows a setting with parts by what it holds', () => {
+  const work = { cut: { model: 'opus' as const, effort: '' as const } };
+  const d = change(NOTHING, saved, 'work', work);
+  expect(changes(d, saved)).toEqual({ work });
+  // Put back by hand, or saved and read anew: nothing is left to save.
+  expect(changes(change(d, saved, 'work', {}), saved)).toEqual({});
+  expect(changes(d, { ...saved, work: structuredClone(work) })).toEqual({});
+  expect(changes(change(d, saved, 'formats', structuredClone(saved.formats)), saved)).toEqual({
+    work,
+  });
+  expect(clashes(d, { ...saved, work: { note: { model: 'haiku', effort: '' } } })).toEqual([
+    'work',
+  ]);
+});

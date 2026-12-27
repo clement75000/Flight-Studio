@@ -2,7 +2,14 @@ import { execFile, spawn } from 'node:child_process';
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
-import { fieldSoFar, type SetupId, type SpentRow } from '@flight-studio/core';
+import {
+  fieldSoFar,
+  thinkingFor,
+  type ChatKind,
+  type SetupId,
+  type SpentRow,
+  type Thinking,
+} from '@flight-studio/core';
 import { killTree, probeOf, type Step } from '@flight-studio/media';
 import type { Config } from './config';
 import { Refused } from './refused';
@@ -77,6 +84,8 @@ type Usage = Record<string, z.infer<typeof usageRow>>;
 
 export interface Ask {
   readonly flight: string;
+  /** Its model and effort are chosen under Settings. */
+  readonly kind: ChatKind;
   readonly what: string;
   readonly text: string;
   /**
@@ -150,7 +159,7 @@ export function spentSince(now: Usage, before: Usage): Omit<SpentRow, 'what' | '
 
 export function argsFor(
   a: Pick<Ask, 'may' | 'schema' | 'session'>,
-  o: { model: string; cap: number | null; plugin: string; partial?: boolean },
+  o: Thinking & { cap: number | null; plugin: string; partial?: boolean },
 ): string[] {
   // Nothing of the user's own setup (hooks, servers, settings) runs in the studio's requests.
   const args = [
@@ -190,6 +199,7 @@ export function argsFor(
   }
   if (a.session?.id) args.push('--resume', a.session.id);
   if (o.model) args.push('--model', o.model);
+  if (o.effort) args.push('--effort', o.effort);
   if (o.cap) args.push('--max-budget-usd', String(o.cap));
   return args;
 }
@@ -312,11 +322,12 @@ let partial = true;
 /** Asks Claude through Claude Code, with the user's own account. */
 export async function ask(config: Config, dir: string, a: Ask): Promise<Answer> {
   const [program = '', ...before] = config.claude;
-  const { model, cap } = config.settings;
+  const { cap } = config.settings;
+  const thinking = thinkingFor(config.settings, a.kind);
   const { ffmpeg, skills } = a.bare ? config.have : config.tools;
   const args = [
     ...before,
-    ...argsFor(a, { model, cap, plugin: skills ? dirname(skills) : '', partial }),
+    ...argsFor(a, { ...thinking, cap, plugin: skills ? dirname(skills) : '', partial }),
   ];
   const env: NodeJS.ProcessEnv = {
     ...claudeEnv(),
@@ -395,6 +406,10 @@ export async function ask(config: Config, dir: string, a: Ask): Promise<Answer> 
     partial = false;
     return ask(config, dir, a);
   }
+  if (!result && /unknown option.*--effort/i.test(words))
+    throw new Error(
+      'Your Claude Code is too old to set the effort. Update it, or choose “Claude Code’s own choice” for the effort under Settings.',
+    );
   const text = typeof result?.result === 'string' ? result.result : '';
   if (
     a.session &&

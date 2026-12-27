@@ -19,6 +19,8 @@ const NAME: Partial<Record<keyof Saved, string>> = {
   style: 'Your house style',
   formats: 'Your formats',
   model: 'Model',
+  effort: 'Effort',
+  work: 'Model and effort for each kind of work',
   cap: 'Most one request may cost',
   monthly: 'Tell me when a month passes',
   library: 'Flights folder',

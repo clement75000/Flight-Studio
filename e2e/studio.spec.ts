@@ -584,6 +584,12 @@ test('from the first start to the publish kit', async ({ page }) => {
   await page.getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
   await shot(page, '11-settings');
+  // One kind of work may have a model of its own.
+  await page.getByText('Choose for each kind of work').click();
+  await page.getByLabel('Model for Questions and replies').selectOption('haiku');
+  await page.getByLabel('Effort', { exact: false }).first().selectOption('medium');
+  await expect(page.getByText('Choose for each kind of work (1 chosen)')).toBeVisible();
+  await shot(page, '11-settings-work');
   await tab('Formats').click();
   const kept = page.getByRole('group', { name: 'Island approach' });
   await expect(kept.getByLabel('What such a film is like')).toHaveValue(/The opening takes/);
@@ -591,6 +597,11 @@ test('from the first start to the publish kit', async ({ page }) => {
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.locator('.foot-bar').getByText('Settings saved')).toBeVisible();
   await expect(page.getByRole('group', { name: 'Airline route' })).toHaveCount(0);
+  await page.reload();
+  await tab('Claude').click();
+  await page.getByText('Choose for each kind of work (1 chosen)').click();
+  await expect(page.getByLabel('Model for Questions and replies')).toHaveValue('haiku');
+  await tab('Formats').click();
   await shot(page, '11-settings-formats');
   await tab('Remote access').click();
   await expect(page.getByRole('heading', { name: 'Remote access' })).toBeVisible();
