@@ -33,6 +33,7 @@ jobs:
         with: { node-version-file: .nvmrc }
       - run: pnpm install --frozen-lockfile
       - run: pnpm run package
+        env: { CHARTFOX_CLIENT_ID: '${{ vars.CHARTFOX_CLIENT_ID }}' }
       - shell: powershell
         run: ./tests/hangar.ps1 -Zip (Get-ChildItem release/*-hangar.zip).FullName
       - shell: bash

@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ChartFox } from './chartfox';
 import { Chats } from './chats';
 import { Config } from './config';
 import { Director } from './director';
@@ -36,12 +37,15 @@ const version = (
 
 const config = new Config(root);
 const address = `http://127.0.0.1:${port}/?key=${config.key}`;
-const open = (url: string) => {
-  if (process.argv.includes('--open') && process.platform === 'win32')
+const browse = (url: string) => {
+  if (process.platform === 'win32' && !config.mock)
     spawn('rundll32', ['url.dll,FileProtocolHandler', url], {
       stdio: 'ignore',
       detached: true,
     }).unref();
+};
+const open = (url: string) => {
+  if (process.argv.includes('--open')) browse(url);
 };
 
 const running = await fetch(`http://127.0.0.1:${port}/health`, {
@@ -60,7 +64,10 @@ const changed = () => {
   events.send('state');
 };
 const flights = new Flights(config);
-const studio = new Studio(config, flights);
+const chartFox = new ChartFox(config, changed, browse);
+const studio = new Studio(config, flights, (f, kinds, signal) =>
+  chartFox.official(f, kinds, signal),
+);
 const chats = new Chats(config, flights, (e) => {
   events.chat(e);
 });
@@ -107,6 +114,7 @@ const parts: Parts = {
   remote,
   links,
   storage: new Storage(config, flights, jobs, recordings),
+  chartFox,
   web,
   version,
   origins,
@@ -123,6 +131,7 @@ open(address);
 const quit = () => {
   jobs.stopAll();
   links.close();
+  chartFox.end();
   director.close();
   events.close();
   void Promise.all([remote.close(), app.close()]).then(() => process.exit(0));

@@ -189,5 +189,15 @@ test('goes on with a cut made elsewhere', async ({ page }) => {
 
   await note.getByRole('button', { name: 'Put my cut back' }).click();
   await expect(clips).toHaveCount(6);
+
+  // The picture over a clip is seen, and taken off. Undo puts it back.
+  await clips.nth(2).getByRole('button').click();
+  const over = page.getByText('The film shows it over this clip.');
+  await expect(over).toBeVisible();
+  await shot(page, 'chart-on');
+  await page.getByRole('button', { name: 'Take it off' }).click();
+  await expect(over).toBeHidden();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(over).toBeVisible();
   expect(errors).toEqual([]);
 });

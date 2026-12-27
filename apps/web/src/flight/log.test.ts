@@ -45,6 +45,9 @@ it('counts the kinds in one order, whatever happened first', () => {
 it('says what comes after the footage', () => {
   expect(afterwards({ landing: ['cut', 'critic'] })).toContain('critic');
   expect(afterwards({ landing: ['cut'] })).toBe('Then Claude makes a first cut.');
+  expect(afterwards({ landing: ['charts', 'cut', 'critic'] })).toBe(
+    'Then Claude finds the charts of the flight, makes a first cut and looks at it as a critic.',
+  );
   expect(afterwards({ landing: [] })).toContain('you can ask');
 });
 

@@ -142,7 +142,104 @@ c1 → c3
 
 See [the approach chart](https://example.com/madeira) and <b>no page of its own</b>.`;
 const pace = /slowly/i.test(words ?? '') ? 250 : 0;
-if (schema.includes('"beats"')) {
+const only = (tools) => {
+  const has = args.includes('--tools') ? args[args.indexOf('--tools') + 1] : 'everything';
+  if (has !== tools) throw new Error(`this request may use ${has}, not ${tools}`);
+};
+if (schema.includes('"want"') && schema.includes('"flown"')) {
+  only('Read');
+  await tool('Read', { file_path: 'studio/sheets/1.jpg' });
+  const seg = /^- (\S+): (\d+) s/m.exec(text)?.[1];
+  const none = { from: { icao: '' }, to: { icao: '' } };
+  if (!before)
+    await answer({
+      say: 'One more look at the plan.',
+      want: [
+        { seg, at: 2, from: 'game' },
+        { seg: '../../edl', at: 2, from: 'game' },
+      ],
+      flown: none,
+      seen: '',
+    });
+  else if (!existsSync(/studio\/sheets\/_chart-f\d+\.jpg/.exec(text)?.[0] ?? '-'))
+    throw new Error('no picture came');
+  else if (process.env.FAKE_BLIND === '1')
+    await answer({ say: 'Nothing can be read.', want: [], flown: none, seen: '' });
+  else
+    await answer({
+      say: 'From Lisbon to Madeira.',
+      want: [],
+      flown: {
+        from: { icao: 'LPPT', runway: '02', stand: '' },
+        to: { icao: 'LPMA', runway: '05', stand: '4' },
+        ...{ sid: 'IXIDA 5N', star: 'ABAVI 1P', approach: 'RNP Z' },
+      },
+      seen: 'The runways and routes are on the flight plan page at 2 s.',
+    });
+} else if (schema.includes('"url"')) {
+  only('WebSearch,WebFetch');
+  await tool('WebSearch', { query: 'Portugal eAIP LPMA AD 2' });
+  await tool('WebFetch', { url: 'https://aip.example/charts' });
+  const kinds = [...text.matchAll(/^- ([a-z-]+) \(/gm)].map((m) => m[1]);
+  const link = (kind, title, file) => ({
+    ...{ kind, title, source: 'AIP Portugal (NAV)' },
+    ...{ page: 'https://aip.example/charts', url: `https://aip.example/${file}.pdf` },
+  });
+  // The approach is never listed, and one link is dead, as may happen.
+  await answer({
+    say: before ? 'There is no other link.' : 'The official list has most of them.',
+    charts: kinds
+      .filter((k) => k !== 'approach')
+      .flatMap((k) => [
+        link(k, `The ${k} chart`, k),
+        ...(k === 'departure' ? [link(k, 'A chart of another runway', 'other')] : []),
+      ])
+      .map((c) =>
+        process.env.FAKE_GONE === '1' ? { ...c, url: 'https://aip.example/gone.pdf' } : c,
+      ),
+    missing: kinds.includes('approach')
+      ? [{ kind: 'approach', why: 'The list has no approach chart for this runway.' }]
+      : [],
+  });
+} else if (schema.includes('"look"') && schema.includes('"route"')) {
+  only('Read');
+  const memory = 'studio/fake-charts.json';
+  if (!before)
+    writeFileSync(
+      memory,
+      JSON.stringify(
+        [...text.matchAll(/^ {2}- (\S+): "([a-z0-9-]+)", (.*?), (\d+) by (\d+) pixels/gm)].map(
+          ([, file, id, title, w, h]) => ({ file, id, title, w: Number(w), h: Number(h) }),
+        ),
+      ),
+    );
+  const charts = JSON.parse(readFileSync(memory, 'utf8'));
+  for (const f of text.match(/studio\/sheets\/_chart-[\w-]+\.jpg/g) ?? [])
+    if (!existsSync(f)) throw new Error(`no picture ${f}`);
+  await tool('Read', { file_path: charts[0].file });
+  await answer({
+    say: 'These are the charts of your flight.',
+    look: before ? [] : [{ id: charts[0].id, area: '300:300:100:100', page: null }],
+    charts: before
+      ? charts.map((c) => ({
+          id: c.id,
+          use: !/another runway/.test(c.title),
+          why: /another runway/.test(c.title) ? 'It is for another runway.' : 'It names the route.',
+          crop: '500:700:50:50',
+          route: [
+            { x: 100, y: 100, name: 'IXIDA' },
+            // The first try is outside the crop, as a real one may be.
+            { x: before === 1 ? 599 : 300, y: 500, name: '' },
+          ],
+          runway: [
+            { x: 300, y: 500 },
+            { x: 340, y: 540 },
+          ],
+        }))
+      : [],
+    done: before > 2,
+  });
+} else if (schema.includes('"beats"')) {
   // The first move offered for each phase, and one that can't be played where it is put.
   const first = (phase) => new RegExp(`^- (\\S+) \\([^)]*\\b${phase}\\b`, 'm').exec(text)?.[1];
   await answer({
@@ -171,7 +268,8 @@ if (schema.includes('"beats"')) {
     intro: {
       seg: take,
       in: s(0.5),
-      out: s(0.62),
+      // A slow computer films a shorter take, and a clip has to last a second.
+      out: Math.max(s(0.62), s(0.5) + 1.2),
       title: before ? 'Lisbon – Madeira' : 'Refuse this',
     },
     clips: [

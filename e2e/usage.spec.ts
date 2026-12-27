@@ -67,7 +67,7 @@ test('shows what Claude used', async ({ page, baseURL }) => {
   limits();
   await page.reload();
   await expect(page.getByText('42% used')).toBeVisible();
-  await expect(page.getByText(/^Starts over at .*, in /)).toBeVisible();
+  await expect(page.getByText(/^Starts over .*, in /).first()).toBeVisible();
   await expect(page.getByText(/^Not known since it started over/)).toBeVisible();
   await expect(page.getByText(/Costs are estimates at API prices/)).toBeVisible();
   await page.getByText('Tokens by sort').click();

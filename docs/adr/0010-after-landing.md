@@ -2,7 +2,8 @@
 
 The promise is "land, and a first cut is waiting". So when a recording has ended, the studio prepares the footage, Claude
 makes the first cut, and a critic looks at it and proposes changes. The user chooses how far that goes (`landing`: nothing,
-the cut, or the cut and the critic), on Record and under Settings.
+the cut, or the cut and the critic), on Record and under Settings. Before the cut, Claude finds the charts of the flight,
+unless Settings says not to ([0018](0018-charts.md)). When that fails, the cut is made without them.
 
 This spends the user's plan without a click, so it has limits:
 

@@ -19,9 +19,10 @@ export interface LandingParts {
 }
 
 /**
- * What happens by itself when a flight has landed (ADR 0010): the footage is prepared, then Claude makes the first
- * cut and looks at it as a critic, as far as the user chose. What is left to do is in the flight's own file, so it
- * goes on after a restart. A step is taken off that list before Claude is asked: nothing is ever paid for twice.
+ * What happens by itself when a flight has landed (ADR 0010): the footage is prepared, then Claude finds the
+ * charts, makes the first cut and looks at it as a critic, as far as the user chose. What is left to do is in the
+ * flight's own file, so it goes on after a restart. A step is taken off that list before Claude is asked: nothing is
+ * ever paid for twice.
  */
 export class Landing {
   constructor(private readonly p: LandingParts) {}
@@ -31,7 +32,13 @@ export class Landing {
     if (r.test || r.state === 'starting') return;
     const { config, flights, jobs } = this.p;
     if (r.state === 'done' && !flights.revision(r.flight))
-      flights.setMeta(r.flight, { landing: landingSteps(config.settings.landing), held: '' });
+      flights.setMeta(r.flight, {
+        landing: landingSteps(
+          config.settings.landing,
+          config.settings.charts && !this.p.studio.charts.unable(),
+        ),
+        held: '',
+      });
     try {
       jobs.add(r.flight, 'prepare', (s) => this.prepare(r.flight, s));
     } catch {
@@ -87,9 +94,18 @@ export class Landing {
     flights.setMeta(id, { landing: rest });
     try {
       await chats.turn(id, chat, step, (t) =>
-        what === 'cut' ? studio.firstCut(id, words, step, t) : studio.critic(id, step, t),
+        what === 'charts'
+          ? studio.findCharts(id, step, t)
+          : what === 'cut'
+            ? studio.firstCut(id, words, step, t)
+            : studio.critic(id, step, t),
       );
     } catch (e) {
+      // A film is made without charts too: a site may be down. The page says what went wrong.
+      if (what === 'charts' && !step.signal.aborted) {
+        await this.goOn(id);
+        throw e;
+      }
       this.forget(id);
       throw e;
     }

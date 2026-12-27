@@ -29,6 +29,9 @@ export const keys = {
   highlight: (id: string) => ['flight', id, 'highlight'] as const,
   shorts: (id: string) => ['flight', id, 'shorts'] as const,
   narration: (id: string) => ['flight', id, 'narration'] as const,
+  charts: (id: string) => ['flight', id, 'charts'] as const,
+  viewing: (id: string) => ['flight', id, 'charts', 'chartfox'] as const,
+  chartFox: ['chartfox'] as const,
   kit: (id: string) => ['flight', id, 'kit'] as const,
 };
 
@@ -171,6 +174,7 @@ export function useEvents(onChat?: (e: ChatEvent) => void): void {
       topic: (topic) => {
         if (topic === 'state') {
           void queries.invalidateQueries({ queryKey: keys.state });
+          void queries.invalidateQueries({ queryKey: keys.chartFox });
           return;
         }
         void queries.invalidateQueries({ queryKey: keys.flight(topic) });

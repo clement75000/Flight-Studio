@@ -32,18 +32,20 @@ An NVIDIA graphics card is needed to record and render.
 1. **Record**: say what the film is about, run the 10-second test, start, and fly. Press **Mark this moment** when something good happens.
    After you stop, Claude makes a first cut, and a critic proposes changes. **When you land** sets how far that goes.
 2. **Log**: everything the studio measured. If there is no cut yet, press **Make a first cut**.
-3. **Cut**: each clip says why it is there. Shots you set up in Shot Director stay whole unless you let them go.
+3. **Charts**: Claude reads in the footage what you flew, finds the official charts from gate to gate and has your route drawn
+   on them. Correct a runway, replace a chart or add your own. They are for the film and flight simulation only.
+4. **Cut**: each clip says why it is there. Shots you set up in Shot Director stay whole unless you let them go.
    Play Claude's changes with **Before** and **After**, then accept the ones you like.
    Keys: Space or K/L play, J back, I/O set the edges, S split, Delete remove, Alt+arrows move, Ctrl+Z undo.
-4. **Music**, if you want it: Claude says what would fit and gives you words to search with. Add your own file, search free
+5. **Music**, if you want it: Claude says what would fit and gives you words to search with. Add your own file, search free
    music or have samples composed, then listen and choose.
    **Effects** work the same way: Claude says which sounds are missing, and you add the files.
    **Narration** is on the same page: Claude writes a few lines, you change them, and a voice speaks them. Their text is sent
    to Microsoft when you ask for the voice.
-5. **Shorts**, if you want them: Claude finds three small stories in the footage and frames each shot on the aircraft.
+6. **Shorts**, if you want them: Claude finds three small stories in the footage and frames each shot on the aircraft.
    Change the words, the times or the frame, then make the videos. **Highlight**, on the same page, is the flight in one
    or two minutes.
-6. **Publish**: render, then make the publish kit, choose a title and a thumbnail, and copy the texts.
+7. **Publish**: render, then make the publish kit, choose a title and a thumbnail, and copy the texts.
 
 The button at the top right says what Flight-Studio is connected to: press it to see each connection, and what to do when
 one is missing. The one beside it fills the screen (Alt+Enter).

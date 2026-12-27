@@ -11,6 +11,7 @@ import {
   type Problem,
 } from '@flight-studio/core';
 import { Field, Key, Panel } from '../shared/ui';
+import { ChartOn } from './ChartsPage';
 import type { Edits } from './edits';
 import { useEditor } from './editor';
 import { nameIn } from './names';
@@ -95,6 +96,7 @@ export function Inspector({
         </p>
       )}
       {notes}
+      <ChartOn v={v} clip={clip.id} />
       <Text
         label="Title"
         value={clip.title ?? ''}

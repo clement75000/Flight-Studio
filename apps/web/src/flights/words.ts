@@ -1,9 +1,10 @@
-import type { FlightSummary, Job, JobKind, Recording } from '@flight-studio/core';
+import type { FlightSummary, Job, JobKind, LandingStep, Recording } from '@flight-studio/core';
 import { day } from '../shared/format';
 
 export const FAILED: Partial<Record<JobKind, string>> = {
   import: 'What came with the cut could not be prepared',
   prepare: 'The footage could not be prepared',
+  charts: 'The charts were not found',
   cut: 'The first cut was not made',
   note: 'The note was not answered',
   critic: 'The critic did not answer',
@@ -159,9 +160,12 @@ export function landed(f: FlightSummary, jobs: readonly Job[]): Landed[] {
     return { name, state, job };
   };
   const hasCut = ['cut', 'rendered', 'published'].includes(f.stage);
-  const waits = (kind: 'cut' | 'critic') => f.landing.includes(kind) || last(kind) !== null;
+  const waits = (kind: LandingStep) => f.landing.includes(kind) || last(kind) !== null;
   return [
     step('Preparing the footage', 'prepare', !['empty', 'recorded'].includes(f.stage)),
+    ...(waits('charts')
+      ? [step('Finding the charts', 'charts', last('charts')?.state === 'done')]
+      : []),
     ...(waits('cut') ? [step('First cut by Claude', 'cut', hasCut)] : []),
     ...(waits('critic')
       ? [step('A critic’s changes', 'critic', last('critic')?.state === 'done')]

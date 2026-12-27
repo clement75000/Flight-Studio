@@ -1,0 +1,367 @@
+import { z } from 'zod';
+import type { BestTake, Cut } from './edl';
+import { patchClip } from './edl';
+import { layout, type CameraChanges } from './film';
+
+/** The charts of a flight, from gate to gate, in the order they are used. */
+export const CHART_KINDS = [
+  'departure-ground',
+  'departure',
+  'arrival',
+  'approach',
+  'arrival-ground',
+] as const;
+export type ChartKind = (typeof CHART_KINDS)[number];
+export const CHART_NAMES: Record<ChartKind, string> = {
+  'departure-ground': 'Departure airport',
+  departure: 'Departure route (SID)',
+  arrival: 'Arrival route (STAR)',
+  approach: 'Approach',
+  'arrival-ground': 'Arrival airport',
+};
+/** Nothing is drawn on the chart of the airport left behind: the aircraft's way over it is not known. */
+export const isDrawnOn = (kind: ChartKind): boolean => kind !== 'departure-ground';
+
+const words = z.string().trim().max(60).default('');
+const endSchema = z.object({
+  /** Four letters; empty when it is not known. */
+  icao: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^([A-Z][A-Z0-9]{3})?$/)
+    .default(''),
+  runway: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^((0?[1-9]|[12]\d|3[0-6])[LCRW]?)?$/)
+    .default(''),
+  stand: words,
+});
+/** What was flown. What nobody knows stays empty: it is never guessed. */
+export const flownSchema = z.object({
+  from: endSchema,
+  to: endSchema,
+  sid: words,
+  star: words,
+  approach: words,
+});
+export type Flown = z.infer<typeof flownSchema>;
+export const nothingFlown = (): Flown => flownSchema.parse({ from: {}, to: {} });
+export const runwayOf = (r: string): string => (/^\d(\D|$)/.test(r) ? `0${r}` : r);
+
+/** `W:H:X:Y` in the picture's own pixels, as the edit engine cuts it. */
+export const cropSchema = z.string().regex(/^(\d{2,5}:\d{2,5}:\d{1,5}:\d{1,5})?$/);
+const inAssets = z.string().regex(/^(assets\/[\w./-]+)?$/);
+export const chartSchema = z.object({
+  /** Also the name of its files. */
+  id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,70}$/),
+  kind: z.enum(CHART_KINDS),
+  title: z.string().max(200),
+  /** Who publishes it, to be credited. */
+  source: z.string().max(200).default(''),
+  /** The page it is listed on. */
+  page: z.string().max(1000).default(''),
+  by: z.enum(['found', 'own']),
+  /** What it was found for, so a corrected runway drops it. */
+  of: z.string().max(200).default(''),
+  /** As it was published, the picture made of it, and the picture with the route on it. */
+  file: inAssets,
+  picture: inAssets,
+  drawn: inAssets.default(''),
+  crop: cropSchema.default(''),
+});
+export type Chart = z.infer<typeof chartSchema>;
+export const missingSchema = z.object({ kind: z.enum(CHART_KINDS), why: z.string().max(400) });
+export const chartsSchema = z.object({
+  flown: flownSchema.default(nothingFlown),
+  /** The user wrote it: it is never read from the footage again. */
+  told: z.boolean().default(false),
+  /** Where it was read, in words. */
+  seen: z.string().max(1500).default(''),
+  list: z.array(chartSchema).max(40).default([]),
+  /** Charts that were looked for and not found. */
+  missing: z.array(missingSchema).max(20).default([]),
+});
+export type Charts = z.infer<typeof chartsSchema>;
+export interface ChartsView extends Charts {
+  /** Why charts can't be looked for on this PC, in words; empty when they can. */
+  readonly unable: string;
+}
+/** What the skill's `charts.mjs fetch` says about each chart, in the order it was asked. */
+export const fetchedSchema = z.array(
+  z.discriminatedUnion('ok', [
+    z.object({
+      ok: z.literal(true),
+      name: z.string(),
+      file: z.string(),
+      picture: z.string(),
+      pages: z.number(),
+    }),
+    z.object({ ok: z.literal(false), name: z.string(), error: z.string() }),
+  ]),
+);
+export type Fetched = z.infer<typeof fetchedSchema>[number];
+export const MAX_CHART_BYTES = 40 << 20;
+export const CHART_FILE = /\.(pdf|png|jpe?g)$/i;
+
+/** What a kind of chart is looked for with; empty when the flight had none, or nobody knows it. */
+export function askedFor(f: Flown, kind: ChartKind): string {
+  const [from, to] = [f.from.icao, f.to.icao];
+  const rw = (r: string) => (r ? `runway ${runwayOf(r)}` : '');
+  const all = (icao: string, ...rest: string[]) =>
+    icao ? [icao, ...rest].filter(Boolean).join(', ') : '';
+  switch (kind) {
+    case 'departure-ground':
+      return from;
+    case 'departure':
+      return f.sid && all(from, rw(f.from.runway), f.sid);
+    case 'arrival':
+      return f.star && all(to, rw(f.to.runway), f.star);
+    case 'approach':
+      return f.approach && all(to, rw(f.to.runway), f.approach);
+    case 'arrival-ground':
+      return to;
+  }
+}
+/** Charts the flight used that are not there yet. */
+export const lacking = (c: Pick<Charts, 'flown' | 'list'>): ChartKind[] =>
+  CHART_KINDS.filter((k) => askedFor(c.flown, k) && !c.list.some((x) => x.kind === k));
+/** Charts that Claude has not looked at yet: the route is not drawn, or it may be the wrong sheet. */
+export const undrawn = (c: Pick<Charts, 'list'>): Chart[] =>
+  c.list.filter((x) => (isDrawnOn(x.kind) ? !x.drawn : x.by === 'found' && !x.crop));
+/** What the user corrected. Charts found for something else go; the user's own stay. */
+export function correct(c: Charts, flown: Flown): Charts {
+  const same = (k: ChartKind) => askedFor(flown, k) === askedFor(c.flown, k);
+  return {
+    ...c,
+    flown,
+    told: true,
+    list: c.list.filter((x) => x.by === 'own' || x.of === askedFor(flown, x.kind)),
+    missing: c.missing.filter((m) => same(m.kind)),
+  };
+}
+export const inOrder = (list: readonly Chart[]): Chart[] =>
+  [...list].sort((a, b) => CHART_KINDS.indexOf(a.kind) - CHART_KINDS.indexOf(b.kind));
+
+// In the film ------------------------------------------------------------------------------------
+/** A picture shown over a clip, as the edit engine reads it. Times are seconds of the clip on the screen. */
+const stillSchema = z.looseObject({
+  file: z.string(),
+  crop: z.string().optional(),
+  from: z.number().optional(),
+  to: z.number().optional(),
+  chart: z.boolean().optional(),
+});
+export const stillOf = (clip: Record<string, unknown>) => {
+  const r = stillSchema.safeParse(clip['still']);
+  return r.success ? r.data : null;
+};
+/** The picture of a chart that the film shows; null while it is not ready for it. */
+export const shownFile = (c: Chart): string | null =>
+  undrawn({ list: [c] }).length ? null : c.drawn || c.picture;
+export const chartIn = (list: readonly Chart[], file: string): Chart | undefined =>
+  list.find((c) => [c.drawn, c.picture].includes(file.replaceAll('\\', '/')));
+export const clipWith = (cut: Cut, c: Chart): string | null =>
+  cut.clips.find((x) => {
+    const s = stillOf(x);
+    return s !== null && chartIn([c], s.file) !== undefined;
+  })?.id ?? null;
+export const takeOff = (cut: Cut, clip: string): Cut => patchClip(cut, clip, { still: undefined });
+
+type Stage = 'out' | 'takeoff' | 'climb' | 'cruise' | 'descent' | 'approach' | 'landing' | 'in';
+/** Where a clip is in the flight. Phases are free words, and "Taxi" after a landing is the taxi in. */
+function stagesOf(cut: Cut): (Stage | null)[] {
+  let now: Stage | null = null;
+  let landed = false;
+  return cut.clips.map((c) => {
+    const p = c.phase?.toLowerCase() ?? '';
+    const next: Stage | null = /taxi.?in|park|arrival gate|shut.?down/.test(p)
+      ? 'in'
+      : /land|touch/.test(p)
+        ? 'landing'
+        : /approach|final/.test(p)
+          ? 'approach'
+          : /descen/.test(p)
+            ? 'descent'
+            : /cruise/.test(p)
+              ? 'cruise'
+              : /climb/.test(p)
+                ? 'climb'
+                : /take.?off|line.?up/.test(p)
+                  ? 'takeoff'
+                  : /taxi|push|gate|stand|start|plan|board/.test(p)
+                    ? landed
+                      ? 'in'
+                      : 'out'
+                    : null;
+    if (next) now = next;
+    if (now === 'landing' || now === 'in') landed = true;
+    return now;
+  });
+}
+/** Where a chart belongs, the best part first. */
+const PLACE: Record<ChartKind, readonly Stage[]> = {
+  'departure-ground': ['out'],
+  departure: ['out', 'climb'],
+  arrival: ['descent', 'cruise'],
+  approach: ['approach', 'descent'],
+  'arrival-ground': ['in'],
+};
+/** Seconds: a moment of the picture first, then long enough to read a chart. */
+const LEAD = 0.6;
+const READ = 7.8;
+export const CHART_ROOM = 6;
+const r1 = (n: number) => Math.round(n * 10) / 10;
+
+/**
+ * Lays the charts over the cut: each on the longest free clip of its part of the flight, in the order they were
+ * used. A clip that has a picture already is left alone, and so is every shot the pilot set up for the film.
+ */
+export function placeCharts(
+  cut: Cut,
+  charts: readonly Chart[],
+  o: { readonly camera?: CameraChanges; readonly best?: readonly BestTake[] } = {},
+): { cut: Cut; placed: string[]; left: string[] } {
+  const stages = stagesOf(cut);
+  const film = new Map(layout(cut, o.camera).map((p) => [p.id, p]));
+  const placed: string[] = [];
+  const left: string[] = [];
+  const there = (c: Chart) => cut.clips.findIndex((x) => x.id === clipWith(cut, c));
+  let after = -1;
+  for (const c of inOrder(charts)) {
+    const file = shownFile(c);
+    const already = there(c);
+    if (already >= 0) after = Math.max(after, already);
+    if (!file || already >= 0) continue;
+    const rooms = cut.clips.flatMap((clip, i) => {
+      if (i <= after || clip['still'] !== undefined) return [];
+      if (o.best?.some((b) => b.seg === clip.seg && b.t0 < clip.out && b.t1 > clip.in)) return [];
+      // Within one camera: a chart must not lie over a dissolve.
+      const [part] = [...(film.get(clip.id)?.parts ?? [])].sort(
+        (a, b) => b.to - b.from - (a.to - a.from),
+      );
+      if (!part || part.to - part.from < CHART_ROOM) return [];
+      const start = Math.max(0, part.in - clip.in) / (clip.speed ?? 1);
+      // Beyond the time to read it, a clip without words on it is worth more than a longer one.
+      const worth = Math.min(part.to - part.from, 12) - (clip.title || clip.sub ? 3 : 0);
+      return [{ i, clip, start, seconds: part.to - part.from, worth }];
+    });
+    const room = PLACE[c.kind]
+      .map((s) => rooms.filter((r) => stages[r.i] === s).sort((a, b) => b.worth - a.worth)[0])
+      .find((r) => r !== undefined);
+    if (!room) {
+      left.push(c.id);
+      continue;
+    }
+    const from = room.start + LEAD;
+    cut = patchClip(cut, room.clip.id, {
+      still: {
+        file,
+        ...(c.crop ? { crop: c.crop } : {}),
+        from: r1(from),
+        to: r1(Math.min(from + READ, room.start + room.seconds - LEAD)),
+        ...(isDrawnOn(c.kind) ? {} : { chart: false }),
+      },
+    });
+    after = room.i;
+    placed.push(c.id);
+  }
+  return { cut, placed, left };
+}
+
+// ChartFox ---------------------------------------------------------------------------------------
+export interface ListedChart {
+  readonly id: string;
+  readonly name: string;
+  readonly code: string;
+  /** ChartFox's number for its kind. */
+  readonly type: number;
+}
+const TYPES: Record<ChartKind, readonly number[]> = {
+  'departure-ground': [3],
+  departure: [4],
+  arrival: [5],
+  approach: [6, 7],
+  'arrival-ground': [3],
+};
+const APPROACHES = ['ILS', 'LOC', 'RNP', 'RNAV', 'GLS', 'VOR', 'NDB', 'VISUAL', 'LDA'];
+const plain = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]+/g, ' ');
+
+/** The charts of an airport's list that a flight used, by their names. Empty when none says so. */
+export function matchCharts(
+  kind: ChartKind,
+  f: Flown,
+  list: readonly ListedChart[],
+): ListedChart[] {
+  const runway = runwayOf(kind === 'departure' ? f.from.runway : f.to.runway);
+  const score = (c: ListedChart): number => {
+    const name = ` ${plain(`${c.name} ${c.code}`)} `;
+    const has = (w: string) => w !== '' && name.includes(` ${w} `);
+    // "RWY 07" also names 07L; "RWY 05/23" and "RWY 07L 07R" name two.
+    const side = /^(\d\d)([LCRW]?)$/.exec(runway);
+    const other = /\b(RWY|RUNWAY)S?\b/.test(name);
+    const onRunway =
+      side !== null &&
+      (has(runway) || (side[2] !== '' && has(side[1] ?? '')) || has(`RWY${runway}`));
+    if (kind === 'departure' || kind === 'arrival') {
+      const route = plain(kind === 'departure' ? f.sid : f.star).replace(/ /g, '');
+      const [, fix = '', version = ''] = /^([A-Z]+)(\d[A-Z]?)$/.exec(route) ?? ['', route, ''];
+      if (!fix) return 0;
+      const tight = name.replace(/ /g, '');
+      if (tight.includes(fix + version)) return 3;
+      // A chart may write NIDUL 1W for the NIDU1W of the flight computer.
+      const word = name.split(' ').some((w) => fix.length > 3 && w.startsWith(fix.slice(0, 4)));
+      if (word) return 2;
+      return onRunway ? 1 : 0;
+    }
+    if (kind === 'approach') {
+      if (other && !onRunway) return 0;
+      if (!onRunway) return 0;
+      const flown = plain(f.approach).split(' ');
+      const type = APPROACHES.find((t) => flown.some((w) => w.startsWith(t)));
+      if (!type) return 0;
+      const same = (t: string) => name.includes(` ${t}`);
+      const known =
+        same(type) || (type === 'RNP' && same('RNAV')) || (type === 'RNAV' && same('RNP'));
+      if (!known) return 0;
+      const letter =
+        flown.find((w) => /^[U-Z]$/.test(w)) ?? /[A-Z]([U-Z])$/.exec(flown[0] ?? '')?.[1];
+      return letter && has(letter) ? 3 : letter && /\s[U-Z]\s/.test(name) ? 1 : 2;
+    }
+    return /\b(AERODROME|AIRPORT|AIRFIELD|ADC)\b/.test(name)
+      ? 3
+      : /\b(GROUND|GMC|TAXI|MOVEMENT)\b/.test(name)
+        ? 2
+        : 1;
+  };
+  const rated = list
+    .filter((c) => TYPES[kind].includes(c.type))
+    .map((c) => ({ c, s: score(c) }))
+    .filter((x) => x.s > 0);
+  const top = Math.max(0, ...rated.map((x) => x.s));
+  return rated
+    .filter((x) => x.s === top)
+    .slice(0, 3)
+    .map((x) => x.c);
+}
+/** The user's ChartFox account, as the page shows it. */
+export interface ChartFoxView {
+  /** `unable`: this version of the app can't sign in there. */
+  readonly state: 'unable' | 'off' | 'waiting' | 'on';
+  readonly name: string;
+  /** Where to sign in, while it waits for that. */
+  readonly address: string;
+  readonly problem: string;
+}
+/** Charts of the flight on ChartFox. They are for looking at only: they never go into a film (ADR 0018). */
+export interface Viewing {
+  readonly connected: boolean;
+  readonly charts: readonly {
+    readonly id: string;
+    readonly kind: ChartKind;
+    readonly name: string;
+    readonly icao: string;
+  }[];
+}

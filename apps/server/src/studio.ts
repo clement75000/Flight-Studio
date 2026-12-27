@@ -12,6 +12,10 @@ import {
 import { join } from 'node:path';
 import { z } from 'zod';
 import {
+  CHART_NAMES,
+  placeCharts,
+  shownFile,
+  stillOf,
   changesFilm,
   checkCut,
   clipSchema,
@@ -97,6 +101,7 @@ import {
   type Around,
 } from './prompts';
 import { Refused, said } from './refused';
+import { Charts, type OfficialLinks } from './charts';
 import { Effects } from './effects';
 import { Narration } from './narration';
 import { checkRoom } from './room';
@@ -162,10 +167,13 @@ export class Studio {
   readonly narration: Narration;
   readonly shortFilms: Shorts;
   readonly highlights: Highlight;
+  readonly charts: Charts;
   constructor(
     private readonly config: Config,
     private readonly flights: Flights,
+    official?: OfficialLinks,
   ) {
+    this.charts = new Charts(config, flights, official);
     this.sound = new Sound(config, flights);
     this.effects = new Effects(config, flights, this.sound);
     this.narration = new Narration(config, flights);
@@ -347,15 +355,47 @@ export class Studio {
     return { ...r, cut: r.v.cut, around };
   }
 
+  /** Finds the charts the flight used, and has the route drawn on them. The film is not touched. */
+  async findCharts(id: string, step: Step, talk: Talk): Promise<void> {
+    const { dir, v, facts } = this.ready(id);
+    await this.charts.find({ id, v, step, talk }, facts, async () => {
+      const there = this.sheets(dir);
+      return there.length
+        ? there
+        : (await this.makeSheets(dir, v.takes, step)).flatMap((s) => s.files);
+    });
+  }
+
   /** Claude's first cut, checked by the edit engine and sent back until it passes. */
   async firstCut(id: string, wish: string, step: Step, talk: Talk): Promise<void> {
     const { dir, v, facts } = this.ready(id);
     const sheets = await this.makeSheets(dir, v.takes, step);
-    const text = firstCutPrompt(facts, sheets, wish.slice(0, 2000), {
-      style: this.config.settings.style,
-      format: v.format,
-    });
-    const ways = { what: 'First cut', best: v.best, wrong: () => '' };
+    const charts = this.charts.kept(id).list.filter((c) => shownFile(c) !== null);
+    const text = firstCutPrompt(
+      facts,
+      sheets,
+      wish.slice(0, 2000),
+      { style: this.config.settings.style, format: v.format },
+      charts.map((c) => c.kind),
+    );
+    const ways = {
+      ...{ what: 'First cut', best: v.best, wrong: () => '' },
+      // The studio lays the charts over Claude's clips: where they go follows from the flight.
+      finish: (whole: Cut) => {
+        const { cut, left } = placeCharts(whole, charts, {
+          camera: cameraOf(v.takes),
+          best: v.best,
+        });
+        if (left.length)
+          talk.say(
+            `There was no room in this cut for: ${charts
+              .filter((c) => left.includes(c.id))
+              .map((c) => CHART_NAMES[c.kind])
+              .join(', ')}.`,
+          );
+        return cut;
+      },
+    };
     const { story, cut } = await this.askCut(v, text, ways, step, talk);
     this.flights.saveCut(id, cut, null);
     this.flights.leftByClaude(id, cut);
@@ -391,6 +431,8 @@ export class Studio {
       readonly best: FlightView['best'];
       /** Shots that need not. */
       readonly drop?: string[];
+      /** What the studio adds to it, before it is checked. */
+      readonly finish?: (cut: Cut) => Cut;
       /** What else is wrong with it. */
       readonly wrong: (cut: Cut) => string;
     },
@@ -422,7 +464,8 @@ export class Studio {
         const { story, ...edl } = got.data;
         talk.say(cutWords(story, edl.clips));
         const drop = ways.drop ? { dropShots: ways.drop } : {};
-        const cut = withIds(edlSchema.parse({ logo: false, ...edl, ...drop }));
+        const whole = withIds(edlSchema.parse({ logo: false, ...edl, ...drop }));
+        const cut = ways.finish?.(whole) ?? whole;
         problems = [
           ...checkCut(cut, lengths, ways.best).map((p) => `${p.clip ?? ''} ${p.text}`.trim()),
           ways.wrong(cut),
@@ -981,6 +1024,10 @@ export class Studio {
         slug,
         v.takes.some((t) => t.hasApp) ? 'remote-cockpit' : 'shot-director',
         this.credit(v.id),
+        this.charts.sources(
+          v.id,
+          (v.cut?.clips ?? []).flatMap((c) => stillOf(c)?.file.replaceAll('\\', '/') ?? []),
+        ),
       ),
       may: 'publish',
       product: v.takes.some((t) => t.hasApp) ? 'remote-cockpit' : 'shot-director',

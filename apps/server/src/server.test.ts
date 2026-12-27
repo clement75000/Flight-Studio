@@ -176,7 +176,11 @@ it('gives Claude no more than each step needs', () => {
   );
   const look = argsFor({ may: 'look' }, o);
   expect(look[look.indexOf('--tools') + 1]).toBe('Read');
-  for (const may of ['none', 'look', 'publish'] as const)
+  // What reads the web gets no files and no commands.
+  const web = argsFor({ may: 'web' }, o);
+  for (const flag of ['--tools', '--allowedTools'])
+    expect(web[web.indexOf(flag) + 1]).toBe('WebSearch,WebFetch');
+  for (const may of ['none', 'look', 'web', 'publish'] as const)
     expect(argsFor({ may }, o).join(' ')).not.toMatch(/dangerously|bypass/i);
 });
 
