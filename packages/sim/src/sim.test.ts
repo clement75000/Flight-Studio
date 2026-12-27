@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { autopilotOn, commandText, readMoves, textOf, toSample } from './index';
+import { autopilotOn, brakeSet, commandText, readMoves, textOf, toSample } from './index';
 
 it('reads the variables in order, with nose up and right bank positive', () => {
   expect(
@@ -38,6 +38,18 @@ it.each([
   ['', true, null, false], // not known yet
 ])('reads the autopilot of %s', (name, master, fbw, on) => {
   expect(autopilotOn({ name, master, fbw })).toBe(on);
+});
+
+it.each([
+  ['Airbus A320 Neo Air France F-GITK A20N', false, true, true], // FlyByWire's: the simulator's own stays at 0
+  ['Airbus A320 Neo Air France F-GITK A20N', false, false, false],
+  ['Airbus A320 Neo Asobo A20N', true, false, true], // the default one has only the simulator's
+  ['Airbus A320 Neo Asobo A20N', true, null, true],
+  ['Boeing 747-8i B748', true, false, true],
+  ['Boeing 747-8i B748', false, true, false], // left set by the A320 flown before it
+  ['', false, true, false], // not known yet
+])('reads the parking brake of %s', (name, own, fbw, set) => {
+  expect(brakeSet({ name, own, fbw })).toBe(set);
 });
 
 it('reads camera moves from packs, and leaves out what cannot be played', () => {

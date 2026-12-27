@@ -9,6 +9,8 @@ moves a flight control.
   stopped when that ends. Flight data older than a few seconds counts as none.
 - **When in doubt, Auto waits.** FlyByWire's aircraft don't use the simulator's autopilot, so anything that looks like an
   A320 or A380 is judged by FlyByWire's own variables. On the default A320neo Auto therefore never plays in the air.
+  The parking brake is the exception: the simulator's own stays at 0 on FlyByWire's A320, and is the only one on the
+  default A320neo, so on these types either one counts as set.
 - **It lives in the server, not in the recorder.** If the app closes, the recording goes on, no new shot starts, and Shot
   Director ends the last one and gives the view back.
 - **Auto's shots are not best takes.** The media skill locks every finished shot into the cut. Those Auto played are
