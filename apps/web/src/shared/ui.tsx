@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import type { ComponentPropsWithRef, ReactNode } from 'react';
-import type { Check, Job } from '@flight-studio/core';
-import { post } from './api';
+import { SETUP_JOB, THE_PC, type Check, type Job } from '@flight-studio/core';
+import { isOn, keys, post, queries, useJob } from './api';
 import { Icon, type IconName } from './Icon';
 
 type KeyProps = ComponentPropsWithRef<'button'> & {
@@ -87,11 +87,44 @@ export const Checks = ({ list }: { list: readonly Check[] }) => (
         <div>
           <strong>{c.name}</strong> <span className="quiet wrap">{c.text}</span>
           {c.fix && <p className="fix">{c.fix}</p>}
+          <SetUp check={c} />
         </div>
       </li>
     ))}
   </ul>
 );
+
+/** The key that lets the app set up a part of itself, and how that goes. Nothing for what the user has to do. */
+export function SetUp({ check: { setup, name } }: { check: Check }) {
+  const job = useJob(THE_PC, setup && SETUP_JOB[setup]);
+  const start = useMutation({
+    mutationFn: () => post<Job>(`/api/setup/${setup ?? ''}`),
+    onSettled: () => queries.invalidateQueries({ queryKey: keys.state }),
+  });
+  if (!setup) return null;
+  if (job && isOn(job))
+    return (
+      <div className="set-up">
+        <Working job={job} />
+      </div>
+    );
+  const wrong = start.error ? errorText(start.error) : job?.state === 'failed' ? job.error : '';
+  return (
+    <div className="set-up">
+      {wrong && <Trouble>{wrong}</Trouble>}
+      <Key
+        icon="download"
+        aria-label={`${wrong ? 'Try again' : 'Set up'}: ${name}`}
+        disabled={start.isPending}
+        onClick={() => {
+          start.mutate();
+        }}
+      >
+        {wrong ? 'Try again' : 'Set up'}
+      </Key>
+    </div>
+  );
+}
 
 /** What needs no attention, one press away. */
 export const Fine = ({ list }: { list: readonly Check[] }) =>

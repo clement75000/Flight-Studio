@@ -22,3 +22,4 @@ found, or a piece composed on this PC. Making and mixing is the `music` skill's 
 
 Searching sends the user's words to Openverse, the Internet Archive and Wikimedia Commons, and the page says so. The
 scripts need Python with numpy, in a `music-venv` of its own: the recorder's Python must keep working.
+The app sets it up ([0021](0021-setting-up-python-parts.md)).

@@ -31,7 +31,7 @@ import {
   type Python,
   type Step,
 } from '@flight-studio/media';
-import { readJson, writeWhole, type Config } from './config';
+import { MUSIC_FIX, readJson, writeWhole, type Config } from './config';
 import type { Flights } from './flights';
 import { Refused } from './refused';
 
@@ -129,13 +129,12 @@ export class Narration {
         ...{ id: name, seconds, file, at, late, over },
       })),
       quotes: this.quotes(v).map(({ seg, t0, at, heard }) => ({ seg, t0, at, heard })),
-      missing: this.config.voicePython ? '' : this.config.musicFix,
+      missing: this.config.voicePython ? '' : MUSIC_FIX,
     };
   }
   private python(): Python {
     const python = this.config.voicePython;
-    if (!python)
-      throw new Refused(503, `A voice needs one more thing on this PC. ${this.config.musicFix}`);
+    if (!python) throw new Refused(503, `A voice needs one more thing on this PC. ${MUSIC_FIX}`);
     return python;
   }
 

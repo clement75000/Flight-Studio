@@ -2,13 +2,14 @@ import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { Link, useSearchParams } from 'react-router';
-import type {
-  Check,
-  Health,
-  JobKind,
-  LandingChoice,
-  Recording,
-  RecordMode,
+import {
+  SETUP_JOB,
+  type Check,
+  type Health,
+  type JobKind,
+  type LandingChoice,
+  type Recording,
+  type RecordMode,
 } from '@flight-studio/core';
 import { call, keys, post, queries, useAppState, useFlight } from '../shared/api';
 import { LANDING } from '../settings/landing';
@@ -233,8 +234,13 @@ function Ready({
   /** The last recording's flight: its work is shown with it, not a second time here. */
   last: string | null;
 }) {
-  const jobs = useAppState().data?.jobs.filter((j) => j.state === 'running') ?? [];
   const todo = list?.filter((c) => c.state !== 'ok' && c.id !== 'work') ?? [];
+  // What is being set up shows how it goes in its own row.
+  const shown = todo.flatMap((c) => (c.setup ? [SETUP_JOB[c.setup]] : []));
+  const jobs =
+    useAppState().data?.jobs.filter(
+      (j) => j.state === 'running' && !shown.some((kind) => kind === j.kind),
+    ) ?? [];
   const fine = list?.filter((c) => c.state === 'ok') ?? [];
   return (
     <Panel title={says}>

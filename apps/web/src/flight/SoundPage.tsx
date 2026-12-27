@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import type { EffectsView, FlightView, NarrationView, SoundView } from '@flight-studio/core';
-import { blocks, call, flightUrl, isOn, keys, useDo, useJob } from '../shared/api';
+import { blocks, call, flightUrl, isOn, keys, useAppState, useDo, useJob } from '../shared/api';
 import { TabPanel, Tabs, useTab } from '../shared/Tabs';
-import { errorText, Trouble } from '../shared/ui';
+import { errorText, SetUp, Trouble } from '../shared/ui';
 import { useView } from './FlightFrame';
 import { DoKey } from './KitKeys';
 import { AddOwn, Compose, Search, Suggest } from './MusicFrom';
@@ -50,13 +50,17 @@ export function SoundPage() {
   );
 }
 
-const Missing = ({ what, fix }: { what: string; fix: string }) => (
-  <Trouble>
-    <strong>This needs one more thing on this PC</strong>
-    <p>{what}</p>
-    <p className="fix">{fix}</p>
-  </Trouble>
-);
+function Missing({ what, fix }: { what: string; fix: string }) {
+  const check = useAppState().data?.tools.find((c) => c.setup === 'music');
+  return (
+    <Trouble>
+      <strong>This needs one more thing on this PC</strong>
+      <p>{what}</p>
+      <p className="fix">{check?.fix ?? fix}</p>
+      {check && <SetUp check={check} />}
+    </Trouble>
+  );
+}
 
 /** The music: ideas and places to get it from, and what there is to listen to and choose. */
 function Music({ v }: { v: FlightView }) {

@@ -59,12 +59,17 @@ export const settingsSchema = z.object({
 export type Settings = z.infer<typeof settingsSchema>;
 
 export type RecordMode = 'game' | 'app';
+/** Parts of the app that it can set up by itself. */
+export const SETUPS = ['sound', 'music'] as const;
+export type SetupId = (typeof SETUPS)[number];
 export interface Check {
   readonly id: string;
   readonly name: string;
   readonly state: 'ok' | 'warn' | 'bad';
   readonly text: string;
   readonly fix?: string;
+  /** The app can do it when asked. */
+  readonly setup?: SetupId;
 }
 export interface Health {
   readonly take: string;
@@ -119,7 +124,15 @@ export type JobKind =
   | 'highlight'
   | 'short'
   | 'voice'
+  | 'setup-sound'
+  | 'setup-music'
   | 'chat';
+export const SETUP_JOB = { sound: 'setup-sound', music: 'setup-music' } as const satisfies Record<
+  SetupId,
+  JobKind
+>;
+/** Stands where a job has its flight, for work on the PC itself. No folder can have this name. */
+export const THE_PC = 'pc:';
 export interface Job {
   readonly id: string;
   readonly flight: string;

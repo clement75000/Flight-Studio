@@ -21,7 +21,7 @@ Without Hangar:
 1. Install what it works with:
    - ffmpeg: `winget install --id Gyan.FFmpeg -e`
    - [Claude Code](https://claude.com/claude-code), signed in, with the media skills: `/plugin marketplace add clement75000/Claude-Skills`, then `/plugin install media@claude-skills`
-   - Python, for the game's sound, for music and for a voice. The app shows the command to run for each.
+   - Python, for the game's sound, for music and for a voice: `winget install --id Python.Python.3.13 -e`. Then press **Set up** beside each under **Settings**.
 2. Download `flight-studio-<version>-win-x64.zip` from the releases, unpack it, and start `Flight-Studio.cmd`.
 3. The page opens and asks where to keep your flights. **Settings** lists anything still missing.
 
