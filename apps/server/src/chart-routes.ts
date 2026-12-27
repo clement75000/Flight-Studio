@@ -9,7 +9,7 @@ const BUSY = 'The charts are being looked for. Let it finish, or stop it.';
 
 /** The charts of a flight, and the user's ChartFox account. The parser for files is the sound's. */
 export function chartRoutes(app: FastifyInstance, p: Parts, events: Events, onPc: boolean): void {
-  const { chartFox, jobs, recordings, studio } = p;
+  const { chartFox, jobs, landing, recordings, studio } = p;
   const { charts } = studio;
   const at = z.object({ id: z.string() });
   const free = (id: string) => {
@@ -17,7 +17,12 @@ export function chartRoutes(app: FastifyInstance, p: Parts, events: Events, onPc
       throw new Refused(409, BUSY);
     return id;
   };
-  app.get('/api/flights/:id/charts', (q) => charts.view(parse(at, q.params).id));
+  app.get('/api/flights/:id/charts', (q) => {
+    const { id } = parse(at, q.params);
+    // An open page asks again and again, so files put in the folder are seen here.
+    if (!recordings.on) landing.takeCharts(id).catch(() => {});
+    return charts.view(id);
+  });
   app.put('/api/flights/:id/charts', (q) => {
     const id = free(parse(at, q.params).id);
     const flown = flownSchema.safeParse((q.body as { flown?: unknown } | null)?.flown);

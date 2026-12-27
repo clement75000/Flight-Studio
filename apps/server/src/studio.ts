@@ -394,14 +394,19 @@ export class Studio {
   }
 
   /** Finds the charts the flight used, and has the route drawn on them. The film is not touched. */
-  async findCharts(id: string, step: Step, talk: Talk): Promise<void> {
+  async findCharts(id: string, step: Step, talk: Talk, search = true): Promise<void> {
     const { dir, v, facts } = this.ready(id);
-    await this.charts.find({ id, v, step, talk }, facts, async () => {
-      const there = this.sheets(dir);
-      return there.length
-        ? there
-        : (await this.makeSheets(dir, v.takes, step)).flatMap((s) => s.files);
-    });
+    await this.charts.find(
+      { id, v, step, talk },
+      facts,
+      async () => {
+        const there = this.sheets(dir);
+        return there.length
+          ? there
+          : (await this.makeSheets(dir, v.takes, step)).flatMap((s) => s.files);
+      },
+      search,
+    );
   }
 
   /** Claude's first cut, checked by the edit engine and sent back until it passes. */

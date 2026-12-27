@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs';
+import { statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { data, door } from './data.ts';
@@ -858,4 +858,17 @@ test('the charts were found after landing, and are the user’s to change', asyn
   await row('Approach').getByRole('button', { name: 'Remove: Approach' }).click();
   await expect(row('Approach').getByRole('article')).toHaveCount(0);
   await shot(page, 'charts-changed');
+
+  // Files saved in the flight's own folder are taken in by themselves, while the page is open.
+  const id = decodeURIComponent(/flight\/([^/]+)/.exec(page.url())?.[1] ?? '');
+  const folder = join(data, 'flights', id, 'assets', 'charts');
+  writeFileSync(join(folder, 'AD2 approach 23.png'), own.buffer);
+  writeFileSync(join(folder, 'Another airport.png'), own.buffer);
+  await expect(charts).toContainText('new files in this flight’s folder for charts', {
+    timeout: 15_000,
+  });
+  await expect(row('Approach')).toContainText('The route is drawn on it.', { timeout: 45_000 });
+  await expect(charts).toContainText('Another airport.png');
+  await expect(charts).toContainText('It is the chart of another airport.');
+  await shot(page, 'charts-added');
 });

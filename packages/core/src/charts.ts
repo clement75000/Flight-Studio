@@ -54,6 +54,8 @@ export const runwayOf = (r: string): string => (/^\d(\D|$)/.test(r) ? `0${r}` : 
 /** `W:H:X:Y` in the picture's own pixels, as the edit engine cuts it. */
 export const cropSchema = z.string().regex(/^(\d{2,5}:\d{2,5}:\d{1,5}:\d{1,5})?$/);
 const inAssets = z.string().regex(/^(assets\/[\w./-]+)?$/);
+/** A file that the user put in the folder for charts keeps the name it came with. */
+const published = z.union([inAssets, z.string().regex(/^assets\/charts\/[^\\/]+$/)]);
 export const chartSchema = z.object({
   /** Also the name of its files. */
   id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,70}$/),
@@ -67,7 +69,7 @@ export const chartSchema = z.object({
   /** What it was found for, so a corrected runway drops it. */
   of: z.string().max(200).default(''),
   /** As it was published, the picture made of it, and the picture with the route on it. */
-  file: inAssets,
+  file: published,
   picture: inAssets,
   drawn: inAssets.default(''),
   /** The stand that was last looked for on the chart of an airport; it may not be printed there. */
@@ -76,6 +78,14 @@ export const chartSchema = z.object({
 });
 export type Chart = z.infer<typeof chartSchema>;
 export const missingSchema = z.object({ kind: z.enum(CHART_KINDS), why: z.string().max(400) });
+/** A file in the folder for charts that is not looked at again: it is of no use here, or the user took it off. */
+export const passedSchema = z.object({
+  file: z.string(),
+  /** Another file under the same name is a new one. */
+  bytes: z.number(),
+  /** In words, for the page; empty when the user took it off. */
+  why: z.string().default(''),
+});
 export const chartsSchema = z.object({
   flown: flownSchema.default(nothingFlown),
   /** The user wrote it: it is never read from the footage again. */
@@ -85,11 +95,16 @@ export const chartsSchema = z.object({
   list: z.array(chartSchema).max(40).default([]),
   /** Charts that were looked for and not found. */
   missing: z.array(missingSchema).max(20).default([]),
+  passed: z.array(passedSchema).default([]),
+  /** Files that the app began on by itself: it does so once for each, whatever came of it. */
+  begun: z.array(z.string()).default([]),
 });
 export type Charts = z.infer<typeof chartsSchema>;
 export interface ChartsView extends Charts {
   /** Why charts can't be looked for on this PC, in words; empty when they can. */
   readonly unable: string;
+  /** Names of files in the folder for charts that nobody looked at yet. */
+  readonly added: readonly string[];
 }
 /** What the skill's `charts.mjs fetch` says about each chart, in the order it was asked. */
 export const fetchedSchema = z.array(
@@ -130,6 +145,9 @@ export function askedFor(f: Flown, kind: ChartKind): string {
 /** Charts the flight used that are not there yet. */
 export const lacking = (c: Pick<Charts, 'flown' | 'list'>): ChartKind[] =>
   CHART_KINDS.filter((k) => askedFor(c.flown, k) && !c.list.some((x) => x.kind === k));
+/** Kinds without a chart: what a file in the folder for charts may be, also when nobody knows that it was flown. */
+export const openKinds = (c: Pick<Charts, 'list'>): ChartKind[] =>
+  CHART_KINDS.filter((k) => !c.list.some((x) => x.kind === k));
 /** Where the aircraft stood at the airport of this chart; empty when nobody knows, or on a chart of a route. */
 export const standOn = (f: Flown, kind: ChartKind): string =>
   isGround(kind) ? (kind === 'departure-ground' ? f.from : f.to).stand : '';
@@ -153,6 +171,8 @@ export function correct(c: Charts, flown: Flown): Charts {
         standOn(flown, x.kind) === standOn(c.flown, x.kind) ? x : { ...x, drawn: '', stand: '' },
       ),
     missing: c.missing.filter((m) => same(m.kind)),
+    // A file that was of no use for the old route may be the one for the new.
+    ...(CHART_KINDS.every(same) ? {} : { passed: c.passed.filter((p) => !p.why), begun: [] }),
   };
 }
 export const inOrder = (list: readonly Chart[]): Chart[] =>

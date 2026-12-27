@@ -5,7 +5,7 @@ Claude finds them after landing, before the first cut, so that the cut has them.
 
 - **What was flown comes from the footage**, not from the plan: a runway changed in flight makes a plan wrong. What can't be
   read stays empty, and the user can write it. Their word is never read over again.
-- **Claude is asked in three steps, each with the least it needs.** It reads this flight's pictures without the web. It
+- **Claude is asked in steps, each with the least it needs.** It reads this flight's pictures without the web. It
   searches the web without files or commands, and gets only airports, runways and procedure names. Then it looks at the
   charts and says where the route lies, in points; the app has `chart.mjs` draw it. So nothing read on a website can reach
   a file or run a command.
@@ -17,6 +17,14 @@ Claude finds them after landing, before the first cut, so that the cut has them.
   shown plain. `chart.mjs` rings a stand when both ends of its "runway" are the same point. Each stand gets a file of its
   own, so that a cut keeps the picture it was made with. A chart that still has a ring round its runway is shown plain, and
   "Put it in the film" takes the new picture over into a cut that has the old one.
+- **Files the user saves in `assets/charts` are taken in by themselves.** Some sites refuse a program, and only the user can
+  get the chart. Putting it there is the ask, so nobody has to press a key: with the flight open, Claude looks at the new
+  files and says which of the missing charts each one is, by what is printed on it, and the route is drawn. The web is not
+  searched for the rest. The app begins on a file by itself only once, whatever comes of it, and holds back as after landing
+  ([0010](0010-after-landing.md)); the page keeps a key for it. A file stays where and as it is, under its own name. One that
+  is of no use is named on the page with the reason, and is looked at again only when the route is corrected. A file never
+  takes the place of a chart that is there: that is what Replace is for. What the app or the skill put in the folder has a
+  picture of the same name in `assets/plain`, so it is not taken for the user's, also after it was removed from the list.
 - **A chart is never removed to free space**: its site may only have a newer edition by then.
 - **A failed search never costs the film.** The cut is made without charts, and the page says why each is missing.
 

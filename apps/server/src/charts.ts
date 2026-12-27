@@ -1,16 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import {
+  copyFileSync,
   createWriteStream,
   existsSync,
   mkdirSync,
-  openSync,
   readdirSync,
-  readSync,
-  closeSync,
   renameSync,
   rmSync,
+  statSync,
 } from 'node:fs';
-import { extname, join } from 'node:path';
+import { basename, extname, join } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { z } from 'zod';
@@ -31,6 +30,7 @@ import {
   lacking,
   MAX_CHART_BYTES,
   missingSchema,
+  openKinds,
   shiftOf,
   undrawn,
   type Chart,
@@ -51,6 +51,7 @@ import {
   toJpeg,
   type Step,
 } from '@flight-studio/media';
+import { addedTo, stampOf, typeOf, type Added } from './chart-folder';
 import {
   drawAgainPrompt,
   drawPrompt,
@@ -58,6 +59,7 @@ import {
   readPrompt,
   searchAgainPrompt,
   searchPrompt,
+  sortPrompt,
   trackFacts,
   type Sheet,
   type Shown,
@@ -70,6 +72,11 @@ import { Refused, said } from './refused';
 const READS = 5;
 const SEARCHES = 2;
 const DRAWS = 9;
+const SORTS = 2;
+/** Files that Claude tells apart in one request. */
+const AT_ONCE = 12;
+/** Files are often put in a folder one after the other. */
+const SETTLED_MS = 4000;
 const EACH = 3;
 const SHORT: Record<ChartKind, string> = {
   'departure-ground': 'ground',
@@ -105,6 +112,20 @@ const linksSchema = z.object({
     .max(20),
   missing: z.array(missingSchema).max(10),
 });
+const sortSchema = z.object({
+  say: z.string(),
+  files: z
+    .array(
+      z.object({
+        id: z.string(),
+        purpose: z.enum(CHART_KINDS).nullable(),
+        title: z.string(),
+        publisher: z.string(),
+        why: z.string(),
+      }),
+    )
+    .max(40),
+});
 const point = z.object({ x: z.number(), y: z.number() });
 const drawSchema = z.object({
   say: z.string(),
@@ -139,14 +160,6 @@ const webPage = (s: string): string => {
     return '';
   }
 };
-const isPicture = (b: Buffer): 'pdf' | 'png' | 'jpg' | null =>
-  b.subarray(0, 5).toString('latin1') === '%PDF-'
-    ? 'pdf'
-    : b.subarray(0, 4).toString('hex') === '89504e47'
-      ? 'png'
-      : b.subarray(0, 3).toString('hex') === 'ffd8ff'
-        ? 'jpg'
-        : null;
 
 /** The publisher's own link to a chart, from the user's account elsewhere. It is used once and kept nowhere. */
 export interface OfficialLink {
@@ -197,7 +210,39 @@ export class Charts {
   view(id: string): ChartsView {
     const c = this.kept(id);
     const there = (f: string) => existsSync(join(this.flights.folder(id), f));
-    return { ...c, list: inOrder(c.list).filter((x) => there(x.picture)), unable: this.unable() };
+    return {
+      ...c,
+      list: inOrder(c.list).filter((x) => there(x.picture)),
+      passed: c.passed.filter((p) => p.why && there(p.file)),
+      unable: this.unable(),
+      added: this.added(id, c).map((a) => basename(a.file)),
+    };
+  }
+  /** Files in the folder for charts that wait to be looked at. None when every kind of chart is there. */
+  private added(id: string, c: Kept): Added[] {
+    const nowhere = c.told && !c.flown.from.icao && !c.flown.to.icao;
+    return nowhere || !openKinds(c).length ? [] : addedTo(this.flights.folder(id), c);
+  }
+  /** Whether files were put there that the app should begin on by itself. It answers yes once for each. */
+  begin(id: string): boolean {
+    if (this.unable()) return false;
+    const c = this.kept(id);
+    const files = this.added(id, c);
+    if (files.every((a) => c.begun.includes(stampOf(a)))) return false;
+    if (files.some((a) => Date.now() - a.at < SETTLED_MS)) return false;
+    this.keep(id, { begun: [...new Set([...c.begun, ...files.map(stampOf)])] });
+    return true;
+  }
+  /** Files that are not to be looked at again. */
+  private passed(id: string, now: Kept, files: readonly { file: string; why: string }[]) {
+    const dir = this.flights.folder(id);
+    return [
+      ...now.passed.filter((p) => !files.some((f) => f.file === p.file)),
+      ...files.flatMap((f) => {
+        const bytes = f.file && statSync(join(dir, f.file), { throwIfNoEntry: false })?.size;
+        return typeof bytes === 'number' ? [{ file: f.file, why: f.why.slice(0, 400), bytes }] : [];
+      }),
+    ];
   }
   /** Who published the charts in this flight's cut. */
   sources(id: string, files: readonly string[]): string[] {
@@ -210,10 +255,13 @@ export class Charts {
   }
   /** Takes a chart off the list. Its files stay in the flight's folder: a cut, or a step back, may use them. */
   remove(id: string, chart: string): void {
-    const { list } = this.kept(id);
-    if (!list.some((c) => c.id === chart))
-      throw new Refused(404, 'That chart is not there any more.');
-    this.keep(id, { list: list.filter((c) => c.id !== chart) });
+    const now = this.kept(id);
+    const gone = now.list.find((c) => c.id === chart);
+    if (!gone) throw new Refused(404, 'That chart is not there any more.');
+    this.keep(id, {
+      list: now.list.filter((c) => c !== gone),
+      passed: this.passed(id, now, [{ file: gone.file, why: '' }]),
+    });
   }
   /** Takes in a chart of the user's, whole or not at all, and never over another file. */
   async add(
@@ -240,11 +288,7 @@ export class Charts {
     const made: string[] = [];
     try {
       await pipeline(from, count, createWriteStream(part));
-      const head = Buffer.alloc(8);
-      const f = openSync(part, 'r');
-      readSync(f, head, 0, 8, 0);
-      closeSync(f);
-      const type = isPicture(head);
+      const type = typeOf(part);
       if (!type) throw new Refused(422, 'That is not a chart. Use a PDF, PNG or JPEG file.');
       const { flown } = this.kept(id);
       const icao = (o.kind.startsWith('departure') ? flown.from : flown.to).icao;
@@ -274,6 +318,11 @@ export class Charts {
       const now = this.kept(id);
       this.keep(id, {
         list: [...now.list.filter((c) => c.id !== o.instead), chart],
+        passed: this.passed(
+          id,
+          now,
+          now.list.filter((c) => c.id === o.instead).map((c) => ({ file: c.file, why: '' })),
+        ),
         missing: now.missing.filter((m) => m.kind !== o.kind),
       });
       made.length = 0;
@@ -293,8 +342,16 @@ export class Charts {
     return name;
   }
 
-  /** Does what is left to do: reads what was flown, finds the charts that are missing, draws on those that are not. */
-  async find(t: Turn, facts: string, sheets: () => Promise<string[]>): Promise<void> {
+  /**
+   * Does what is left to do: reads what was flown, takes in the files the user put in the folder, finds the charts that
+   * are still missing, and draws on those that are not. `search` is false when nobody asked for the web to be searched.
+   */
+  async find(
+    t: Turn,
+    facts: string,
+    sheets: () => Promise<string[]>,
+    search: boolean,
+  ): Promise<void> {
     if (this.unable()) throw new Refused(503, UNABLE);
     const { id } = t;
     let now = this.kept(id);
@@ -302,7 +359,9 @@ export class Charts {
     try {
       if (!now.told && !now.flown.from.icao && !now.flown.to.icao)
         now = await this.read(t, asks, facts, await sheets());
-      const kinds = lacking(now);
+      await this.takeIn(t, asks);
+      now = this.kept(id);
+      const kinds = search ? lacking(now) : [];
       if (kinds.length) await this.search(t, asks, now.flown, kinds);
       now = this.kept(id);
       if (undrawn(now).length) await this.draw(t, asks, now);
@@ -411,6 +470,131 @@ export class Charts {
       talk.say([say, seen].filter(Boolean).join('\n\n'));
       return this.keep(id, { flown, seen: seen.slice(0, 1500) });
     }
+  }
+
+  // What the user put in the folder ---------------------------------------------------------------
+  /** Has Claude say which chart each file is. The files stay where and as they are; each is looked at once. */
+  private async takeIn(t: Turn, asks: { n: number }): Promise<void> {
+    const { id, v, step, talk } = t;
+    const tools = this.config.tools;
+    const dir = v.folder;
+    const later = new Set<string>();
+    for (let n = 0; ;) {
+      const files = this.added(id, this.kept(id))
+        .filter((a) => !later.has(a.file))
+        .slice(0, AT_ONCE);
+      if (!files.length) return;
+      step.say('Looking at the charts you added', null);
+      const sheets = new Map<string, { file: string; png: string; jpg: string; pages: number }>();
+      const passed: { file: string; why: string }[] = [];
+      for (const { file, bytes } of files) {
+        const sheet = `added-${++n}`;
+        const at = join('studio', 'sheets', `${CHART_SHEET}${sheet}`);
+        const [png, jpg] = [join(dir, `${at}.png`), `studio/sheets/${CHART_SHEET}${sheet}.jpg`];
+        let type: ReturnType<typeof typeOf>;
+        try {
+          type = typeOf(join(dir, file));
+        } catch {
+          later.add(file); // still being copied
+          continue;
+        }
+        if (!type || bytes > MAX_CHART_BYTES) {
+          passed.push({
+            file,
+            why: type
+              ? 'It is larger than 40 MB. Save only the page with the chart.'
+              : 'It is not a PDF, PNG or JPEG file.',
+          });
+          continue;
+        }
+        try {
+          const pages = await chartPicture(tools, dir, file, png, 1, step);
+          await toJpeg(tools, png, join(dir, jpg), '', step);
+          sheets.set(sheet, { file, png, jpg, pages });
+        } catch (e) {
+          if (step.signal.aborted) throw e;
+          passed.push({ file, why: `No picture could be made of it: ${said(e)}` });
+        }
+      }
+      const now = this.kept(id);
+      const answer = sheets.size ? await this.sort(t, asks, now, sheets) : [];
+      const charts: Chart[] = [];
+      for (const [sheet, s] of sheets) {
+        const a = answer.find((x) => x.id === sheet);
+        const kind = a?.purpose;
+        if (!a || !kind || !openKinds(now).includes(kind)) {
+          passed.push({ file: s.file, why: a?.why || 'Claude did not say which chart it is.' });
+          continue;
+        }
+        if (charts.some((c) => c.kind === kind)) {
+          passed.push({ file: s.file, why: `Another file shows it better. ${a.why}`.trim() });
+          continue;
+        }
+        const icao = (kind.startsWith('departure') ? now.flown.from : now.flown.to).icao;
+        const name = this.free(dir, `${icao.toLowerCase() || 'own'}-${SHORT[kind]}`);
+        const picture = `assets/plain/${name}.png`;
+        mkdirSync(join(dir, 'assets', 'plain'), { recursive: true });
+        copyFileSync(s.png, join(dir, picture));
+        charts.push({
+          ...{ id: name, kind, title: a.title.trim().slice(0, 200) || basename(s.file) },
+          ...{ source: a.publisher.trim().slice(0, 200), page: '', by: 'own', of: '' },
+          ...{ file: s.file, picture, drawn: '', stand: '', crop: '' },
+        });
+      }
+      const then = this.kept(id);
+      this.keep(id, {
+        list: [...then.list, ...charts],
+        missing: then.missing.filter((m) => !charts.some((c) => c.kind === m.kind)),
+        passed: this.passed(id, then, passed),
+      });
+      talk.say(
+        [
+          ...charts.map((c) => `- **${CHART_NAMES[c.kind]}:** ${basename(c.file)}`),
+          ...passed.map((p) => `- Not used, ${basename(p.file)}: ${p.why}`),
+        ].join('\n'),
+      );
+    }
+  }
+  private async sort(
+    { id, v, step, talk }: Turn,
+    asks: { n: number },
+    now: Kept,
+    sheets: ReadonlyMap<string, { file: string; jpg: string; pages: number }>,
+  ) {
+    let text = sortPrompt(
+      now.flown,
+      openKinds(now),
+      [...sheets].map(([sheet, s]) => ({
+        file: s.jpg,
+        what: `"${sheet}", from ${JSON.stringify(basename(s.file))}${s.pages > 1 ? `, page 1 of ${s.pages}` : ''}`,
+      })),
+      trackFacts(this.flights.evidence(id).flatMap((e) => e.samples)),
+    );
+    let session: Session | undefined;
+    for (let round = 1; round <= SORTS; round++) {
+      const a = await ask(this.config, v.folder, {
+        ...{
+          flight: id,
+          kind: 'charts',
+          what: this.what(asks),
+          text,
+          may: 'look',
+          schema: sortSchema,
+          step,
+          talk,
+        },
+        ...(session ? { session } : {}),
+      });
+      session = a.session;
+      const got = sortSchema.safeParse(a.data);
+      if (got.success) {
+        talk.say(got.data.say);
+        return got.data.files;
+      }
+      text = problemsOf(got.error);
+      if (round < SORTS) talk.again('That answer could not be read. Claude answers again.');
+    }
+    throw new Error('Claude answered in a form the studio can’t use. Try again.');
   }
 
   // Where the charts are ---------------------------------------------------------------------------

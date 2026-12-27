@@ -28,7 +28,10 @@ export function missingOn(c: Pick<ChartsView, 'flown' | 'list'>, kinds: readonly
 }
 
 /** What to ask Claude for next, as the key says it. Null: everything is there. */
-export function nextWork(c: Pick<ChartsView, 'flown' | 'list' | 'missing'>): string | null {
+export function nextWork(
+  c: Pick<ChartsView, 'flown' | 'list' | 'missing' | 'added'>,
+): string | null {
+  if (c.added.length) return 'Take in the charts you added';
   if (!c.flown.from.icao && !c.flown.to.icao) return 'Find the charts';
   if (lacking(c).length)
     return c.list.length || c.missing.length ? 'Look for the missing charts' : 'Find the charts';
@@ -50,6 +53,13 @@ export function whyNone(c: Pick<ChartsView, 'flown' | 'missing'>, kind: ChartKin
   if (!askedFor(c.flown, kind)) return HOW[kind];
   return c.missing.find((m) => m.kind === kind)?.why ?? 'It was not looked for yet.';
 }
+/** Files in the flight's folder that wait to be looked at. */
+export const addedWords = ({ length: n }: readonly string[], busy: boolean): string =>
+  `${n === 1 ? 'There is a new file' : `There are ${n} new files`} in this flight’s folder for charts. ${
+    busy
+      ? 'Claude looks at what was added.'
+      : `Claude can say which ${n === 1 ? 'chart it is' : 'charts they are'}.`
+  }`;
 /** Whether a chart can be shown in the film, in words. */
 export function stateOf(c: Chart): string {
   if (shownFile(c) === null)

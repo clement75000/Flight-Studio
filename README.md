@@ -33,7 +33,8 @@ An NVIDIA graphics card is needed to record and render.
    After you stop, Claude makes a first cut, and a critic proposes changes. **When you land** sets how far that goes: up to **The finished film**, which goes from landing to a rendered film without a click.
 2. **Log**: everything the studio measured. If there is no cut yet, press **Make a first cut**.
 3. **Charts**: Claude reads in the footage what you flew, finds the official charts from gate to gate and has your route drawn
-   on them. Correct a runway, replace a chart or add your own. They are for the film and flight simulation only.
+   on them. Correct a runway, replace a chart or add your own: one saved in the flight's
+   `assets/charts` folder is taken in by itself. They are for the film and flight simulation only.
 4. **Cut**: each clip says why it is there. Shots you set up in Shot Director stay whole unless you let them go.
    Play Claude's changes with **Before** and **After**, then accept the ones you like.
    Keys: Space or K/L play, J back, I/O set the edges, S split, Delete remove, Alt+arrows move, Ctrl+Z undo.

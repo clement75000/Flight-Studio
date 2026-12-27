@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHART_KINDS, flownSchema, type Chart } from '@flight-studio/core';
 import {
+  addedWords,
   ENDS,
   missingOn,
   nextWork,
@@ -29,22 +30,30 @@ const both = [
 
 describe('what to ask Claude for next', () => {
   it('goes from finding to drawing to nothing', () => {
-    const none = { list: [], missing: [] };
+    const none = { list: [], missing: [], added: [] };
     expect(nextWork({ flown: flownSchema.parse({ from: {}, to: {} }), ...none })).toBe(
       'Find the charts',
     );
     expect(nextWork({ flown, ...none })).toBe('Find the charts');
-    expect(nextWork({ flown, list: both.slice(1), missing: [] })).toBe(
+    expect(nextWork({ flown, ...none, added: ['a.pdf'] })).toBe('Take in the charts you added');
+    expect(nextWork({ flown, list: both.slice(1), missing: [], added: [] })).toBe(
       'Look for the missing charts',
     );
     const plain = chart('approach', { drawn: '', by: 'own' });
-    expect(nextWork({ flown, list: [...both, plain], missing: [] })).toBe('Have the route drawn');
+    expect(nextWork({ flown, list: [...both, plain], missing: [], added: [] })).toBe(
+      'Have the route drawn',
+    );
     expect(stateOf(plain)).toContain('not drawn');
     const known = { ...flown, to: { ...flown.to, stand: '7' } };
-    expect(nextWork({ flown: known, list: both, missing: [] })).toBe(
+    expect(nextWork({ flown: known, list: both, missing: [], added: [] })).toBe(
       'Have the airport charts looked at',
     );
-    expect(nextWork({ flown, list: both, missing: [] })).toBeNull();
+    expect(nextWork({ flown, list: both, missing: [], added: [] })).toBeNull();
+  });
+  it('says that there are new files', () => {
+    expect(addedWords(['a.pdf'], false)).toContain('There is a new file');
+    expect(addedWords(['a.pdf', 'b.pdf'], false)).toContain('which charts they are');
+    expect(addedWords(['a.pdf', 'b.pdf'], true)).toContain('Claude looks at');
   });
   it('says what is drawn on the chart of an airport', () => {
     expect(stateOf(both[1]!)).toContain('ring round stand 4');

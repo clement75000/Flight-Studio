@@ -31,6 +31,7 @@ import { Usual } from '../usage/Usual';
 import { FlownForm } from './FlownForm';
 import { FoxCharts } from './FoxCharts';
 import {
+  addedWords,
   ENDS,
   missingOn,
   nextWork,
@@ -50,6 +51,8 @@ export function ChartsPage() {
   const { data, error } = useQuery({
     queryKey: keys.charts(v.id),
     queryFn: () => call<ChartsView>('GET', `${flightUrl(v.id)}/charts`),
+    // Files put in the flight's folder are seen while the page is open.
+    refetchInterval: 5000,
   });
   const sync = useEditor((s) => s.sync);
   useEffect(() => {
@@ -120,6 +123,7 @@ function Charts({ v, data }: { v: FlightView; data: ChartsView }) {
           )}
         </div>
         {!footage && <p className="quiet">Charts can be looked for once the footage is ready.</p>}
+        {data.added.length > 0 && <p>{addedWords(data.added, isOn(last))}</p>}
         <p role="status" className={said ? '' : 'only-spoken'}>
           {said}
         </p>
@@ -164,6 +168,23 @@ function Charts({ v, data }: { v: FlightView; data: ChartsView }) {
             </ol>
           </TabPanel>
         ))}
+        {data.passed.length > 0 && (
+          <div className="stack">
+            <h3>Files that were not used</h3>
+            <ul className="stack">
+              {data.passed.map((p) => (
+                <li key={p.file} className="wrap">
+                  <strong>{p.file.split('/').at(-1)}</strong>
+                  <p className="quiet wrap">{p.why}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <p className="quiet wrap">
+          You can also save charts in the folder assets/charts of this flight. Claude sees which
+          ones they are and draws your route on them.
+        </p>
       </section>
       <aside className="cards">
         <FlownForm

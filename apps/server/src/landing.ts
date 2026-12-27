@@ -102,6 +102,35 @@ export class Landing {
       this.forget(id); // the user was faster
     }
   }
+  /**
+   * Charts that the user put in the flight's folder are taken in without a click (ADR 0018): putting them there is the
+   * ask. Only once for each file, and the web is not searched for the rest.
+   */
+  async takeCharts(id: string): Promise<void> {
+    const { flights, jobs, chats, studio } = this.p;
+    if (jobs.working(id) || jobs.held(id) || flights.meta(id).landing.length) return;
+    const takes = flights.takes(id);
+    if (!takes.length || takes.some((t) => !t.ready) || !studio.charts.begin(id)) return;
+    // The page still has the button for it.
+    if (await this.held()) return;
+    try {
+      jobs.check(id, 'charts');
+    } catch {
+      return; // the user was faster
+    }
+    const chat = chats.open(
+      id,
+      'charts',
+      'Charts you added',
+      'I put charts in this flight’s folder. Take them in, and draw the route on them.',
+    );
+    jobs.add(
+      id,
+      'charts',
+      (s) => chats.turn(id, chat, s, (t) => studio.findCharts(id, s, t, false)),
+      chat,
+    );
+  }
   /** One button: Claude's first cut, then the film. The user asked for it, so Claude is not held back. */
   film(id: string, chat: string, words: string): (s: Step) => Promise<void> {
     this.p.flights.setMeta(id, { landing: landingSteps('film'), held: '' });
