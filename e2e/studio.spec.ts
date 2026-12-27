@@ -666,6 +666,24 @@ test('the parts of Settings are tabs, by pointer, keyboard and link', async ({ p
     await expect(page.getByRole('heading', { name: heading })).toBeInViewport();
   }
 
+  // The client ID for ChartFox is entered once, and saved without the settings around it.
+  const client = page.getByLabel('ChartFox client ID');
+  await expect(page.getByText('http://127.0.0.1:4485/chartfox')).toBeVisible();
+  await client.fill('two words');
+  await client.press('Enter');
+  await expect(page.getByRole('alert')).toContainText('not a client ID');
+  await shot(page, 'chartfox-asks');
+  await client.fill('a-client-id');
+  await client.press('Enter');
+  await expect(page.getByText('Your client ID is saved on this PC.')).toBeVisible();
+  await expect(page.getByText('Settings saved')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Connect ChartFox' })).toBeVisible();
+  await expect(page.getByText('a-client-id')).toHaveCount(0);
+  await shot(page, 'chartfox-saved');
+  await page.getByRole('button', { name: 'Remove the client ID' }).click();
+  await expect(client).toHaveValue('');
+
   // What is typed stays on its tab, and can be saved from every tab.
   await page.goto('/settings?part=recording');
   const sound = page.getByLabel('Sound device');

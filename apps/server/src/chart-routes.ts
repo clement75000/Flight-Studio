@@ -59,7 +59,8 @@ export function chartRoutes(app: FastifyInstance, p: Parts, events: Events, onPc
     return { ok: true };
   });
 
-  app.get('/api/chartfox', () => chartFox.view());
+  // The address to sign in at has the client ID in it: a paired device has no use for it.
+  app.get('/api/chartfox', () => (onPc ? chartFox.view() : { ...chartFox.view(), address: '' }));
   app.get('/api/flights/:id/chartfox', (q) =>
     chartFox.viewing(charts.kept(parse(at, q.params).id).flown),
   );
@@ -72,6 +73,17 @@ export function chartRoutes(app: FastifyInstance, p: Parts, events: Events, onPc
   // A sign-in happens in the browser of the PC, and only somebody in front of it may begin or end it.
   if (onPc) {
     app.post('/api/chartfox/connect', () => chartFox.connect());
+    app.put('/api/chartfox/client', async (q) => {
+      const { client } = parse(z.object({ client: z.string().max(1000) }), q.body);
+      const v = await chartFox.useClient(client);
+      events.send('state');
+      return v;
+    });
+    app.delete('/api/chartfox/client', () => {
+      chartFox.forgetClient();
+      events.send('state');
+      return chartFox.view();
+    });
     app.delete('/api/chartfox', () => {
       chartFox.disconnect();
       events.send('state');

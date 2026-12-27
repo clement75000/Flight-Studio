@@ -7,11 +7,9 @@ import { Icon } from '../shared/Icon';
 
 /** The credit ChartFox asks for, wherever something of its is shown. */
 export const FoxCredit = () => (
-  <p className="quiet">
-    <a href="https://chartfox.org" target="_blank" rel="noreferrer">
-      Chart data powered by ChartFox
-    </a>
-  </p>
+  <a className="key quiet" href="https://chartfox.org" target="_blank" rel="noreferrer">
+    Chart data powered by ChartFox
+  </a>
 );
 
 /** The same charts on ChartFox, to compare. They are for looking at: the film never gets them. */
@@ -26,7 +24,7 @@ export function FoxCharts({ id }: { id: string }) {
     queryFn: () => call<Viewing>('GET', `${flightUrl(id)}/chartfox`),
     enabled: fox?.state === 'on',
   });
-  if (!fox || fox.state === 'unable') return null;
+  if (!fox) return null;
   if (fox.state !== 'on')
     return onPc ? (
       <Panel icon="chart" title="ChartFox">

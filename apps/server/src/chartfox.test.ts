@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import type { ChartFoxView, Viewing } from '@flight-studio/core';
+import { ChartFox } from './chartfox';
+import { appRoutes, base, Events } from './http';
 import { TestServer, until } from './testing';
+import { pretendVault, VaultFailed, type Vault } from './vault';
 
 /** Stands in for ChartFox: its sign-in, its renewals, and an airport's list. */
 const fox = {
@@ -17,6 +20,7 @@ const fox = {
   withdrawn: false,
   official: true,
   asked: [] as string[],
+  clients: [] as (string | null)[],
 };
 const chart = (id: number, name: string, type: number) => ({ id, name, code: null, type });
 const s = new TestServer();
@@ -38,6 +42,11 @@ const signIn = async () => {
   const { back, state } = await connect();
   await fetch(`${back}?code=${fox.code}&state=${state}`);
 };
+/** What the stored sign-in holds, once it is opened. */
+const kept = async () => {
+  const { sealed } = JSON.parse(readFileSync(file(), 'utf8')) as { sealed: string };
+  return (await pretendVault.open(sealed)) ?? '';
+};
 const free = async () => {
   const n = createServer();
   await new Promise<void>((r) => n.listen(0, '127.0.0.1', r));
@@ -57,6 +66,7 @@ beforeAll(async () => {
         let body = '';
         for await (const d of q) body += String(d);
         const b = new URLSearchParams(body);
+        fox.clients.push(b.get('client_id'));
         const proof = createHash('sha256')
           .update(b.get('code_verifier') ?? '')
           .digest('base64url');
@@ -102,7 +112,14 @@ beforeAll(async () => {
   });
 }, 30_000);
 beforeEach(() => {
-  Object.assign(fox, { withdrawn: false, access: 'a1', refresh: 'r1', official: true, asked: [] });
+  Object.assign(fox, {
+    withdrawn: false,
+    access: 'a1',
+    refresh: 'r1',
+    official: true,
+    asked: [],
+    clients: [],
+  });
 });
 afterAll(async () => {
   for (const n of ['FS_CHARTFOX', 'FS_CHARTFOX_PORT', 'CHARTFOX_CLIENT_ID', 'FAKE_LOG'])
@@ -111,11 +128,11 @@ afterAll(async () => {
   await s.clear();
 });
 
-it('is off without an account, and can’t sign in without a name of its own', async () => {
+it('is off without an account, and can’t sign in without a client ID', async () => {
   expect(await view()).toMatchObject({ state: 'off', name: '' });
   expect(await viewing()).toEqual({ connected: false, charts: [] });
   process.env['CHARTFOX_CLIENT_ID'] = '';
-  expect((await view()).state).toBe('unable');
+  expect(await view()).toMatchObject({ state: 'no-client', ownClient: false });
   expect((await s.call('POST', '/api/chartfox/connect', {})).status).toBe(409);
   process.env['CHARTFOX_CLIENT_ID'] = 'flight-studio-test';
   expect(fox.asked).toEqual([]);
@@ -203,7 +220,7 @@ it('renews by itself, and says so when ChartFox signed it out', async () => {
   old();
   fox.access = 'a2';
   expect((await s.call('GET', '/api/chartfox/chart/1')).status).toBe(200);
-  expect(readFileSync(file(), 'utf8')).toContain('a2');
+  expect(await kept()).toContain('a2');
   expect((await view()).name).toBe('A Pilot');
   old();
   fox.withdrawn = true;
@@ -222,4 +239,126 @@ it('forgets everything when it is disconnected', async () => {
   expect((await s.call<ChartFoxView>('DELETE', '/api/chartfox')).body.state).toBe('off');
   expect([existsSync(file()), existsSync(join(s.config.data, 'chartfox'))]).toEqual([false, false]);
   expect((await s.call('GET', '/api/chartfox/chart/1')).status).toBe(409);
+});
+
+const OWN = 'my-own-client-id';
+const useOwn = (client: string) => s.call<ChartFoxView>('PUT', '/api/chartfox/client', { client });
+
+it('takes a client ID once, and uses it for everything it asks', async () => {
+  process.env['CHARTFOX_CLIENT_ID'] = '';
+  for (const bad of ['', '  ', 'two words', 'x'.repeat(201), 'é'])
+    expect((await useOwn(bad)).status).toBe(422);
+  expect((await view()).state).toBe('no-client');
+  const r = await useOwn(` ${OWN}\n`);
+  expect(r.body).toMatchObject({ state: 'off', ownClient: true });
+  const { v, back, state } = await connect();
+  expect(new URL(v.address).searchParams.get('client_id')).toBe(OWN);
+  expect(back).toBe(v.returnsTo);
+  await fetch(`${back}?code=${fox.code}&state=${state}`);
+  writeFileSync(
+    file(),
+    JSON.stringify({ ...(JSON.parse(readFileSync(file(), 'utf8')) as object), until: 0 }),
+  );
+  expect((await s.call('GET', '/api/chartfox/chart/1')).status).toBe(200);
+  expect(fox.clients).toEqual([OWN, OWN]);
+});
+
+it('writes and tells neither the client ID nor the keys', async () => {
+  Object.assign(fox, { access: 'secret-access', refresh: 'secret-refresh' });
+  await signIn();
+  await viewing();
+  const secret = /my-own-client-id|secret-access|secret-refresh/;
+  expect(await kept()).toMatch(secret);
+  for (const f of readdirSync(s.config.data, { recursive: true, withFileTypes: true }))
+    if (f.isFile()) expect(readFileSync(join(f.parentPath, f.name), 'latin1')).not.toMatch(secret);
+  expect(JSON.stringify([await view(), await viewing()])).not.toMatch(secret);
+});
+
+it('keeps the client ID when it disconnects, and signs out when that changes', async () => {
+  await s.call('DELETE', '/api/chartfox');
+  expect(await view()).toMatchObject({ state: 'off', ownClient: true });
+  await signIn();
+  expect((await view()).state).toBe('on');
+  expect((await useOwn('another')).body).toMatchObject({ state: 'off', ownClient: true });
+  expect(existsSync(file())).toBe(false);
+  await signIn();
+  const gone = await s.call<ChartFoxView>('DELETE', '/api/chartfox/client');
+  expect(gone.body).toMatchObject({ state: 'no-client', ownClient: false });
+  expect(existsSync(file())).toBe(false);
+  process.env['CHARTFOX_CLIENT_ID'] = 'flight-studio-test';
+});
+
+it('gives a paired device neither the client ID nor a way to change it', async () => {
+  const { v } = await connect();
+  expect(v.address).toContain('client_id');
+  const door = base();
+  await appRoutes(door, s.parts, new Events(), false);
+  const seen = (await door.inject({ url: '/api/chartfox' })).json<ChartFoxView>();
+  expect(seen).toMatchObject({ state: 'waiting', address: '' });
+  for (const method of ['PUT', 'DELETE'] as const)
+    expect(
+      (await door.inject({ method, url: '/api/chartfox/client', payload: { client: 'x' } }))
+        .statusCode,
+    ).toBe(404);
+  await door.close();
+  await s.call('DELETE', '/api/chartfox');
+});
+
+/** ChartFox over the same folder, with another vault. */
+const withVault = (vault: Partial<Vault>) =>
+  new ChartFox(
+    s.config,
+    () => {},
+    () => {},
+    { ...pretendVault, ...vault },
+  );
+const answer = async (v: ChartFoxView) => {
+  const u = new URL(v.address);
+  fox.challenge = u.searchParams.get('code_challenge') ?? '';
+  return fetch(`${v.returnsTo}?code=${fox.code}&state=${u.searchParams.get('state') ?? ''}`);
+};
+
+it('stores nothing when Windows can’t protect it', async () => {
+  const f = withVault({ seal: () => Promise.reject(new VaultFailed()) });
+  await expect(f.useClient(OWN)).rejects.toThrow(VaultFailed);
+  await answer(await f.connect());
+  expect(f.view()).toMatchObject({ state: 'off', ownClient: false });
+  expect(f.view().problem).toContain('Windows could not protect');
+  expect(existsSync(file())).toBe(false);
+});
+
+it('stays out when it is cancelled while the sign-in is being stored', async () => {
+  let sealing = false;
+  let go = () => {};
+  const f = withVault({
+    seal: async (text) => {
+      sealing = true;
+      await new Promise<void>((r) => (go = r));
+      return pretendVault.seal(text);
+    },
+  });
+  const page = answer(await f.connect());
+  await until(() => sealing);
+  expect(f.view().state).toBe('waiting');
+  f.disconnect();
+  go();
+  await page;
+  expect(f.view()).toMatchObject({ state: 'off', problem: '' });
+  expect(existsSync(file())).toBe(false);
+});
+
+it('asks again for what was stored elsewhere, and keeps it when Windows only failed', async () => {
+  await useOwn(OWN);
+  await signIn();
+  const { flown } = s.studio.charts.kept(id);
+  await s.call('GET', `/api/flights/${id}/chartfox`);
+  const failing = withVault({ open: () => Promise.reject(new VaultFailed()) });
+  await expect(failing.picture('9')).rejects.toThrow(VaultFailed);
+  expect(existsSync(file())).toBe(true);
+  const elsewhere = withVault({ open: () => Promise.resolve(null) });
+  await expect(elsewhere.picture('9')).rejects.toThrow('another PC');
+  expect((await elsewhere.viewing(flown)).connected).toBe(false);
+  expect(existsSync(file())).toBe(false);
+  await expect(elsewhere.connect()).rejects.toThrow('Enter it again');
+  expect(elsewhere.view().ownClient).toBe(false);
 });
