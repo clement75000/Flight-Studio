@@ -4,7 +4,8 @@ The sound recorder, and music with the voice, need a few Python packages. They w
 PowerShell. Now the check that says a part is missing has a **Set up** button.
 
 - **The app installs its packages; Python itself comes from outside.** Which packages are needed changes with the app, and
-  they live in its data. Python is a program for the whole PC, like ffmpeg. Without it, the button says how to get it.
+  they live in its data. Python is a program for the whole PC, like ffmpeg: Hangar installs it (`python?` in
+  `hangar.json`). Without it, the button says how to get it.
 - **They are not in the release zip.** `numpy` has compiled files that are not signed, and every program in the zip must be
   ([0013](0013-hangar.md)).
 - **Only a button starts it**, as it downloads from the internet for something optional.
