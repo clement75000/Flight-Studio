@@ -18,13 +18,16 @@ import {
   askedFor,
   CHART_KINDS,
   CHART_NAMES,
+  chartIn,
+  drawingOf,
+  isGround,
+  standOn,
   CHART_SHEET,
   chartsSchema,
   correct,
   cropSchema,
   flownSchema,
   inOrder,
-  isDrawnOn,
   lacking,
   MAX_CHART_BYTES,
   missingSchema,
@@ -116,6 +119,7 @@ const drawSchema = z.object({
         crop: cropSchema,
         route: z.array(point.extend({ name: z.string().max(40) })).max(60),
         runway: z.array(point).max(2),
+        stand: point.nullable(),
       }),
     )
     .max(40),
@@ -196,9 +200,7 @@ export class Charts {
   }
   /** Who published the charts in this flight's cut. */
   sources(id: string, files: readonly string[]): string[] {
-    const used = this.kept(id).list.filter((c) =>
-      [c.drawn, c.picture].some((f) => files.includes(f)),
-    );
+    const used = this.kept(id).list.filter((c) => files.some((f) => chartIn([c], f)));
     return [...new Set(used.map((c) => c.source).filter(Boolean))];
   }
 
@@ -266,7 +268,7 @@ export class Charts {
         .slice(0, 120);
       const chart: Chart = {
         ...{ id: name, kind: o.kind, title: title || CHART_NAMES[o.kind], source: '', page: '' },
-        ...{ by: 'own', of: '', file, picture, drawn: '', crop: '' },
+        ...{ by: 'own', of: '', file, picture, drawn: '', stand: '', crop: '' },
       };
       const now = this.kept(id);
       this.keep(id, {
@@ -492,7 +494,8 @@ export class Charts {
       charts.push({
         ...{ id: f.name, kind: c.kind, title: c.title.trim().slice(0, 200) },
         ...{ source: c.source.trim().slice(0, 200), page: webPage(c.page), by: 'found' },
-        ...{ of: askedFor(flown, c.kind), file: f.file, picture: f.picture, drawn: '', crop: '' },
+        ...{ of: askedFor(flown, c.kind), file: f.file, picture: f.picture },
+        ...{ drawn: '', stand: '', crop: '' },
       });
     }
     if (charts.length) {
@@ -524,7 +527,8 @@ export class Charts {
     step.say('Making pictures of the charts for Claude', null);
     for (const chart of undrawn(now)) {
       const size = await pictureSize(tools, join(dir, chart.picture));
-      const pdf = extname(chart.file) === '.pdf';
+      // The sheet of a chart that was chosen before stays: a cut may show it.
+      const pdf = extname(chart.file) === '.pdf' && !chart.crop;
       const pages = pdf
         ? await chartPicture(tools, dir, chart.file, join(dir, chart.picture), 1, step)
         : 1;
@@ -537,7 +541,7 @@ export class Charts {
     );
     let session: Session | undefined;
     /** What was drawn last, so that a chart is drawn and shown again only when it changes. */
-    const drawn = new Map<string, { spec: string; crop: string }>();
+    const drawn = new Map<string, { spec: string; crop: string; out: string }>();
     let answer: readonly Verdict[] = [];
     for (let round = 1; round <= DRAWS; round++) {
       const a = await ask(this.config, dir, {
@@ -588,24 +592,26 @@ export class Charts {
       for (const c of answer) {
         const s = sheets.get(c.id);
         if (!s || (!c.use && s.chart.by === 'found')) continue;
-        const drawing = this.drawing(s, c);
-        const spec = JSON.stringify(drawing);
+        const drawing = this.drawing(s, c, standOn(now.flown, s.chart.kind));
+        // With the crop: a chart with nothing drawn on it changes by that alone.
+        const spec = JSON.stringify([drawing, c.crop]);
         if (drawn.get(c.id)?.spec === spec) continue;
         await attempt(c.id, async () => {
           if (typeof drawing === 'string') throw new Error(drawing);
           const crop = c.crop || `${s.size[0]}:${s.size[1]}:0:0`;
           const out = jpeg(c.id);
-          step.say('Drawing the route', null);
+          const name = drawing ? drawing.out.replace(/\.png$/, '') : '';
+          step.say(isGround(s.chart.kind) ? 'Cutting out the chart' : 'Drawing the route', null);
           drawn.delete(c.id);
-          if (drawing) await drawChart(tools, dir, c.id, drawing, step);
+          if (drawing) await drawChart(tools, dir, name, drawing, step);
           await toJpeg(
             tools,
-            join(dir, drawing ? `assets/${c.id}.png` : s.chart.picture),
+            join(dir, drawing ? `assets/${drawing.out}` : s.chart.picture),
             join(dir, out),
             crop,
             step,
           );
-          drawn.set(c.id, { spec, crop });
+          drawn.set(c.id, { spec, crop, out: drawing ? `assets/${drawing.out}` : '' });
           shown.push({ file: out, what: `"${c.id}" as the film shows it` });
         });
       }
@@ -627,27 +633,28 @@ export class Charts {
       );
     }
     if (!answer.length) throw new Error('Claude did not say which charts fit. Try again.');
-    this.settle(id, dir, sheets, answer, drawn);
+    this.settle(id, dir, now.flown, sheets, answer, drawn);
   }
   private title = (sheets: ReadonlyMap<string, Sheet>, c: Verdict) =>
     sheets.get(c.id)?.chart.title.replaceAll('*', '') ?? c.id;
   /** What is drawn on a chart: null when nothing is, or in words why it can't be. */
-  private drawing({ chart, size: [w, h] }: Sheet, c: Verdict) {
+  private drawing({ chart, size: [w, h] }: Sheet, c: Verdict, stand: string) {
     const [cw = w, ch = h, cx = 0, cy = 0] = c.crop ? c.crop.split(':').map(Number) : [];
     if (cw < 50 || ch < 50 || cx + cw > w || cy + ch > h)
       return `the crop ${c.crop} is not W:H:X:Y inside ${w} by ${h}`;
-    if (!isDrawnOn(chart.kind)) return null;
-    // The ring is for the landing runway: never on a chart of the airport that was left.
-    const [a, b] = chart.kind === 'departure' ? [] : c.runway;
-    const route = chart.kind === 'arrival-ground' ? [] : c.route;
-    if (chart.kind !== 'arrival-ground' && route.length < 2)
-      return 'the flown route needs two points or more';
-    if (chart.kind === 'arrival-ground' && !(a && b))
-      return 'the landing runway needs its two ends';
+    const ground = isGround(chart.kind);
+    // On an airport chart the ring is for the stand, never the runway. Without a stand it is shown as it is.
+    if (ground && !(stand && c.stand)) return null;
+    // The ring is for the landing runway: never on the way out.
+    const [a, b] = ground ? [c.stand, c.stand] : chart.kind === 'departure' ? [] : c.runway;
+    if (!ground && c.route.length < 2) return 'the flown route needs two points or more';
     return {
-      ...{ image: chart.picture.replace(/^assets\//, ''), out: `${chart.id}.png` },
+      ...{
+        image: chart.picture.replace(/^assets\//, ''),
+        out: `${drawingOf(chart, stand)}.png`,
+      },
       ...(c.crop ? { crop: c.crop } : {}),
-      route: route.length ? route.map((p) => [p.x, p.y, p.name] as const) : (false as const),
+      route: ground ? (false as const) : c.route.map((p) => [p.x, p.y, p.name] as const),
       runway:
         a && b
           ? ([
@@ -661,9 +668,10 @@ export class Charts {
   private settle(
     id: string,
     dir: string,
+    flown: Flown,
     sheets: ReadonlyMap<string, Sheet>,
     answer: readonly Verdict[],
-    drawn: ReadonlyMap<string, { crop: string }>,
+    drawn: ReadonlyMap<string, { crop: string; out: string }>,
   ): void {
     const now = this.kept(id);
     const verdict = new Map(answer.map((c) => [c.id, c]));
@@ -671,20 +679,25 @@ export class Charts {
     const list = now.list.flatMap((c): Chart[] => {
       const v = verdict.get(c.id);
       if (!v || !sheets.has(c.id)) return [c];
+      const stand = standOn(flown, c.kind);
+      // It was chosen before, and only the stand was looked for: it is never removed for that.
+      if (!v.use && c.crop) return [{ ...c, drawn: '', stand }];
       if (!v.use && c.by === 'found') {
         for (const f of [
           c.file,
           c.picture,
-          `assets/${c.id}.png`,
-          `assets/${c.id}.png.json`,
-          `assets/${c.id}.chart.json`,
+          ...[c.id, drawingOf(c, stand)].flatMap((n) => [
+            `assets/${n}.png`,
+            `assets/${n}.png.json`,
+            `assets/${n}.chart.json`,
+          ]),
         ])
           rmSync(join(dir, f), { force: true });
         return [];
       }
       const d = drawn.get(c.id);
       if (!d) return [c];
-      return [{ ...c, crop: d.crop, drawn: isDrawnOn(c.kind) ? `assets/${c.id}.png` : '' }];
+      return [{ ...c, crop: d.crop, drawn: d.out, stand }];
     });
     for (const s of sheets.values()) {
       const { kind } = s.chart;

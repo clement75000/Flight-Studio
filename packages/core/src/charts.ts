@@ -19,8 +19,8 @@ export const CHART_NAMES: Record<ChartKind, string> = {
   approach: 'Approach',
   'arrival-ground': 'Arrival airport',
 };
-/** Nothing is drawn on the chart of the airport left behind: the aircraft's way over it is not known. */
-export const isDrawnOn = (kind: ChartKind): boolean => kind !== 'departure-ground';
+/** The chart of an airport: no route and no runway is drawn on it, at most a ring round the stand. */
+export const isGround = (kind: ChartKind): boolean => kind.endsWith('-ground');
 
 const words = z.string().trim().max(60).default('');
 const endSchema = z.object({
@@ -70,6 +70,8 @@ export const chartSchema = z.object({
   file: inAssets,
   picture: inAssets,
   drawn: inAssets.default(''),
+  /** The stand that was last looked for on the chart of an airport; it may not be printed there. */
+  stand: words,
   crop: cropSchema.default(''),
 });
 export type Chart = z.infer<typeof chartSchema>;
@@ -128,9 +130,15 @@ export function askedFor(f: Flown, kind: ChartKind): string {
 /** Charts the flight used that are not there yet. */
 export const lacking = (c: Pick<Charts, 'flown' | 'list'>): ChartKind[] =>
   CHART_KINDS.filter((k) => askedFor(c.flown, k) && !c.list.some((x) => x.kind === k));
-/** Charts that Claude has not looked at yet: the route is not drawn, or it may be the wrong sheet. */
-export const undrawn = (c: Pick<Charts, 'list'>): Chart[] =>
-  c.list.filter((x) => (isDrawnOn(x.kind) ? !x.drawn : x.by === 'found' && !x.crop));
+/** Where the aircraft stood at the airport of this chart; empty when nobody knows, or on a chart of a route. */
+export const standOn = (f: Flown, kind: ChartKind): string =>
+  isGround(kind) ? (kind === 'departure-ground' ? f.from : f.to).stand : '';
+/** Charts for Claude to look at: the route or the stand is not looked for yet, or it may be the wrong sheet. */
+export const undrawn = (c: Pick<Charts, 'flown' | 'list'>): Chart[] =>
+  c.list.filter((x) => {
+    const stand = standOn(c.flown, x.kind);
+    return shownFile(x) === null || (stand !== '' && x.stand !== stand);
+  });
 /** What the user corrected. Charts found for something else go; the user's own stay. */
 export function correct(c: Charts, flown: Flown): Charts {
   const same = (k: ChartKind) => askedFor(flown, k) === askedFor(c.flown, k);
@@ -138,7 +146,12 @@ export function correct(c: Charts, flown: Flown): Charts {
     ...c,
     flown,
     told: true,
-    list: c.list.filter((x) => x.by === 'own' || x.of === askedFor(flown, x.kind)),
+    list: c.list
+      .filter((x) => x.by === 'own' || x.of === askedFor(flown, x.kind))
+      // A ring round the stand that was wrong goes with it.
+      .map((x) =>
+        standOn(flown, x.kind) === standOn(c.flown, x.kind) ? x : { ...x, drawn: '', stand: '' },
+      ),
     missing: c.missing.filter((m) => same(m.kind)),
   };
 }
@@ -158,16 +171,37 @@ export const stillOf = (clip: Record<string, unknown>) => {
   const r = stillSchema.safeParse(clip['still']);
   return r.success ? r.data : null;
 };
-/** The picture of a chart that the film shows; null while it is not ready for it. */
-export const shownFile = (c: Chart): string | null =>
-  undrawn({ list: [c] }).length ? null : c.drawn || c.picture;
-export const chartIn = (list: readonly Chart[], file: string): Chart | undefined =>
-  list.find((c) => [c.drawn, c.picture].includes(file.replaceAll('\\', '/')));
+/**
+ * The picture of a chart that the film shows; null while it is not ready for it. An airport chart is ready without
+ * a drawing. One that was drawn on without a stand has a ring round the runway, as they once had: it is not shown.
+ */
+export function shownFile(c: Chart): string | null {
+  if (!isGround(c.kind)) return c.drawn || null;
+  if (c.by === 'found' && !c.crop) return null;
+  return (c.stand && c.drawn) || c.picture;
+}
+/** The name of the drawing. Another stand gets another file: a cut may still show the one before. */
+export const drawingOf = (c: Pick<Chart, 'id' | 'kind'>, stand: string): string =>
+  isGround(c.kind) ? `${c.id}-stand-${stand.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : c.id;
+/** The chart that a picture is of, also when it was drawn on again since. */
+export const chartIn = (list: readonly Chart[], file: string): Chart | undefined => {
+  const f = file.replaceAll('\\', '/');
+  return list.find(
+    (c) =>
+      [c.drawn, c.picture, `assets/${c.id}.png`].includes(f) ||
+      (isGround(c.kind) && f.startsWith(`assets/${c.id}-stand-`)),
+  );
+};
 export const clipWith = (cut: Cut, c: Chart): string | null =>
   cut.clips.find((x) => {
     const s = stillOf(x);
     return s !== null && chartIn([c], s.file) !== undefined;
   })?.id ?? null;
+/** Whether the film has this chart as it is now, not as it was drawn before. */
+export const isShown = (cut: Cut, c: Chart): boolean => {
+  const clip = cut.clips.find((x) => x.id === clipWith(cut, c));
+  return clip !== undefined && stillOf(clip)?.file.replaceAll('\\', '/') === shownFile(c);
+};
 export const takeOff = (cut: Cut, clip: string): Cut => patchClip(cut, clip, { still: undefined });
 
 type Stage = 'out' | 'takeoff' | 'climb' | 'cruise' | 'descent' | 'approach' | 'landing' | 'in';
@@ -217,7 +251,8 @@ const r1 = (n: number) => Math.round(n * 10) / 10;
 
 /**
  * Lays the charts over the cut: each on the longest free clip of its part of the flight, in the order they were
- * used. A clip that has a picture already is left alone, and so is every shot the pilot set up for the film.
+ * used. A clip that has a picture already is left alone, and so is every shot the pilot set up for the film. A chart
+ * that was drawn on again takes the place of its older picture.
  */
 export function placeCharts(
   cut: Cut,
@@ -234,7 +269,27 @@ export function placeCharts(
     const file = shownFile(c);
     const already = there(c);
     if (already >= 0) after = Math.max(after, already);
-    if (!file || already >= 0) continue;
+    if (!file) continue;
+    // What edit.mjs must know: nothing is drawn on this one, and that is right.
+    const picture = {
+      file,
+      ...(c.crop ? { crop: c.crop } : {}),
+      ...(file === c.picture ? { chart: false } : {}),
+    };
+    const on = cut.clips[already];
+    if (on) {
+      if (isShown(cut, c)) continue;
+      const { from, to } = stillOf(on) ?? {};
+      cut = patchClip(cut, on.id, {
+        still: {
+          ...picture,
+          ...(from === undefined ? {} : { from }),
+          ...(to === undefined ? {} : { to }),
+        },
+      });
+      placed.push(c.id);
+      continue;
+    }
     const rooms = cut.clips.flatMap((clip, i) => {
       if (i <= after || clip['still'] !== undefined) return [];
       if (o.best?.some((b) => b.seg === clip.seg && b.t0 < clip.out && b.t1 > clip.in)) return [];
@@ -258,11 +313,9 @@ export function placeCharts(
     const from = room.start + LEAD;
     cut = patchClip(cut, room.clip.id, {
       still: {
-        file,
-        ...(c.crop ? { crop: c.crop } : {}),
+        ...picture,
         from: r1(from),
         to: r1(Math.min(from + READ, room.start + room.seconds - LEAD)),
-        ...(isDrawnOn(c.kind) ? {} : { chart: false }),
       },
     });
     after = room.i;
