@@ -20,7 +20,7 @@ export function Suggest({
 }) {
   const [text, setText] = useState('');
   return (
-    <Panel title="What would fit">
+    <Panel icon="music" title="What would fit">
       {brief ? (
         <>
           <p>{brief.say}</p>
@@ -51,7 +51,12 @@ export function Suggest({
             }}
           />
         </Field>
-        <Key type="submit" {...(brief ? {} : { look: 'main' as const })} disabled={busy}>
+        <Key
+          icon="chat"
+          type="submit"
+          {...(brief ? {} : { look: 'main' as const })}
+          disabled={busy}
+        >
           {brief ? 'Ask Claude again' : 'Ask Claude'}
         </Key>
       </form>
@@ -79,7 +84,7 @@ export function AddOwn({ id, kind }: { id: string; kind: 'own' | 'effects' }) {
     if (files?.length) add.mutate([...files]);
   };
   return (
-    <Panel title={kind === 'own' ? 'Your own music' : 'Your sounds'}>
+    <Panel icon="folder" title={kind === 'own' ? 'Your own music' : 'Your sounds'}>
       <div
         className={`drop stack ${over ? 'over' : ''}`}
         onDragOver={(e) => {
@@ -112,11 +117,12 @@ export function AddOwn({ id, kind }: { id: string; kind: 'own' | 'effects' }) {
           }}
         />
         <div className="row">
-          <Key disabled={add.isPending} onClick={() => input.current?.click()}>
+          <Key icon="folder" disabled={add.isPending} onClick={() => input.current?.click()}>
             {add.isPending ? 'Adding' : 'Choose a file'}
           </Key>
           {onPc && (
             <Key
+              icon="folder"
               look="quiet"
               onClick={() => {
                 open.mutate();
@@ -154,7 +160,7 @@ export function Search({
   const [text, setText] = useState(words[0] ?? '');
   const start = useStart(id, 'search');
   return (
-    <Panel title="Free music">
+    <Panel icon="search" title="Free music">
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -179,7 +185,11 @@ export function Search({
             <option key={w} value={w} />
           ))}
         </datalist>
-        <Key type="submit" disabled={busy || start.isPending || text.trim().length < 2}>
+        <Key
+          icon="search"
+          type="submit"
+          disabled={busy || start.isPending || text.trim().length < 2}
+        >
           Search
         </Key>
       </form>
@@ -199,7 +209,7 @@ export function Compose({
 }) {
   const start = useStart(id, 'samples');
   return (
-    <Panel title="Music made for this film">
+    <Panel icon="music" title="Music made for this film">
       <p>
         {brief
           ? `Short samples to listen to: ${brief.styles.map((s) => MUSIC_STYLES[s].toLowerCase()).join(', ')}.`
@@ -208,6 +218,7 @@ export function Compose({
         costs nothing.
       </p>
       <Key
+        icon="music"
         disabled={busy || start.isPending}
         onClick={() => {
           start.mutate({});

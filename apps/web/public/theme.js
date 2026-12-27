@@ -9,6 +9,18 @@
     // Storage is switched off: the default.
   }
   const asks = (query) => matchMedia(query).matches;
+  const themes = [
+    'suite',
+    'night',
+    'light',
+    'contrast',
+    'bluehour',
+    'cockpit',
+    'taxiway',
+    'dusk',
+    'sky',
+    'dawn',
+  ];
   document.documentElement.dataset.theme =
     choice === 'system'
       ? asks('(prefers-contrast: more)')
@@ -16,7 +28,7 @@
         : asks('(prefers-color-scheme: light)')
           ? 'light'
           : 'suite'
-      : ['night', 'light', 'contrast'].includes(choice)
+      : themes.includes(choice)
         ? choice
         : 'suite';
 })();

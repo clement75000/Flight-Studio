@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { call, keys, queries, useAppState, useOnPc } from '../shared/api';
 import { Checks, errorText, Field, Fine, Key, Panel, Trouble } from '../shared/ui';
+import { Icon } from '../shared/Icon';
 
 /** Whether there is a flights folder: none was chosen yet, or its disk is not connected. */
 export function useFolder(): 'none' | 'gone' | 'ok' {
@@ -38,6 +39,7 @@ export function FolderGone() {
           {isFetching ? 'Looking' : 'Look again'}
         </Key>
         <Link className="key" to="/settings#folders">
+          <Icon name="settings" />
           Open Settings
         </Link>
       </div>
@@ -86,11 +88,11 @@ export function FolderSetup() {
           />
         </Field>
         {save.error && <Trouble>{errorText(save.error)}</Trouble>}
-        <Key type="submit" look="main" disabled={save.isPending}>
+        <Key icon="folder" type="submit" look="main" disabled={save.isPending}>
           {save.isPending ? 'Making it ready' : 'Use this folder'}
         </Key>
       </form>
-      <Panel title="On this computer">
+      <Panel icon="screen" title="On this computer">
         {lacks.length > 0 ? <Checks list={lacks} /> : <p>Everything the studio needs is here.</p>}
         <Fine list={tools.filter((t) => t.state === 'ok')} />
       </Panel>

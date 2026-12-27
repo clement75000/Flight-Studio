@@ -21,7 +21,7 @@ export function Write({ id, n, busy }: { id: string; n: NarrationView; busy: boo
   const ask = useDo(id);
   const again = n.script.lines.length > 0;
   return (
-    <Panel title="A script by Claude">
+    <Panel icon="pen" title="A script by Claude">
       <p>
         {again
           ? 'Claude can write another one. Yours stays until you take the new one.'
@@ -44,6 +44,7 @@ export function Write({ id, n, busy }: { id: string; n: NarrationView; busy: boo
           />
         </Field>
         <Key
+          icon="chat"
           type="submit"
           {...(again ? {} : { look: 'main' as const })}
           disabled={busy || ask.isPending}
@@ -78,7 +79,7 @@ export function Speak({
   const written = value.lines.filter((l) => l.text);
   const waiting = written.filter((l) => !n.lines.find((x) => x.id === l.id)?.file).length;
   return (
-    <Panel title="The voice">
+    <Panel icon="mic" title="The voice">
       <Choice
         legend="Who speaks"
         name="voice"
@@ -94,6 +95,7 @@ export function Speak({
         press the button. Nothing else is.
       </p>
       <Key
+        icon="mic"
         {...(waiting ? { look: 'main' as const } : {})}
         disabled={busy || speak.isPending || !waiting || n.missing !== ''}
         onClick={() => {
@@ -140,7 +142,7 @@ export function Speak({
 export function Quotes({ n, edit }: { n: NarrationView; edit: Draft<Narration> }) {
   if (!n.quotes.length) return null;
   return (
-    <Panel title="Spoken in the flight">
+    <Panel icon="chat" title="Spoken in the flight">
       <p>
         Choose what to show on the picture. These words were written down by a program: listen, and
         correct them first.

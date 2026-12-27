@@ -1,7 +1,10 @@
 /* The desk to post from: the film as it will look, and what to take along, stay in sight beside the choices. */
 .desk {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  /* No wider than the film gets at its greatest height: the choices take the rest. */
+  grid-template-columns:
+    minmax(0, min(50cqi - var(--gutter) - var(--space-3), 68dvh * 16 / 9))
+    minmax(0, 1fr);
   gap: var(--space-6);
   align-items: start;
 }
@@ -99,10 +102,10 @@
   cursor: pointer;
 }
 .titles label.on {
-  box-shadow: inset 0 0 0 2px var(--ink);
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 .pictures label.on {
-  box-shadow: 0 0 0 2px var(--ink);
+  box-shadow: 0 0 0 2px var(--accent);
 }
 .titles .tag {
   margin-inline-start: var(--space-1);
@@ -212,6 +215,9 @@
   }
 }
 @container page (max-width: 700px) {
+  .post-list .key .icon {
+    display: none;
+  }
   .pictures {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

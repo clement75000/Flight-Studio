@@ -24,7 +24,6 @@
     background: var(--key);
   }
 }
-.bar-key .icon,
 .badged {
   flex: none;
 }
@@ -91,7 +90,8 @@
 
 /* Tight: icons alone. The button's name still says it all. */
 @media (max-width: 960px) {
-  .bar-key .word {
+  .bar-key .word,
+  .bar > nav .icon {
     display: none;
   }
 }
@@ -111,6 +111,18 @@
     order: 1;
     flex: 1 0 100%;
     justify-content: space-between;
+  }
+  /* As in a phone's own apps: the icon over its word. */
+  .bar > nav a {
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    font-size: var(--text-xs);
+    line-height: 1.2;
+  }
+  .bar > nav .icon {
+    display: block;
   }
   /* While the server answers, its sign is enough here. */
   .bar-key:not(.claude-key) .word:not(.server-ok) {

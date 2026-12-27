@@ -10,6 +10,7 @@ import { afterwards, shownAt } from './log';
 import { Moments, type Kind } from './Moments';
 import { OriginOffer } from './OriginCut';
 import { Quality, Take, TakeName } from './Take';
+import { Icon } from '../shared/Icon';
 
 /** Whether this flight is being recorded now. */
 function useLive(v: FlightView): boolean {
@@ -39,6 +40,7 @@ export function LogPage() {
         <h2>Nothing is recorded here yet</h2>
         <p>Once you have flown, you watch the footage here and find its moments.</p>
         <Link className="key main" to={recordKey}>
+          <Icon name="record" />
           Record a take
         </Link>
       </div>
@@ -110,6 +112,7 @@ export function LogPage() {
         <Quality v={v} take={take}>
           {!live && (
             <Link className="key" to={recordKey}>
+              <Icon name="record" />
               Record another take
             </Link>
           )}
@@ -138,6 +141,7 @@ const Live = () => (
     <h2>This flight is being recorded</h2>
     <p>You can watch it here when the recording has ended.</p>
     <Link className="key main" to="/record">
+      <Icon name="record" />
       Go to the recording
     </Link>
   </div>
@@ -149,9 +153,10 @@ function Next({ v, live, preparing }: { v: FlightView; live: boolean; preparing:
   const making = isOn(useJob(v.id, 'cut'));
   if (live)
     return (
-      <Panel title="Another take is being recorded">
+      <Panel icon="record" title="Another take is being recorded">
         <p>The cut waits until the recording has ended.</p>
         <Link className="key main" to="/record">
+          <Icon name="record" />
           Go to the recording
         </Link>
       </Panel>
@@ -168,12 +173,13 @@ function Next({ v, live, preparing }: { v: FlightView; live: boolean; preparing:
     );
   if (v.takes.some((t) => !t.ready && !t.freed))
     return (
-      <Panel title="Prepare the footage">
+      <Panel icon="film" title="Prepare the footage">
         <p>
           This makes the previews you watch and cut with. It takes a few minutes, and nothing is
           asked of Claude. {!v.cut && 'Then you can ask Claude for a first cut.'}
         </p>
         <Key
+          icon="film"
           look="main"
           disabled={act.isPending}
           onClick={() => {
@@ -188,7 +194,7 @@ function Next({ v, live, preparing }: { v: FlightView; live: boolean; preparing:
   if (v.freed > 0) return null;
   if (v.cut) return <Story v={v} />;
   return making ? (
-    <Panel title="First cut">
+    <Panel icon="scissors" title="First cut">
       <p>
         Claude finds the story and chooses the clips. It takes a few minutes, and you can leave this
         page. The film opens under Cut when it is made.
@@ -202,7 +208,7 @@ function Next({ v, live, preparing }: { v: FlightView; live: boolean; preparing:
 function Story({ v }: { v: FlightView }) {
   const rendered = v.films[0]?.current === true;
   return (
-    <Panel title="The story">
+    <Panel icon="scissors" title="The story">
       <p>{v.story || 'This flight has a cut.'}</p>
       {v.changes > 0 ? (
         <p>
@@ -214,10 +220,12 @@ function Story({ v }: { v: FlightView }) {
       )}
       <div className="row">
         <Link className={rendered && !v.changes ? 'key' : 'key main'} to="cut">
+          <Icon name="scissors" />
           Open the cut
         </Link>
         {rendered && !v.changes && (
           <Link className="key main" to="publish">
+            <Icon name="upload" />
             {v.stage === 'published' ? 'Open the publish kit' : 'Go to Publish'}
           </Link>
         )}

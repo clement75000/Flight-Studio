@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { post, useAppState } from '../shared/api';
 import { useServerLink } from '../shared/server-link';
 import { rowsOf, serverSign, sumUp, type Mark, type Row } from './connections';
-import { PlugIcon, ServerIcon } from './icons';
+import { Icon } from '../shared/Icon';
 
 const SIGN: Record<Mark, string> = { ok: '✓', off: '–', bad: '!', unknown: '?' };
 /** Long enough that a link which comes straight back is not spoken of. */
@@ -65,7 +65,7 @@ export function ConnectionButton() {
         }}
       >
         <span className="badged">
-          <ServerIcon />
+          <Icon name="server" size={22} />
           <Sign mark={server.mark} />
         </span>
         <span className={linked ? 'word server-ok' : 'word'}>{server.word}</span>
@@ -73,7 +73,7 @@ export function ConnectionButton() {
         {linked && (
           <>
             <span className="badged">
-              <PlugIcon />
+              <Icon name="plug" size={22} />
               <Sign mark={mark} />
             </span>
             <span className="word">{word}</span>
@@ -120,6 +120,7 @@ function List({ id, rows, close }: { id: string; rows: readonly Row[]; close: ()
         ))}
       </ul>
       <Link to="/settings" className="key" onClick={close}>
+        <Icon name="settings" />
         Open settings
       </Link>
     </section>

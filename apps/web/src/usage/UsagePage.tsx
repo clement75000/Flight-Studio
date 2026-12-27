@@ -17,6 +17,7 @@ import { Days } from './Days';
 import { Limits } from './Limits';
 import { MonthWarning } from './Usual';
 import { count, inWords, moment, money, nearlyFull, PERIOD, requests, short } from './words';
+import { Icon } from '../shared/Icon';
 
 export function UsagePage() {
   const [open, setOpen] = useTab(['used', 'requests', 'limits']);
@@ -34,10 +35,11 @@ export function UsagePage() {
       <Tabs
         label="Usage"
         tabs={[
-          { id: 'used', name: 'What was used' },
-          { id: 'requests', name: 'Requests' },
+          { id: 'used', name: 'What was used', icon: 'bars' },
+          { id: 'requests', name: 'Requests', icon: 'list' },
           {
             id: 'limits',
+            icon: 'gauge',
             name: 'Limits',
             needs: data !== undefined && nearlyFull(data.limits, now) && 'nearly used up',
           },
@@ -51,7 +53,7 @@ export function UsagePage() {
       {error && (
         <Trouble
           action={
-            <Key disabled={isFetching} onClick={() => void refetch()}>
+            <Key icon="refresh" disabled={isFetching} onClick={() => void refetch()}>
               Try again
             </Key>
           }
@@ -129,6 +131,7 @@ const Nothing = ({ period, all }: { period: Period; all: () => void }) => (
           words to post it with.
         </p>
         <Link className="key" to="/">
+          <Icon name="film" />
           Go to your flights
         </Link>
       </>
@@ -196,7 +199,7 @@ function Groups({ data }: { data: UsageReport }) {
   const [whole, setWhole] = useState(false);
   const rows: readonly UsageGroup[] = data[by];
   return (
-    <Panel title="Where it went">
+    <Panel icon="list" title="Where it went">
       <div className="tabs" role="group" aria-label="Show by">
         {(Object.keys(BY) as By[]).map((k) => (
           <button
@@ -269,7 +272,7 @@ const MORE = 5;
 function Requests({ list, of }: { list: readonly UsageRequest[]; of: number }) {
   const [shown, setShown] = useState(MORE);
   return (
-    <Panel title="Requests, newest first">
+    <Panel icon="list" title="Requests, newest first">
       <ul className="requests">
         {list.slice(0, shown).map((r) => (
           <li key={`${r.flight ?? ''} ${r.at} ${r.what}`}>

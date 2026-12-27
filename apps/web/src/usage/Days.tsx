@@ -15,7 +15,7 @@ export function Days({ bars, step }: Pick<UsageReport, 'bars' | 'step'>) {
   if (!bar || !first || !last) return null;
   const unit = step === 'day' ? 'day' : 'month';
   return (
-    <Panel title={`Cost by ${unit}`} className="usage-days">
+    <Panel icon="bars" title={`Cost by ${unit}`} className="usage-days">
       <p>
         <strong>{barName(bar, step)}</strong> <span className="time">{inWords(bar)}</span>
       </p>

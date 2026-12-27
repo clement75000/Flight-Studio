@@ -36,6 +36,7 @@ import { FileKey } from './PostList';
 import { Screen } from './Screen';
 import { TextField } from './TextField';
 import { Words } from './Words';
+import { Icon } from '../shared/Icon';
 
 /** The highlight: a short film with a cut of its own, that plays here before it is made. */
 export function HighlightPart({ v }: { v: FlightView }) {
@@ -51,6 +52,7 @@ export function HighlightPart({ v }: { v: FlightView }) {
         <h2>A highlight comes after the cut</h2>
         <p>The cut tells Claude what this flight is about.</p>
         <Link className="key main" to={`/flight/${encodeURIComponent(v.id)}/cut`}>
+          <Icon name="scissors" />
           Go to the cut
         </Link>
       </div>
@@ -67,7 +69,7 @@ export function HighlightPart({ v }: { v: FlightView }) {
           </p>
         )}
       </section>
-      <aside className="stack">
+      <aside className="cards">
         <Ask v={v} again={data.highlight !== null} />
       </aside>
     </div>
@@ -97,6 +99,7 @@ function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Hig
       </div>
       <div className="row">
         <Key
+          icon={p.playing ? 'pause' : 'play'}
           onClick={() => {
             if (p.playing) p.pause();
             else p.play();
@@ -109,6 +112,7 @@ function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Hig
         </span>
         {!saved.current && (
           <Key
+            icon="film"
             look="main"
             disabled={busy || saved.problems.length > 0}
             onClick={() => {
@@ -331,7 +335,7 @@ function Ask({ v, again }: { v: FlightView; again: boolean }) {
   const ask = useDo(v.id);
   const busy = isOn(useJob(v.id)) || ask.isPending || !v.cut;
   return (
-    <Panel title={again ? 'Another highlight' : 'The best of it'}>
+    <Panel icon="film" title={again ? 'Another highlight' : 'The best of it'}>
       <p>
         Claude cuts the strongest moments of all the footage to one or two minutes.
         {again && ' The new one takes the place of this one, with your changes to it.'}
@@ -352,7 +356,12 @@ function Ask({ v, again }: { v: FlightView; again: boolean }) {
             }}
           />
         </Field>
-        <Key type="submit" {...(again ? {} : { look: 'main' as const })} disabled={busy}>
+        <Key
+          icon="chat"
+          type="submit"
+          {...(again ? {} : { look: 'main' as const })}
+          disabled={busy}
+        >
           {again ? 'Ask Claude again' : 'Ask Claude'}
         </Key>
       </form>

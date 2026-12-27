@@ -3,11 +3,12 @@ import type { UsageReport } from '@flight-studio/core';
 import { useAppState, useNow } from '../shared/api';
 import { Panel } from '../shared/ui';
 import { inOrder, limitName, limitText, moment, money } from './words';
+import { Icon } from '../shared/Icon';
 
 export function Limits({ limits, month }: Pick<UsageReport, 'limits' | 'month'>) {
   return (
     <div className="two level">
-      <Panel title="Your plan’s limits">
+      <Panel icon="gauge" title="Your plan’s limits">
         {limits.length === 0 ? (
           <p>
             Not known yet. Claude Code tells them only during a request, and only when it is signed
@@ -76,7 +77,7 @@ function Plan({ limits }: Pick<UsageReport, 'limits'>) {
 function Own({ month }: Pick<UsageReport, 'month'>) {
   const cap = useAppState().data?.settings.cap ?? null;
   return (
-    <Panel title="Your own limits">
+    <Panel icon="gauge" title="Your own limits">
       <dl className="own">
         <div>
           <dt>Most one request may cost</dt>
@@ -98,6 +99,7 @@ function Own({ month }: Pick<UsageReport, 'month'>) {
         />
       )}
       <Link className="key" to="/settings#spending">
+        <Icon name="settings" />
         Change in Settings
       </Link>
     </Panel>

@@ -111,6 +111,7 @@ export function DeleteFlight({
             <div className="row">
               <Key
                 type="submit"
+                icon="trash"
                 look="main"
                 disabled={!sure || remove.isPending || plan.isFetching}
               >

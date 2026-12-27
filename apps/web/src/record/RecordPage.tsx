@@ -110,57 +110,61 @@ function Before({ last, flight }: { last: Recording | null; flight: string | nul
       {last && !last.test && <AfterLanding r={last} />}
       {last?.test && <Tested r={last} />}
       <div className="two aside">
-        <div className="stack">
+        <div className="cards forms">
           {!flight && (
-            <Field label="Name of the flight" hint="You can change it later.">
-              <input
-                value={title}
-                maxLength={80}
-                onChange={(e) => {
-                  set({ title: e.target.value });
+            <Panel icon="film" title="The film">
+              <Field label="Name of the flight" hint="You can change it later.">
+                <input
+                  value={title}
+                  maxLength={80}
+                  onChange={(e) => {
+                    set({ title: e.target.value });
+                  }}
+                  placeholder="Lisbon to Madeira"
+                />
+              </Field>
+              <Field
+                label="What is this film about? (optional)"
+                hint="Claude keeps to it when it plans the shots and makes the cut."
+              >
+                <textarea
+                  rows={2}
+                  maxLength={2000}
+                  value={brief}
+                  onChange={(e) => {
+                    set({ brief: e.target.value });
+                  }}
+                  placeholder="Lisbon to Madeira at sunset. The famous approach is the payoff."
+                />
+              </Field>
+              <FormatPick
+                formats={formats}
+                value={format}
+                choose={(id) => {
+                  set({ format: id });
                 }}
-                placeholder="Lisbon to Madeira"
               />
-            </Field>
+            </Panel>
           )}
-          {!flight && (
-            <Field
-              label="What is this film about? (optional)"
-              hint="Claude keeps to it when it plans the shots and makes the cut."
-            >
-              <textarea
-                rows={2}
-                maxLength={2000}
-                value={brief}
-                onChange={(e) => {
-                  set({ brief: e.target.value });
+          <div className="stack">
+            <Panel>
+              <Choice
+                legend="What to film"
+                name="mode"
+                options={MODES}
+                value={mode}
+                choose={(m) => {
+                  set({ mode: m });
                 }}
-                placeholder="Lisbon to Madeira at sunset. The famous approach is the payoff."
               />
-            </Field>
-          )}
-          {!flight && (
-            <FormatPick
-              formats={formats}
-              value={format}
-              choose={(id) => {
-                set({ format: id });
-              }}
-            />
-          )}
-          <Choice
-            legend="What to film"
-            name="mode"
-            options={MODES}
-            value={mode}
-            choose={(m) => {
-              set({ mode: m });
-            }}
-          />
-          {mode === 'app' && <Pairing />}
-          <Director brief={flight ? (known?.brief ?? '') : brief} format={format} />
+              {mode === 'app' && <Pairing />}
+            </Panel>
+            <Panel>
+              <Director brief={flight ? (known?.brief ?? '') : brief} format={format} />
+            </Panel>
+          </div>
         </div>
-        <aside className="stack" id="ready" tabIndex={-1} aria-label={says}>
+        <aside className="cards" id="ready" tabIndex={-1} aria-label={says}>
           <Ready
             list={list}
             error={checks.error}
@@ -191,6 +195,7 @@ function Before({ last, flight }: { last: Recording | null; flight: string | nul
           )}
         </strong>
         <Key
+          icon="timer"
           big
           disabled={blocked || start.isPending}
           onClick={() => {
@@ -200,6 +205,7 @@ function Before({ last, flight }: { last: Recording | null; flight: string | nul
           Test for 10 seconds
         </Key>
         <Key
+          icon="record"
           big
           look="record"
           disabled={blocked || start.isPending}
@@ -265,7 +271,7 @@ function WhenYouLand() {
     },
   });
   return (
-    <>
+    <Panel>
       <Choice
         className="one"
         legend="When you land"
@@ -284,7 +290,7 @@ function WhenYouLand() {
           { kind: 'Critic', name: 'Critic' },
         ]}
       />
-    </>
+    </Panel>
   );
 }
 

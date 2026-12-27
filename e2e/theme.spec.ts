@@ -8,58 +8,83 @@ const choose = async (page: Page, name: string) => {
   await page.getByRole('radio', { name: new RegExp(`^${name}`) }).check();
 };
 
-test('a theme applies at once, everywhere, and stays', async ({ page, context }) => {
-  const errors: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(m.text());
-  });
-  await enter(page);
-  expect(await theme(page)).toBe('suite');
-  const flight = (
-    await page.getByRole('link', { name: /Lisbon to Madeira/ }).getAttribute('href')
-  )?.replace(/\/publish$/, '');
-  const other = await context.newPage();
-  await other.goto('/record');
-  for (const [name, id] of [
-    ['Night', 'night'],
-    ['Light', 'light'],
-    ['High contrast', 'contrast'],
-    ['Suite', 'suite'],
-  ] as const) {
-    await page.goto('/settings?part=appearance');
-    await choose(page, name);
-    expect(await theme(page)).toBe(id);
-    await expect(other.locator('html')).toHaveAttribute('data-theme', id);
-    for (const [path, view] of [
-      ['/settings', 'settings'],
-      ['/settings?part=appearance', 'appearance'],
-      ['/', 'flights'],
-      ['/record', 'record'],
-      [flight ?? '', 'log'],
-      [`${flight}/charts`, 'charts'],
-      [`${flight}/cut`, 'cut'],
-      [`${flight}/sound`, 'sound'],
-      [`${flight}/sound?part=effects`, 'effects'],
-      [`${flight}/sound?part=narration`, 'narration'],
-      [`${flight}/shorts`, 'shorts'],
-      [`${flight}/shorts?part=highlight`, 'highlight'],
-      [`${flight}/publish`, 'publish'],
-    ] as const) {
-      await page.goto(path);
-      await page.locator('main').waitFor();
-      expect(await theme(page), path).toBe(id);
-      await page.waitForTimeout(500);
-      if (view === 'cut') {
-        await page.getByRole('button', { name: /^Rotation/ }).click();
-        expect(
-          await page.locator('.two-up').evaluate((e) => getComputedStyle(e).backgroundColor),
-        ).toBe('rgb(0, 0, 0)');
+const PAGES = [
+  ['/settings', 'settings'],
+  ['/settings?part=appearance', 'appearance'],
+  ['/', 'flights'],
+  ['/record', 'record'],
+  ['FLIGHT', 'log'],
+  ['FLIGHT/charts', 'charts'],
+  ['FLIGHT/cut', 'cut'],
+  ['FLIGHT/sound', 'sound'],
+  ['FLIGHT/sound?part=effects', 'effects'],
+  ['FLIGHT/sound?part=narration', 'narration'],
+  ['FLIGHT/shorts', 'shorts'],
+  ['FLIGHT/shorts?part=highlight', 'highlight'],
+  ['FLIGHT/publish', 'publish'],
+] as const;
+type View = (typeof PAGES)[number][1];
+
+for (const [kind, themes, only] of [
+  [
+    'neutral',
+    [
+      ['Night', 'night'],
+      ['Light', 'light'],
+      ['High contrast', 'contrast'],
+      ['Suite', 'suite'],
+    ],
+    null,
+  ],
+  [
+    'coloured',
+    [
+      ['Blue hour', 'bluehour'],
+      ['Cockpit', 'cockpit'],
+      ['Taxiway', 'taxiway'],
+      ['Dusk', 'dusk'],
+      ['Sky', 'sky'],
+      ['Dawn', 'dawn'],
+    ],
+    ['flights', 'record', 'log', 'cut', 'sound', 'publish'],
+  ],
+] as [string, [string, string][], View[] | null][])
+  test(`a ${kind} theme applies at once, everywhere, and stays`, async ({ page, context }) => {
+    const errors: string[] = [];
+    page.on('console', (m) => {
+      if (m.type() === 'error') errors.push(m.text());
+    });
+    await enter(page);
+    expect(await theme(page)).toBe('suite');
+    const flight = (
+      await page.getByRole('link', { name: /Lisbon to Madeira/ }).getAttribute('href')
+    )?.replace(/\/publish$/, '');
+    const other = await context.newPage();
+    await other.goto('/record');
+    for (const [name, id] of themes) {
+      await page.goto('/settings?part=appearance');
+      await choose(page, name);
+      expect(await theme(page)).toBe(id);
+      await expect(other.locator('html')).toHaveAttribute('data-theme', id);
+      for (const [path, view] of PAGES.filter(([, x]) => !only || only.includes(x))) {
+        await page.goto(path.replace('FLIGHT', flight ?? ''));
+        await page.locator('main').waitFor();
+        expect(await theme(page), path).toBe(id);
+        await page.waitForTimeout(500);
+        if (view === 'cut') {
+          await page.getByRole('button', { name: /^Rotation/ }).click();
+          expect(
+            await page.locator('.two-up').evaluate((e) => getComputedStyle(e).backgroundColor),
+          ).toBe('rgb(0, 0, 0)');
+        }
+        await page.screenshot({
+          path: `test-results/shots/theme-${id}-${view}.png`,
+          fullPage: true,
+        });
       }
-      await page.screenshot({ path: `test-results/shots/theme-${id}-${view}.png`, fullPage: true });
     }
-  }
-  expect(errors).toEqual([]);
-});
+    expect(errors).toEqual([]);
+  });
 
 test('System follows the device, also before the page has started', async ({ page }) => {
   await enter(page);

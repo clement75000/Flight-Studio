@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { Moment } from '@flight-studio/core';
 import { clock } from '../shared/format';
 import { KIND, kindsOf } from './log';
+import { Icon } from '../shared/Icon';
 
 export type Kind = Moment['kind'] | 'all';
 
@@ -34,7 +35,10 @@ export function Moments({
   return (
     <section className="log-moments" aria-label="Moments">
       <div className="panel-head">
-        <h2>Moments</h2>
+        <h2>
+          <Icon name="flag" />
+          Moments
+        </h2>
         {kinds.length > 1 && (
           <select
             aria-label="Which moments to show"

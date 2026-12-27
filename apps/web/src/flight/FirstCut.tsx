@@ -34,7 +34,7 @@ export function FirstCut({ v, again = false }: { v: FlightView; again?: boolean 
   const offer = useOrigin(v)?.offer;
   const main = !again && !offer;
   return (
-    <Panel title={again ? 'Start over' : 'First cut'}>
+    <Panel icon="scissors" title={again ? 'Start over' : 'First cut'}>
       <p>
         {again
           ? 'Claude makes a new cut from the whole flight. You can undo it.'
@@ -62,6 +62,7 @@ export function FirstCut({ v, again = false }: { v: FlightView; again?: boolean 
         {make.error && <Trouble>{errorText(make.error)}</Trouble>}
         <div className="row cut-key">
           <Key
+            icon="scissors"
             type="submit"
             {...(main ? { look: 'main' as const } : {})}
             disabled={busy || make.isPending}
@@ -70,6 +71,7 @@ export function FirstCut({ v, again = false }: { v: FlightView; again?: boolean 
           </Key>
           {!again && !busy && (
             <Key
+              icon="film"
               disabled={make.isPending}
               onClick={() => {
                 begin(true);

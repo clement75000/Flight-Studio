@@ -58,6 +58,7 @@ export function Shortcuts({ open, set }: { open: boolean; set: (open: boolean) =
   return (
     <div className="shortcuts" ref={box}>
       <Key
+        icon="keyboard"
         aria-expanded={open}
         aria-controls={open ? 'shortcuts' : undefined}
         aria-keyshortcuts="?"

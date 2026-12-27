@@ -56,6 +56,7 @@ function ShotPlan({ brief, format }: { brief: string; format: string | null }) {
     const phases = [...new Set(plan.beats.map((b) => b.phase))];
     return (
       <Panel
+        icon="chart"
         title="Claude’s shot plan"
         className="shot-plan"
         aside={<span className="quiet time">{dollars(plan.cost)}</span>}
@@ -108,6 +109,7 @@ function ShotPlan({ brief, format }: { brief: string; format: string | null }) {
   return (
     <div className="plan-ask">
       <Key
+        icon="chat"
         disabled={ask.isPending}
         onClick={() => {
           ask.mutate();
