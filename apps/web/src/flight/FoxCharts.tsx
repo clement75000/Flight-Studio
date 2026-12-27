@@ -1,22 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { CHART_NAMES, type ChartFoxView, type Viewing } from '@flight-studio/core';
-import { call, flightUrl, keys, useOnPc } from '../shared/api';
+import { call, flightUrl, keys } from '../shared/api';
 import { errorText, Panel, Trouble } from '../shared/ui';
 import { Icon } from '../shared/Icon';
 
 /** The credit ChartFox asks for, wherever something of its is shown. */
 export const FoxCredit = () => (
-  <p className="quiet">
-    <a href="https://chartfox.org" target="_blank" rel="noreferrer">
-      Chart data powered by ChartFox
-    </a>
-  </p>
+  <a className="key quiet" href="https://chartfox.org" target="_blank" rel="noreferrer">
+    Chart data powered by ChartFox
+  </a>
 );
 
 /** The same charts on ChartFox, to compare. They are for looking at: the film never gets them. */
 export function FoxCharts({ id }: { id: string }) {
-  const onPc = useOnPc();
   const fox = useQuery({
     queryKey: keys.chartFox,
     queryFn: () => call<ChartFoxView>('GET', '/api/chartfox'),
@@ -26,9 +23,9 @@ export function FoxCharts({ id }: { id: string }) {
     queryFn: () => call<Viewing>('GET', `${flightUrl(id)}/chartfox`),
     enabled: fox?.state === 'on',
   });
-  if (!fox || fox.state === 'unable') return null;
+  if (!fox) return null;
   if (fox.state !== 'on')
-    return onPc ? (
+    return (
       <Panel icon="chart" title="ChartFox">
         <p className="quiet">
           With a ChartFox account you can look at its charts of your flight here, and the official
@@ -39,7 +36,7 @@ export function FoxCharts({ id }: { id: string }) {
           Connect it in Settings
         </Link>
       </Panel>
-    ) : null;
+    );
   return (
     <Panel icon="chart" title="On ChartFox">
       {error && <Trouble>{errorText(error)}</Trouble>}

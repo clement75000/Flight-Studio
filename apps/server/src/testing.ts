@@ -36,6 +36,7 @@ export class TestServer {
   studio!: Studio;
   landing!: Landing;
   chartFox!: ChartFox;
+  parts!: Parts;
   /** What Claude does by itself after a recording. Off, so a test asks for what it is about. */
   byItself: LandingChoice = 'nothing';
   /** Whether it looks for the charts first. */
@@ -107,7 +108,7 @@ export class TestServer {
       watched: () => this.watched,
       changed: () => {},
     });
-    const parts: Parts = {
+    const parts: Parts = (this.parts = {
       config: this.config,
       flights,
       jobs: this.jobs,
@@ -124,7 +125,7 @@ export class TestServer {
       web: join(this.tmp, 'web'),
       version: 'test',
       origins: [`http://${HOST}`],
-    };
+    });
     this.server = (other) => makeServer({ ...parts, ...other }, new Events());
     this.app = await this.server({});
     return this;

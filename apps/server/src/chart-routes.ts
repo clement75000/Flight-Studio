@@ -69,13 +69,29 @@ export function chartRoutes(app: FastifyInstance, p: Parts, events: Events, onPc
     const { root, file } = await chartFox.picture(parse(at, q.params).id);
     return r.type('image/png').sendFile(file, root, { cacheControl: false });
   });
-  // A sign-in happens in the browser of the PC, and only somebody in front of it may begin or end it.
-  if (onPc) {
-    app.post('/api/chartfox/connect', () => chartFox.connect());
-    app.delete('/api/chartfox', () => {
-      chartFox.disconnect();
-      events.send('state');
-      return chartFox.view();
-    });
-  }
+  app.post('/api/chartfox/connect', async () => {
+    const v = await chartFox.connect(onPc);
+    events.send('state');
+    return v;
+  });
+  // What a paired device pastes: ChartFox's answer can't reach the PC by itself from there (ADR 0018).
+  app.post('/api/chartfox/answer', (q) =>
+    chartFox.answer(parse(z.object({ address: z.string().max(10_000) }), q.body).address),
+  );
+  app.put('/api/chartfox/client', async (q) => {
+    const { client } = parse(z.object({ client: z.string().max(1000) }), q.body);
+    const v = await chartFox.useClient(client);
+    events.send('state');
+    return v;
+  });
+  app.delete('/api/chartfox/client', () => {
+    chartFox.forgetClient();
+    events.send('state');
+    return chartFox.view();
+  });
+  app.delete('/api/chartfox', () => {
+    chartFox.disconnect();
+    events.send('state');
+    return chartFox.view();
+  });
 }

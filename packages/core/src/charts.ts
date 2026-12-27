@@ -401,9 +401,13 @@ export function matchCharts(
 }
 /** The user's ChartFox account, as the page shows it. */
 export interface ChartFoxView {
-  /** `unable`: this version of the app can't sign in there. */
-  readonly state: 'unable' | 'off' | 'waiting' | 'on';
+  /** `no-client`: a client ID has to be entered first. */
+  readonly state: 'no-client' | 'off' | 'waiting' | 'on';
   readonly name: string;
+  /** The user entered a client ID. It is stored, and never shown again. */
+  readonly ownClient: boolean;
+  /** The address the user's application at ChartFox must send them back to. */
+  readonly returnsTo: string;
   /** Where to sign in, while it waits for that. */
   readonly address: string;
   readonly problem: string;

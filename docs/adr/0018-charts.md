@@ -27,4 +27,16 @@ its charts to be changed or passed on. So they are only shown, from the app's da
 credit; the film takes the official chart. When ChartFox gives the publisher's own link, that is downloaded instead of
 searched for. Nothing of ChartFox's goes to Claude. Disconnecting deletes the sign-in and the copies.
 
-The app's client ID is put in when it is built (`CHARTFOX_CLIENT_ID`). Without it, only the sign-in is missing.
+Signing in needs a client ID. The user enters their own once, in Settings; one put in when the app is built
+(`CHARTFOX_CLIENT_ID`) is used when they haven't. Their application at ChartFox must have the return address above. The app
+never asks for a ChartFox password, as only ChartFox's own page may.
+
+The client ID and the sign-in are sealed by Windows' data protection for the user's account (`vault.ts`), and the
+keys are never sent to any page. A copy of the files is of no use elsewhere; a program that already runs as the user could still open
+them. When Windows can't seal, nothing is stored: there is no plain-text way round. Disconnecting keeps the client ID, and
+changing or removing it signs out.
+
+A paired device can do all of this too, with nobody at the PC. ChartFox answers to `127.0.0.1` only, which on another device
+leads to a page that can't open. The user pastes that page's address, and the PC finishes the sign-in. An answer works once,
+for the sign-in that waits, and with a proof (PKCE) that never leaves the PC. The client ID and the answer cross the network
+unencrypted, like the rest of the app there ([0009](0009-whole-app-on-the-network.md)); ChartFox's keys never do.

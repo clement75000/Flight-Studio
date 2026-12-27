@@ -39,7 +39,7 @@
    - Claude reads the log and contact sheets, scores the moments, and proposes a story and an edit list.
    - The app runs `edit.mjs --plan` on it and returns any errors to Claude, up to 3 times. Only a cut that passes is shown.
    - Every clip says why it is there.
-   - Before it, Claude finds the **charts** of the flight from gate to gate: it reads on the footage what was flown, finds the official charts, and says where the route and the runway lie on them, or the stand on an airport's chart. The first cut has them. The Charts page corrects, replaces, removes and adds, and a ChartFox account can be connected to compare ([0018](adr/0018-charts.md)).
+   - Before it, Claude finds the **charts** of the flight from gate to gate: it reads on the footage what was flown, finds the official charts, and says where the route and the runway lie on them, or the stand on an airport's chart. The first cut has them. The Charts page corrects, replaces, removes and adds, and a ChartFox account can be connected to compare, with a client ID that is entered once and kept encrypted ([0018](adr/0018-charts.md)).
 4. **Cut.**
    - Timeline editor: trim, split, reorder, titles, notes, app inset, best takes locked whole, undo/redo.
    - **Notes to the editor**: "shorter taxi", "more exteriors in the climb". Claude's answer appears as a proposed change on the timeline, to accept or reject clip by clip. A proposal rejected whole can be brought back until there is another.
