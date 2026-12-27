@@ -20,6 +20,7 @@
 - The name of a flight has the class `.display`: large and narrow. Judge a page with real footage, not test bars.
 - Checks and other lists show what needs doing; what is fine is folded away (`Fine`).
 - Log (`flight/flight.css`): the picture and its quality on the left, the one next step and the moments on the right; the moments take the height that is left. In one column the picture sticks above them.
+- Motion (`flight/flight.css`): what would jump glides, in 0.2 to 0.3 s, and only under `prefers-reduced-motion: no-preference`. What follows the pointer or a playing film frame by frame gets no transition. A page rises by less than the room under it, or a scroll bar flickers.
 - The cutting room: the clip on the picture is the one that is edited, so going somewhere chooses it. Every edit is in `flight/edits.ts`, once for the keys on the keyboard and on the screen; it shows its result in the picture and says what it did, or why it did nothing. A new key goes in `use-keys.ts` and in the list of `Shortcuts.tsx`. A clip is drawn again only when it changes, never for each frame that plays.
 - Publish (`flight/publish.css`): what to post stays in sight on the left, what to choose is in tabs on the right. One key stands out: the next thing to take, or what has to be made again first.
 - Targets are 44 px, Mark and Stop 64 px. The cutting room fits 1440×900 without scrolling. On a phone it is for watching and notes.
