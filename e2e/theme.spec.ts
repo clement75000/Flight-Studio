@@ -35,6 +35,7 @@ test('a theme applies at once, everywhere, and stays', async ({ page, context })
       ['/', 'flights'],
       ['/record', 'record'],
       [flight ?? '', 'log'],
+      [`${flight}/charts`, 'charts'],
       [`${flight}/cut`, 'cut'],
       [`${flight}/sound`, 'sound'],
       [`${flight}/sound?part=effects`, 'effects'],

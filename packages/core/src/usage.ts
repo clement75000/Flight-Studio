@@ -78,8 +78,8 @@ export interface UsualCosts {
 const LISTED = 200;
 const DAYS_SHOWN = 62;
 const USUAL_OF = 9;
-const AGAIN = /, corrected$/;
-/** "First cut, corrected" is still a first cut. */
+const AGAIN = /, (corrected|continued)$/;
+/** "First cut, corrected" is still a first cut, and "Charts, continued" the same search. */
 export const kindOf = (what: string): string => what.replace(AGAIN, '');
 
 export function totalOf(

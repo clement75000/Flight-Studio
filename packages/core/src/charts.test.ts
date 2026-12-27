@@ -1,0 +1,207 @@
+import { describe, expect, it } from 'vitest';
+import {
+  askedFor,
+  chartsSchema,
+  clipWith,
+  correct,
+  flownSchema,
+  lacking,
+  matchCharts,
+  nothingFlown,
+  placeCharts,
+  stillOf,
+  takeOff,
+  undrawn,
+  type Chart,
+  type ChartKind,
+  type Flown,
+  type ListedChart,
+} from './charts';
+import { withIds, type Cut } from './edl';
+
+const flown: Flown = flownSchema.parse({
+  from: { icao: 'lpma', runway: '5', stand: '4' },
+  to: { icao: 'GCTS', runway: '07' },
+  sid: 'NIDUL 1W',
+  star: 'ORTI1G',
+  approach: 'ILS Z',
+});
+const chart = (kind: ChartKind, more: Partial<Chart> = {}): Chart => ({
+  id: kind,
+  kind,
+  title: kind,
+  source: '',
+  page: '',
+  by: 'found',
+  of: askedFor(flown, kind),
+  file: `assets/charts/${kind}.pdf`,
+  picture: `assets/plain/${kind}.png`,
+  drawn: kind === 'departure-ground' ? '' : `assets/${kind}.png`,
+  crop: '100:100:0:0',
+  ...more,
+});
+const all = [
+  chart('arrival-ground'),
+  chart('approach'),
+  chart('departure-ground'),
+  chart('arrival'),
+  chart('departure'),
+];
+const clip = (at: number, seconds: number, phase?: string, more: object = {}) => ({
+  seg: 'a',
+  in: at,
+  out: at + seconds,
+  ...(phase ? { phase } : {}),
+  ...more,
+});
+const cutOf = (clips: ReturnType<typeof clip>[]): Cut =>
+  withIds({
+    intro: { seg: 'a', in: 0, out: 8, title: 'A' },
+    clips,
+    outro: { seg: 'a', in: 900, out: 908, title: 'B' },
+  });
+const gate = cutOf([
+  clip(20, 9, 'Gate'),
+  clip(40, 12, 'Taxi'),
+  clip(60, 8),
+  clip(100, 30, 'Takeoff'),
+  clip(200, 12, 'Climb'),
+  clip(300, 12, 'Cruise'),
+  clip(400, 7, 'Descent'),
+  clip(420, 10),
+  clip(500, 12, 'Approach', { title: 'Over the coast' }),
+  clip(520, 10),
+  clip(600, 30, 'Landing'),
+  clip(700, 20, 'Taxi', { speed: 2 }),
+]);
+const where = (c: Cut) =>
+  Object.fromEntries(
+    c.clips.flatMap((x) => {
+      const s = stillOf(x);
+      return s ? [[x.id, s.file]] : [];
+    }),
+  );
+
+describe('what was flown', () => {
+  it('reads runways and airports however they are typed, and refuses what they can’t be', () => {
+    expect(askedFor(flown, 'departure')).toBe('LPMA, runway 05, NIDUL 1W');
+    expect(flownSchema.safeParse({ from: { icao: 'Madeira' }, to: {} }).success).toBe(false);
+    expect(flownSchema.safeParse({ from: { runway: '37' }, to: {} }).success).toBe(false);
+  });
+  it('looks only for what is known and not there yet', () => {
+    expect(lacking({ flown, list: [] })).toHaveLength(5);
+    expect(lacking({ flown: { ...flown, star: '' }, list: [chart('approach')] })).toEqual([
+      'departure-ground',
+      'departure',
+      'arrival-ground',
+    ]);
+    expect(lacking({ flown: nothingFlown(), list: [] })).toEqual([]);
+  });
+  it('drops the charts of a corrected runway, never the user’s own', () => {
+    const own = chart('approach', { id: 'mine', by: 'own', of: '' });
+    const before = chartsSchema.parse({
+      flown,
+      list: [...all, own],
+      missing: [
+        { kind: 'departure', why: 'x' },
+        { kind: 'approach', why: 'y' },
+      ],
+    });
+    const after = correct(before, { ...flown, to: { ...flown.to, runway: '25' } });
+    expect(after.list.map((c) => c.id)).toEqual([
+      'arrival-ground',
+      'departure-ground',
+      'departure',
+      'mine',
+    ]);
+    expect(after).toMatchObject({ told: true, missing: [{ kind: 'departure' }] });
+  });
+});
+
+describe('charts in the film', () => {
+  it('lays each on a free clip of its part of the flight, in order', () => {
+    const { cut, placed, left } = placeCharts(gate, all);
+    expect(left).toEqual([]);
+    expect(placed).toEqual([
+      'departure-ground',
+      'departure',
+      'arrival',
+      'approach',
+      'arrival-ground',
+    ]);
+    expect(where(cut)).toEqual({
+      c2: 'assets/plain/departure-ground.png',
+      c3: 'assets/departure.png',
+      c8: 'assets/arrival.png',
+      // Ten seconds without words are better than twelve with a title.
+      c10: 'assets/approach.png',
+      c12: 'assets/arrival-ground.png',
+    });
+    expect(cut.clips[1]?.['still']).toMatchObject({ chart: false, from: 1, crop: '100:100:0:0' });
+    expect(stillOf(cut.clips[2] ?? {})?.chart).toBeUndefined();
+    for (const c of cut.clips) {
+      const s = stillOf(c);
+      if (s) expect(s.to).toBeLessThanOrEqual((c.out - c.in) / (c.speed ?? 1));
+    }
+  });
+  it('changes nothing the second time, and nothing that has a picture', () => {
+    const { cut } = placeCharts(gate, all);
+    expect(placeCharts(cut, all)).toEqual({ cut, placed: [], left: [] });
+    const c3 = clipWith(cut, chart('departure')) ?? '';
+    const off = takeOff(cut, c3);
+    expect(off.clips[2]).not.toHaveProperty('still');
+    expect(where(placeCharts(off, all).cut)).toEqual(where(cut));
+  });
+  it('never covers a shot the pilot set up, nor a change of camera', () => {
+    const best = [{ id: 'x', seg: 'a', t0: 700, t1: 710, title: 'x' }];
+    expect(placeCharts(gate, all, { best }).left).toEqual(['arrival-ground']);
+    const { cut } = placeCharts(gate, [chart('approach')], { camera: { a: [505, 525] } });
+    // The shots of c10 are too short now, and the longer one of c9 begins after five seconds.
+    expect(where(cut)).toEqual({ c9: 'assets/approach.png' });
+    expect(stillOf(cut.clips[8] ?? {})?.from).toBeGreaterThan(5);
+  });
+  it('says which found no room, and leaves out what is not drawn', () => {
+    const short = cutOf([clip(20, 4, 'Taxi'), clip(100, 9, 'Climb')]);
+    const plain = chart('approach', { drawn: '' });
+    expect(undrawn({ list: [...all, plain] })).toEqual([plain]);
+    const r = placeCharts(short, [plain, chart('departure-ground'), chart('departure')]);
+    expect(r).toMatchObject({ placed: ['departure'], left: ['departure-ground'] });
+  });
+});
+
+describe('matching a list of charts', () => {
+  const list = (...rows: [string, number][]): ListedChart[] =>
+    rows.map(([name, type], i) => ({ id: String(i), name, code: '', type }));
+  const names = (kind: ChartKind, l: ListedChart[], f = flown) =>
+    matchCharts(kind, f, l).map((c) => c.name);
+  it('finds a route by its name, then by its runway', () => {
+    const sids = list(
+      ['SID NIDUL 1W RWY 05', 4],
+      ['SID NIDUL 1W RWY 05', 5],
+      ['SID ABAVI 1W RWY 05', 4],
+    );
+    expect(names('departure', sids)).toEqual(['SID NIDUL 1W RWY 05']);
+    expect(names('departure', sids, { ...flown, sid: 'NIDU1W' })).toHaveLength(1);
+    const plain = list(['SID RWY 05', 4], ['SID RWY 23', 4]);
+    expect(names('departure', plain)).toEqual(['SID RWY 05']);
+    expect(names('arrival', list(['STAR 1 ORTIS 1G', 5], ['STAR 2 RWY 25', 5]))).toEqual([
+      'STAR 1 ORTIS 1G',
+    ]);
+  });
+  it('tells approaches apart by runway, kind and letter', () => {
+    const iap = list(
+      ['IAC 1 ILS Y RWY 07', 6],
+      ['IAC 3 ILS Z RWY 07', 6],
+      ['IAC 4 ILS Z RWY 25', 6],
+      ['IAC 5 VOR RWY 07', 6],
+    );
+    expect(names('approach', iap)).toEqual(['IAC 3 ILS Z RWY 07']);
+    expect(names('approach', iap, { ...flown, approach: 'VOR' })).toEqual(['IAC 5 VOR RWY 07']);
+    expect(names('approach', iap, { ...flown, approach: 'GLS' })).toEqual([]);
+  });
+  it('prefers the airport chart to a parking chart', () => {
+    expect(names('arrival-ground', list(['AIRCRAFT PARKING', 3], ['AERODROME CHART', 3]))).toEqual([
+      'AERODROME CHART',
+    ]);
+  });
+});

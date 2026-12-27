@@ -5,6 +5,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { App } from './App';
+import { ChartsPage } from './flight/ChartsPage';
 import { CutPage } from './flight/CutPage';
 import { FlightFrame } from './flight/FlightFrame';
 import { LogPage } from './flight/LogPage';
@@ -36,6 +37,7 @@ if (root)
               <Route path="settings" element={<SettingsPage />} />
               <Route path="flight/:id" element={<FlightFrame />}>
                 <Route index element={<LogPage />} />
+                <Route path="charts" element={<ChartsPage />} />
                 <Route path="cut" element={<CutPage />} />
                 <Route path="sound" element={<SoundPage />} />
                 <Route path="shorts" element={<ShortsPage />} />

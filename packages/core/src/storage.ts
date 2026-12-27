@@ -58,6 +58,8 @@ const PART = /^(studio\/source\/[\w.-]+|video\/[\w.-]+\/(game|game-fixed|app)\.\
 export const FILM_SHEET = '_film-';
 /** Pictures to read the aircraft's place on, for a Short. */
 export const SHORT_SHEET = '_short-';
+/** Pictures for Claude to read what was flown, and charts to read points off. */
+export const CHART_SHEET = '_chart-';
 /** What says that a take was prepared. Removed first: a take must never look ready without its files. */
 export const preparedMarks = (take: string): string[] => [
   `studio/takes/${take}.json`,
@@ -78,7 +80,7 @@ export function madeAgain(path: string, takes: ReadonlySet<string>): Again | nul
       // The poster and the spoken lines stay: they are small, and the Flights page and the log show them.
       return of(['.proxy.mp4', '.thumbs.jpg', '.wave.png', '.json', '.copied']) ? 'previews' : null;
     case 'studio/sheets':
-      return /^(_film-\d+|_short-\d+-\d+)\.jpg$/.test(name) ||
+      return /^(_film-\d+|_short-\d+-\d+|_chart-[\w-]+)\.jpg$/.test(name) ||
         takes.has(/^(.+)-\d+\.jpg$/.exec(name)?.[1] ?? '')
         ? 'sheets'
         : null;

@@ -79,8 +79,11 @@ export interface Ask {
   readonly flight: string;
   readonly what: string;
   readonly text: string;
-  /** `none`: words only. `look`: may read this flight's files. `publish`: may run the studio skill. */
-  readonly may: 'none' | 'look' | 'publish';
+  /**
+   * `none`: words only. `look`: may read this flight's contact sheets. `web`: may search and read the web, and has
+   * no files and no commands. `publish`: may run the studio skill.
+   */
+  readonly may: 'none' | 'look' | 'web' | 'publish';
   /** Whose colours and profile the studio scripts use. */
   readonly product?: string;
   readonly schema?: z.ZodType;
@@ -158,6 +161,8 @@ export function argsFor(
   ];
   if (a.may === 'none') args.push('--tools', '');
   if (a.may === 'look') args.push('--tools', 'Read', '--allowedTools', 'Read(./studio/sheets/**)');
+  if (a.may === 'web')
+    args.push('--tools', 'WebSearch,WebFetch', '--allowedTools', 'WebSearch,WebFetch');
   if (a.may === 'publish')
     args.push(
       '--permission-mode',
@@ -194,6 +199,10 @@ export function stepOf(b: Block): { text: string; detail: string } | null {
         text: of('description').slice(0, 120) || 'Claude is running a command',
         detail: of('command').slice(0, 400),
       };
+    case 'WebSearch':
+      return { text: 'Claude is searching the web', detail: of('query').slice(0, 400) };
+    case 'WebFetch':
+      return { text: 'Claude is reading a page', detail: of('url').slice(0, 400) };
     case 'Write':
     case 'Edit':
       return { text: 'Claude is writing', detail: file };

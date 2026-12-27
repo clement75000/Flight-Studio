@@ -26,12 +26,16 @@ export function shownAt(list: readonly Moment[], at: number, picked = ''): Momen
 }
 
 /** What Claude does by itself once the footage is prepared (ADR 0010). */
-export const afterwards = (v: Pick<FlightView, 'landing'>): string =>
-  v.landing.includes('cut')
-    ? v.landing.includes('critic')
-      ? 'Then Claude makes a first cut and looks at it as a critic.'
-      : 'Then Claude makes a first cut.'
-    : 'Then you can ask Claude for a first cut.';
+export function afterwards({ landing }: Pick<FlightView, 'landing'>): string {
+  if (!landing.includes('cut')) return 'Then you can ask Claude for a first cut.';
+  const does = [
+    ...(landing.includes('charts') ? ['finds the charts of the flight'] : []),
+    'makes a first cut',
+    ...(landing.includes('critic') ? ['looks at it as a critic'] : []),
+  ];
+  const last = does.pop() ?? '';
+  return `Then Claude ${does.length ? `${does.join(', ')} and ${last}` : last}.`;
+}
 
 /** What to do about a job that failed, where its own message can't know. */
 export function whatNow(job: Pick<Job, 'kind'>, v: Pick<FlightView, 'cut'>): string {
@@ -43,5 +47,7 @@ export function whatNow(job: Pick<Job, 'kind'>, v: Pick<FlightView, 'cut'>): str
     return 'You can try again on the Sound page.';
   if (['shorts', 'highlight', 'short'].includes(job.kind))
     return 'You can try again on the Shorts page.';
+  if (job.kind === 'charts')
+    return 'You can try again, or add charts yourself, on the Charts page.';
   return job.kind === 'note' ? 'Your cut is as it was. You can ask again in Claude’s panel.' : '';
 }

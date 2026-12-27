@@ -269,6 +269,14 @@ input.title:not([type]):focus {
     flex-basis: 100%;
   }
   .flight-bar nav {
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+  }
+  /* Six pages, side by side on a phone. */
+  .flight-bar nav a {
     flex: 1;
+    justify-content: center;
+    min-width: var(--target);
+    padding-inline: var(--space-1);
   }
 }

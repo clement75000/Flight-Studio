@@ -18,6 +18,8 @@ import {
   type AppState,
   type ChatEvent,
 } from '@flight-studio/core';
+import { chartRoutes } from './chart-routes';
+import type { ChartFox } from './chartfox';
 import { chatRoutes, FIRST_WORDS, type AskedKind } from './chat-routes';
 import { NEXT, type Chats } from './chats';
 import type { Config } from './config';
@@ -52,6 +54,7 @@ export interface Parts {
   readonly remote: Remote;
   readonly links: Links;
   readonly storage: Storage;
+  readonly chartFox: ChartFox;
   readonly web: string;
   readonly version: string;
   readonly origins: readonly string[];
@@ -346,6 +349,7 @@ export async function appRoutes(
 
   cutRoutes(app, p, events);
   soundRoutes(app, p, events);
+  chartRoutes(app, p, events, onPc);
   app.put('/api/flights/:id/cut', (q) => {
     const { id } = parse(at, q.params);
     const b = parse(z.object({ cut: edlSchema, revision: z.string() }), q.body);
@@ -408,6 +412,7 @@ export async function appRoutes(
     shorts: (id, w, s, t) => studio.shorts(id, w, s, t),
     effects: (id, w, s, t) => studio.ideas(id, w, s, t),
     narrate: (id, w, s, t) => studio.narrate(id, w, s, t),
+    charts: (id, _w, s, t) => studio.findCharts(id, s, t),
     publish: (id, _w, s, t) => studio.publish(id, s, t),
   };
   app.post('/api/flights/:id/do/:kind', async (q) => {
@@ -426,6 +431,7 @@ export async function appRoutes(
           'shorts',
           'highlight',
           'narrate',
+          'charts',
         ]),
       }),
       q.params,

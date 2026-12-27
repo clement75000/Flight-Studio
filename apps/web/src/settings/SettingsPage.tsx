@@ -4,6 +4,7 @@ import type { AppState } from '@flight-studio/core';
 import { call, queries, useAppState } from '../shared/api';
 import { AppearancePanel } from '../shared/Appearance';
 import { Checks, errorText, Fine, Key, Panel, Trouble } from '../shared/ui';
+import { ChartFoxPanel } from './ChartFoxPanel';
 import { change, changes, clashes, NOTHING, settle, useDraft, type Saved } from './draft';
 import { ClaudePart, FoldersPart, RecordingPart } from './parts';
 import { RemotePanel } from './RemotePanel';
@@ -11,6 +12,7 @@ import { RemotePanel } from './RemotePanel';
 /** What each setting is called on this page. */
 const NAME: Partial<Record<keyof Saved, string>> = {
   landing: 'When you land',
+  charts: 'Find the charts first',
   style: 'Your house style',
   model: 'Model',
   cap: 'Most one request may cost',
@@ -94,6 +96,7 @@ function Form({ state }: { state: AppState }) {
           <div className="stack">
             <AppearancePanel />
             {onPc && <RemotePanel />}
+            {onPc && <ChartFoxPanel />}
             <Panel title={onPc ? 'On this computer' : 'On the PC'} id="computer">
               <Checks list={tools.filter((c) => c.state !== 'ok')} />
               <Fine list={tools.filter((c) => c.state === 'ok')} />

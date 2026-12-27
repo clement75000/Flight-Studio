@@ -18,6 +18,7 @@
 @import './flight/music.css' layer(page);
 @import './flight/narration.css' layer(page);
 @import './flight/shorts.css' layer(page);
+@import './flight/charts.css' layer(page);
 @import './flight/publish.css' layer(page);
 @import './flight/cut.css' layer(page);
 @import './flight/origin-cut.css' layer(page);

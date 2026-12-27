@@ -10,12 +10,14 @@ import type { SpentRow } from './usage';
 /** What the server and the web app say to each other. */
 export const MODELS = ['', 'opus', 'sonnet', 'haiku', 'fable'] as const;
 /** What Claude does by itself when a recording ends, in this order (ADR 0010). */
-export const LANDING_STEPS = ['cut', 'critic'] as const;
+export const LANDING_STEPS = ['charts', 'cut', 'critic'] as const;
 export type LandingStep = (typeof LANDING_STEPS)[number];
 export const LANDINGS = ['nothing', 'cut', 'critic'] as const;
 export type LandingChoice = (typeof LANDINGS)[number];
-export const landingSteps = (c: LandingChoice): LandingStep[] =>
-  c === 'nothing' ? [] : c === 'cut' ? ['cut'] : ['cut', 'critic'];
+export const landingSteps = (c: LandingChoice, charts = false): LandingStep[] =>
+  c === 'nothing'
+    ? []
+    : [...(charts ? ['charts' as const] : []), 'cut', ...(c === 'cut' ? [] : ['critic' as const])];
 export const STYLE_TEXT = 4000;
 export const settingsSchema = z.object({
   library: z.string().default(''),
@@ -35,6 +37,8 @@ export const settingsSchema = z.object({
   monthly: z.number().min(1).max(100_000).nullable().default(null),
   /** How far Claude goes by itself after a recording. */
   landing: z.enum(LANDINGS).default('critic'),
+  /** Whether it finds the flight's charts first. Off with `landing` at "nothing". */
+  charts: z.boolean().default(true),
   /** How the user likes their films, in words. Sent with every cut, note and critique. */
   style: z.string().max(STYLE_TEXT).default(''),
   /** Who moves the camera during a recording. */
@@ -89,6 +93,7 @@ export type JobKind =
   | 'plan'
   | 'import'
   | 'prepare'
+  | 'charts'
   | 'cut'
   | 'note'
   | 'critic'

@@ -31,12 +31,30 @@ export const ClaudePart = ({ s, put }: PartProps) => (
         put('landing', v);
       }}
     />
+    <label className="tick">
+      <input
+        type="checkbox"
+        checked={s.charts && s.landing !== 'nothing'}
+        disabled={s.landing === 'nothing'}
+        onChange={(e) => {
+          put('charts', e.target.checked);
+        }}
+      />
+      <span>
+        <strong>Find the charts of the flight first</strong>
+        <span className="quiet">
+          The official ones, from gate to gate, with your route drawn on them. They go into the
+          first cut.
+        </span>
+      </span>
+    </label>
     <Usual
       of={[
+        { kind: 'Charts', name: 'Charts' },
         { kind: 'First cut', name: 'First cut' },
         { kind: 'Critic', name: 'Critic' },
       ]}
-      first="A cut and a critic each use Claude."
+      first="Charts, a cut and a critic each use Claude."
     />
     <Field
       label="Your house style"

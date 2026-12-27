@@ -302,6 +302,9 @@ export async function contactSheets(
       '-v',
       'error',
       '-y',
+      // The preview copy has a whole picture every half second: reading only those takes a third of the time.
+      '-skip_frame',
+      'nokey',
       '-i',
       join(flight, 'studio', 'takes', `${take}.proxy.mp4`),
       '-an',
