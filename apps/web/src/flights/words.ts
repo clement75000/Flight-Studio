@@ -29,6 +29,15 @@ const STAGE: Record<FlightSummary['stage'], string> = {
   rendered: 'Next: the publish kit',
   published: 'Publish kit ready',
 };
+/** What the key says that leads there. */
+const GO: Record<FlightSummary['stage'], string> = {
+  empty: 'Open the flight',
+  recorded: 'Open the flight',
+  ready: 'Make a first cut',
+  cut: 'Open the cut',
+  rendered: 'Go to Publish',
+  published: 'Open the publish kit',
+};
 const PAGE: Record<FlightSummary['stage'], string> = {
   empty: '',
   recorded: '',
@@ -41,6 +50,8 @@ const on = (j: Job) => j.state === 'running' || j.state === 'waiting';
 
 export interface Next {
   readonly text: string;
+  /** What the key that leads there says. */
+  readonly go: string;
   /** The page of the flight it leads to. */
   readonly page: string;
   /** Whether it is the user's turn: Claude proposes something, something went wrong, or there is something new. */
@@ -59,29 +70,41 @@ export function next(
   recording: Recording | null = null,
 ): Next {
   if (isLive(recording) && recording.flight === f.id)
-    return { text: 'Recording now', page: '', turn: '', job: null, live: true };
+    return {
+      text: 'Recording now',
+      go: 'Go to the recording',
+      page: '',
+      turn: '',
+      job: null,
+      live: true,
+    };
   const job = jobs.findLast((j) => j.flight === f.id && j.kind !== 'chat') ?? null;
-  const is = (text: string, page: string, turn: Next['turn'], at: Job | null = null): Next => ({
-    text,
-    page,
-    turn,
-    job: at,
-  });
-  if (job && on(job)) return is(job.text || 'Waiting for its turn', PAGE[f.stage], '', job);
+  const is = (
+    text: string,
+    page: string,
+    turn: Next['turn'],
+    { at = null, go = GO[f.stage] }: { at?: Job | null; go?: string } = {},
+  ): Next => ({ text, go, page, turn, job: at });
+  if (job && on(job)) return is(job.text || 'Waiting for its turn', PAGE[f.stage], '', { at: job });
   if (job?.state === 'failed')
-    return is(FAILED[job.kind] ?? 'Something went wrong', PAGE[f.stage], 'wrong');
+    return is(FAILED[job.kind] ?? 'Something went wrong', PAGE[f.stage], 'wrong', {
+      go: 'See what went wrong',
+    });
   if (f.changes)
     return is(
       f.changes === 1 ? '1 change to look at' : `${f.changes} changes to look at`,
       '/cut',
       'pencil',
+      { go: 'Watch the cut' },
     );
-  if (f.fresh && f.stage === 'rendered') return is('A film is waiting', '/publish', 'new');
-  if (f.fresh) return is('A first cut is waiting', '/cut', 'new');
+  if (f.fresh && f.stage === 'rendered')
+    return is('A film is waiting', '/publish', 'new', { go: 'Watch the film' });
+  if (f.fresh) return is('A first cut is waiting', '/cut', 'new', { go: 'Watch the cut' });
   // Only a cut needs them: a film is posted without.
   if (f.freed && !['rendered', 'published'].includes(f.stage))
-    return is('Make its editing files again first', PAGE[f.stage], '');
-  if (f.held && f.stage === 'ready') return is('Claude did not start by itself', '', 'wrong');
+    return is('Make its editing files again first', PAGE[f.stage], '', { go: 'Open the flight' });
+  if (f.held && f.stage === 'ready')
+    return is('Claude did not start by itself', '', 'wrong', { go: 'See why' });
   return is(STAGE[f.stage], PAGE[f.stage], '');
 }
 

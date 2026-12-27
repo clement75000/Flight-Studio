@@ -38,7 +38,7 @@
 .app:has(> .at-side) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
 .app:has(> .at-side) > .bar {
   grid-column: 1 / -1;
@@ -49,6 +49,34 @@
   align-self: start;
   height: calc(100dvh - var(--bar));
   border-inline-start: 1px solid var(--edge);
+}
+/* What a page puts under both is as wide as the window: the panel ends where that starts. Nothing scrolls away
+   but the page itself, in its own place. */
+.under {
+  container: page / inline-size;
+  position: relative;
+  z-index: var(--layer-dock); /* what its keys open lies over the panel */
+  min-width: 0;
+}
+.under:empty {
+  display: none;
+}
+.app:has(> .at-side) > .under {
+  grid-column: 1 / -1;
+}
+.app:has(> .under:not(:empty)) {
+  height: 100dvh;
+}
+.app:has(> .under:not(:empty)) > .content {
+  --under-bar: 0px;
+  min-height: 0;
+  overflow: auto;
+}
+.app:has(> .under:not(:empty)) > .claude.at-side {
+  position: static;
+  align-self: stretch;
+  height: auto;
+  min-height: 0;
 }
 .claude.at-sheet {
   position: fixed;
@@ -371,6 +399,16 @@
   gap: var(--space-2);
   padding: var(--space-2) var(--space-4) var(--space-3);
   border-block-start: 1px solid var(--line);
+}
+/* In the cutting room the panel is lower: while changes wait there, the room is theirs. Chat has the box. */
+.app:has(> .under:not(:empty)) .claude-in:has(.proposed) > .chat-reply {
+  > :not(.chat-now, .trouble, .only-spoken) {
+    display: none;
+  }
+  &:not(:has(> .chat-now, > .trouble)) {
+    padding: 0;
+    border: 0;
+  }
 }
 .chat-reply form {
   display: grid;

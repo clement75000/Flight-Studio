@@ -173,6 +173,10 @@ export interface FlightSummary {
   readonly seconds: number;
   readonly stage: 'empty' | 'recorded' | 'ready' | 'cut' | 'rendered' | 'published';
   readonly poster: string | null;
+  /** The altitude over everything filmed, from 0 to 1, evenly apart; empty when it has no shape. */
+  readonly outline: readonly number[];
+  /** Tells one large picture from the next: 0 until it is made, null when there is nothing to make it from. */
+  readonly cover: number | null;
   readonly origin: string | null;
   /** Bytes of editing files that were removed and not made again; 0 is none. */
   readonly freed: number;

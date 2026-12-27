@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import { checkCut, type Cut, type FlightView } from '@flight-studio/core';
 import { usePanel } from '../chat/state';
 import { isOn, useAppState, useDo, useJob, useSeen } from '../shared/api';
 import { clock } from '../shared/format';
+import { useSlots } from '../shared/slots';
 import { errorText, Key, Trouble } from '../shared/ui';
 import { useMedia } from '../shared/use-media';
 import { AddRow, ClipRow } from './ClipRow';
@@ -132,6 +134,7 @@ function Room({ v, cut }: { v: FlightView; cut: Cut }) {
   });
   const { more, select, selected } = useEditor();
   const claude = usePanel(v.id);
+  const { under } = useSlots();
   // Beside a picture held back by the window's height there is room to spare: unasked, it opens only there.
   const spare = useMedia(
     claude.on
@@ -167,6 +170,18 @@ function Room({ v, cut }: { v: FlightView; cut: Cut }) {
   const raw = p.where.kind === 'raw';
   const open = (more ?? spare) && !after && !raw;
   const count = waiting?.proposal.ops.length ?? 0;
+  const timeline = (
+    <Timeline
+      v={v}
+      cut={film}
+      p={p}
+      e={e}
+      problems={after ? [] : problems}
+      changed={waiting?.changed[after ? 'after' : 'before'] ?? NONE}
+      help={help}
+      setHelp={setHelp}
+    />
+  );
   return (
     <div className="room">
       <NotSaved />
@@ -204,22 +219,16 @@ function Room({ v, cut }: { v: FlightView; cut: Cut }) {
               cut={cut}
               problems={problems}
               leftOut={p.placed.some((c) => c.id === selected && !c.parts.length)}
+              p={p}
+              say={e.say}
               move={e.move}
               remove={e.remove}
             />
           </div>
         )}
       </div>
-      <Timeline
-        v={v}
-        cut={film}
-        p={p}
-        e={e}
-        problems={after ? [] : problems}
-        changed={waiting?.changed[after ? 'after' : 'before'] ?? NONE}
-        help={help}
-        setHelp={setHelp}
-      />
+      {/* Where Claude has its place beside the page, the timeline goes on under both. */}
+      {claude.place === 'side' && under ? createPortal(timeline, under) : timeline}
       {count > 0 && !claude.on && (
         <div className="waiting">
           <strong className="grow">

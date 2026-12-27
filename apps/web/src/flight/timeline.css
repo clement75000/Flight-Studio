@@ -1,9 +1,20 @@
+/* The timeline is the flight itself: footage under its altitude, from one edge of the window to the other. */
 .timeline {
+  --sky: clamp(112px, 20dvh, 200px); /* what lies on the ground is a finger high */
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2);
 }
-/* Under the film: the keys that go through it, and what the strip below them is. */
+.under > .timeline {
+  padding-block: var(--space-2) env(safe-area-inset-bottom);
+}
+.under .timeline-keys {
+  padding-inline: var(--gutter-start) var(--gutter-end);
+}
+.room .track {
+  margin-inline: calc(-1 * var(--gutter-start)) calc(-1 * var(--gutter-end));
+}
+/* Over it: which one it shows, and the keys that go through the film. */
 .timeline-keys {
   display: flex;
   align-items: center;
@@ -12,24 +23,19 @@
 .timeline-keys .key {
   flex: none;
 }
-.timeline-head {
+.timeline-hint {
   flex: 1;
   min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 var(--space-3);
-  font-size: var(--text-s);
-}
-.timeline-head .small {
-  font-size: var(--text-s);
+  max-width: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .track {
-  overflow-x: auto;
+  overflow: auto hidden;
   scrollbar-width: thin;
   background: var(--well);
-  border-radius: var(--radius-s);
-  padding: 2px;
+  padding-inline: var(--space-3); /* for the handles of a short clip at either end */
 }
 .track-in {
   position: relative;
@@ -37,6 +43,7 @@
 }
 .track ol {
   display: flex;
+  height: var(--sky);
 }
 /* The time of the film over its clips: press or slide to go there. */
 .ruler {
@@ -91,7 +98,6 @@
 .clip {
   position: relative;
   flex: none;
-  padding-inline-end: 2px;
 }
 /* Not in the film, so it takes no room in it, but it can still be found. */
 .clip.left-out {
@@ -99,26 +105,51 @@
   min-width: var(--space-2);
   margin-inline: calc(var(--space-2) / -2);
 }
-.clip button {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  height: clamp(90px, 15dvh - 18px, 124px); /* the altitude goes first in a low window */
-  width: 100%;
-  background: var(--panel);
-  box-shadow: var(--hairline) var(--panel-edge);
-  text-align: start;
+.clip > button {
+  position: absolute;
+  inset: 0 1px 0 0;
   overflow: clip; /* not hidden: its name stays in sight while the track scrolls */
+  text-align: start;
+  background: var(--key);
 }
+/* The shape cuts off what is drawn around the button. */
+.clip:has(> button:focus-visible) {
+  outline: var(--ring);
+  outline-offset: -3px;
+  z-index: var(--layer-raised);
+}
+.frames {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--sky);
+  display: flex;
+}
+.frames i {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+}
+/* A slice shows the middle of its frame, where the aircraft is. */
+.frames b {
+  position: absolute;
+  inset-block: 0;
+  left: 50%;
+  translate: -50%;
+}
+/* On the ground part of its picture, which every clip has. */
 .clip-name {
+  position: absolute;
+  inset: auto 0 0;
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  height: 26px;
+  height: 24px;
   padding-inline: var(--space-2);
+  background: color-mix(in srgb, var(--caption) 80%, transparent);
+  color: var(--on-screen);
   font-size: var(--text-s);
   white-space: nowrap;
-  overflow: clip;
 }
 .clip-name > span {
   position: sticky;
@@ -134,8 +165,8 @@
 .clip.slim .clip-name > span {
   display: none;
 }
-.clip.slim {
-  padding-inline-end: 1px;
+.clip.slim .clip-name:not(:has(.sign, .lock)) {
+  display: none;
 }
 /* The chosen clip can be taken elsewhere. The page still scrolls up and down under a finger. */
 .clip .free {
@@ -166,36 +197,40 @@
 .lock {
   flex: none;
 }
-.thumbs {
-  display: flex;
-  height: 48px;
-  overflow: hidden;
-  background: var(--screen);
-}
-.thumbs i {
-  flex: none;
-  background-repeat: no-repeat;
-}
+/* The sound, over its name, when the film is looked at closely. */
 .waves {
+  position: absolute;
+  inset: auto 0 24px;
   display: flex;
   overflow: hidden;
+  background: color-mix(in srgb, var(--screen) 45%, transparent);
 }
 .wave {
   flex: none;
   height: 20px;
   background-repeat: no-repeat;
-  filter: var(--wave);
-  opacity: 0.55;
 }
-.clip .profile {
-  height: 30px;
+/* What is chosen has a bright edge, what Claude would change a yellow one. */
+.top-edge {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 4;
 }
-.clip.selected button {
-  background: var(--key-down);
-  box-shadow: inset 0 0 0 2px var(--accent);
+.pencil > .top-edge {
+  stroke: var(--pencil);
+  stroke-width: 6;
+  filter: drop-shadow(0 -1px 0 var(--pencil-line)) drop-shadow(0 1px 0 var(--pencil-line));
 }
-.clip.selected .thumbs {
-  margin-inline: 2px;
+.clip.selected .clip-name {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 650;
 }
 .clip.pencil .clip-name {
   background: var(--pencil);
@@ -203,13 +238,11 @@
   box-shadow: var(--hairline) var(--pencil-line);
   font-weight: 650;
 }
-.clip button:focus-visible {
-  outline-offset: -3px;
-}
 /* Time runs from left to right in every language, so what is placed by it uses left and right. */
 .grip {
   position: absolute;
-  inset-block: 0;
+  inset-block-end: 0;
+  z-index: var(--layer-raised);
   width: 14px;
   background: var(--ink);
   box-shadow: 0 0 0 1px var(--halo);
@@ -232,13 +265,12 @@
   border-radius: var(--radius-s) 0 0 var(--radius-s);
 }
 .grip.out {
-  right: 2px;
+  right: 1px;
   border-radius: 0 var(--radius-s) var(--radius-s) 0;
 }
 /* A short clip keeps its picture: its handles are beside it. */
 .slim .grip {
   width: 10px;
-  z-index: var(--layer-raised);
 }
 .slim .grip.in {
   left: -10px;
@@ -300,27 +332,10 @@
   white-space: nowrap;
 }
 
-/* As high as the window can spare. */
-.flight-strip.whole {
-  height: clamp(48px, 6dvh, 72px);
-  background: var(--unlit);
-}
-.flight-strip.whole:focus-within:not(:has(:focus-visible)) {
-  outline: none;
-}
-.whole .one-take {
-  position: absolute;
-  inset-block: 22px 0;
-}
-.whole .used {
-  position: absolute;
-  inset-block: 0;
-  background: var(--lit);
-  min-width: 2px;
-}
-.whole .profile polygon {
-  opacity: 0.55;
-  fill: var(--edge);
+/* The whole flight takes the same room: the names of its phases where the times of the film are. */
+.phases {
+  position: relative;
+  height: var(--target);
 }
 .phase {
   position: absolute;
@@ -328,6 +343,24 @@
   padding-inline-start: var(--space-1);
   font-size: var(--text-xs);
   pointer-events: none;
+}
+.phases .phase {
+  inset-block: 0;
+  border-inline-start: 1px solid var(--line);
+  white-space: nowrap;
+}
+.whole-picture {
+  position: relative;
+  height: var(--sky);
+}
+.unused {
+  position: absolute;
+  inset-block: 0;
+  background: color-mix(in srgb, var(--well) 76%, transparent);
+}
+.track-in:has(> .scrub:focus-visible) {
+  outline: var(--ring);
+  outline-offset: -3px;
 }
 .flag {
   position: absolute;
@@ -337,14 +370,16 @@
   translate: -50%;
   rotate: 45deg;
   background: var(--ink);
+  box-shadow: 0 0 0 1px var(--halo);
 }
 
 @container page (max-width: 840px) {
-  .timeline-keys .icon {
+  .timeline-keys .icon,
+  .timeline-hint {
     display: none;
   }
-  .timeline-head .quiet {
-    display: none;
+  .timeline-keys {
+    flex-wrap: wrap;
   }
 }
 @container page (max-width: 700px) {

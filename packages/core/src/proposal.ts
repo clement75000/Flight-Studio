@@ -158,14 +158,14 @@ export function reviewOps(
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-/** One step in plain words, for the list of proposed changes. */
-export function describeOp(cut: Cut, op: Op): string {
+/** One step in plain words, for the list of proposed changes. `called` names a clip without a title. */
+export function describeOp(cut: Cut, op: Op, called?: (clip: Clip) => string): string {
   const name = (id: string | null) => {
     if (id === null || id === 'intro') return 'the opening';
     if (id === 'outro') return 'the ending';
     const c = cut.clips.find((x) => x.id === id);
     return c
-      ? `“${c.title || c.phase || c.sub || `clip ${cut.clips.indexOf(c) + 1}`}”`
+      ? `“${c.title || called?.(c) || c.phase || c.sub || `clip ${cut.clips.indexOf(c) + 1}`}”`
       : 'a clip that is gone';
   };
   switch (op.op) {

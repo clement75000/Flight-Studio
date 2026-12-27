@@ -41,6 +41,12 @@ form {
   font-stretch: 85%;
   font-variant-numeric: tabular-nums;
 }
+/* Names: narrow and heavy, as the title of a film. Everything else is set at its normal width. */
+.display {
+  font-weight: 640;
+  font-stretch: 66%;
+  line-height: 1;
+}
 .only-spoken {
   position: absolute;
   width: 1px;

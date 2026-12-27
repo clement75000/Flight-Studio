@@ -5,13 +5,15 @@
   }
   .mini,
   .screen,
-  .thumbs,
+  .frames,
+  .flight-picture,
+  .top-edge,
   .sign,
   .key.main:enabled,
   a.key.main,
   .key.pencil:enabled,
   .key.record:enabled,
-  .clip.pencil .clip-name,
+  .clip-name,
   .camera .tabs button[aria-pressed='true'],
   .rec i,
   .needle,
@@ -19,13 +21,12 @@
   .grip,
   .flag,
   .spot,
-  .whole .used,
+  .unused,
   progress {
     forced-color-adjust: none;
   }
   .key,
   .panel,
-  .flights a,
   .modes label,
   .note,
   .post-list,

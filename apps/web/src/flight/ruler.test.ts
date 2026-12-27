@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { layout, type Cut, type FlightView } from '@flight-studio/core';
 import { nameIn } from './names';
-import { dropAt, keepInSight, moveEdge, moves, times } from './ruler';
+import { dropAt, keepInSight, moveEdge, moves, placesOf, times, unused, withSpace } from './ruler';
 
 const cut = (): Cut => ({
   intro: { seg: 'a', in: 10, out: 16, title: 'Lisbon' },
@@ -76,4 +76,33 @@ it('names a clip without words by its number, as Claude does', () => {
     'Clip 2',
     'Ending',
   ]);
+});
+
+describe('the whole flight', () => {
+  const v = {
+    takes: ['title', 'a'].map((seg) => ({ seg, seconds: 100 })),
+  } as unknown as FlightView;
+  it('is every take after the other, with what the film leaves out', () => {
+    expect(placesOf(v)).toMatchObject({ total: 200 });
+    expect(placesOf(v).takeAt(100)?.seg).toBe('a');
+    expect(unused(cut(), v)).toEqual([
+      [0, 100],
+      [116, 120],
+      [140, 150],
+      [160, 190],
+      [195, 200],
+    ]);
+  });
+  it('leaves out a clip of footage that is gone', () => {
+    const gone = { ...cut(), clips: [{ id: 'x', seg: 'gone', in: 0, out: 90 }] };
+    expect(unused(gone, v)[0]).toEqual([0, 110]);
+  });
+  it('writes only the names that have room', () => {
+    const all = [
+      { x: 0, text: 'Gate' },
+      { x: 20, text: 'Taxi' },
+      { x: 60, text: 'Climb' },
+    ];
+    expect(withSpace(all).map((k) => k.text)).toEqual(['Gate', 'Climb']);
+  });
 });

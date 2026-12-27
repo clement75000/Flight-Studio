@@ -7,7 +7,6 @@
    suite, panel, well      the page, a panel on it, and what is sunk into it (fields, bars, tracks)
    key, key-down           a button, and one that is pressed or pointed at
    picked                  the chosen one of a row: a tab, a page, a moment
-   lit, unlit              the parts of the flight that are in the film, and those that are not
    *-edge (of those)       a line around it: always around a panel, else only where the fills don't separate enough
    ink, quiet, on-ink      text, lesser text, and text on a surface filled with ink
    edge, line, focus       the border of a field, a faint line, the focus ring
@@ -28,8 +27,6 @@
   --key-edge: transparent;
   --picked: #424648;
   --picked-edge: transparent;
-  --lit: #5a5f61;
-  --unlit: #1e2021;
   --ink: #ecedeb;
   --on-ink: #1e2021;
   --quiet: #aeb3b4;
@@ -48,7 +45,6 @@
   --screen: #000000;
   --on-screen: #ecedeb;
   --caption: #1e2021;
-  --wave: none; /* the sound's picture is drawn in white */
 }
 
 /* For a dark room while flying: less light, softer white. */
@@ -63,8 +59,6 @@
   --key-edge: transparent;
   --picked: #262829;
   --picked-edge: transparent;
-  --lit: #393d3e;
-  --unlit: #090a0a;
   --ink: #c6c8c7;
   --on-ink: #111213;
   --quiet: #929798;
@@ -83,7 +77,6 @@
   --screen: #000000;
   --on-screen: #ecedeb;
   --caption: #1e2021;
-  --wave: none; /* the sound's picture is drawn in white */
 }
 
 /* For a bright room. The yellow stays yellow; its lines are darker to be seen. */
@@ -98,8 +91,6 @@
   --key-edge: transparent;
   --picked: #b9bdbe;
   --picked-edge: transparent;
-  --lit: #f5f6f6;
-  --unlit: #b0b4b5;
   --ink: #1e2021;
   --on-ink: #f5f6f6;
   --quiet: #474c4e;
@@ -118,7 +109,6 @@
   --screen: #000000;
   --on-screen: #ecedeb;
   --caption: #1e2021;
-  --wave: invert(1); /* the sound's picture is drawn in white */
 }
 
 /* Black and white, with an edge around everything. */
@@ -133,8 +123,6 @@
   --key-edge: #ffffff;
   --picked: #333333;
   --picked-edge: #ffffff;
-  --lit: #454545;
-  --unlit: #000000;
   --ink: #ffffff;
   --on-ink: #000000;
   --quiet: #e0e0e0;
@@ -153,7 +141,6 @@
   --screen: #000000;
   --on-screen: #ecedeb;
   --caption: #1e2021;
-  --wave: none; /* the sound's picture is drawn in white */
 }
 
 /* The coloured ones. Each is one hue in its surfaces and one accent, both far from yellow and red, which keep
@@ -171,8 +158,6 @@
   --key-edge: transparent;
   --picked: #2a3a58;
   --picked-edge: transparent;
-  --lit: #425475;
-  --unlit: #081122;
   --ink: #e8edf5;
   --on-ink: #081122;
   --quiet: #b0bbce;
@@ -191,7 +176,6 @@
   --screen: #000000;
   --on-screen: #ecedeb;
   --caption: #1e2021;
-  --wave: none; /* the sound's picture is drawn in white */
 }
 
 /* The turquoise grey that flight decks were painted in, because it rests the eyes. */
@@ -206,8 +190,6 @@
   --key-edge: transparent;
   --picked: #1f4144;
   --picked-edge: transparent;
-  --lit: #375b5f;
-  --unlit: #021517;
   --ink: #e4eff1;
   --on-ink: #021517;
   --quiet: #a5c1c4;
@@ -226,7 +208,6 @@
   --screen: #000000;
   --on-screen: #ecedeb;
   --caption: #1e2021;
-  --wave: none; /* the sound's picture is drawn in white */
 }
 
 /* A field at night, and the green lights of its centreline. */
@@ -241,8 +222,6 @@
   --key-edge: transparent;
   --picked: #2c4034;
   --picked-edge: transparent;
-  --lit: #445a4d;
-  --unlit: #09150e;
   --ink: #e7efea;
   --on-ink: #09150e;
   --quiet: #abc1b3;
@@ -261,7 +240,6 @@
   --screen: #000000;
   --on-screen: #ecedeb;
   --caption: #1e2021;
-  --wave: none; /* the sound's picture is drawn in white */
 }
 
 /* Violet, as the shadow of the earth climbs behind you. */
@@ -276,8 +254,6 @@
   --key-edge: transparent;
   --picked: #403353;
   --picked-edge: transparent;
-  --lit: #5a4c6f;
-  --unlit: #150d20;
   --ink: #eeebf4;
   --on-ink: #150d20;
   --quiet: #beb6cb;
@@ -296,7 +272,6 @@
   --screen: #000000;
   --on-screen: #ecedeb;
   --caption: #1e2021;
-  --wave: none; /* the sound's picture is drawn in white */
 }
 
 /* For a bright room: the haze under a clear sky, and the blue above it. */
@@ -311,8 +286,6 @@
   --key-edge: transparent;
   --picked: #a9c9e1;
   --picked-edge: transparent;
-  --lit: #f6fbfe;
-  --unlit: #9dc0d9;
   --ink: #0e212e;
   --on-ink: #f6fbfe;
   --quiet: #394d5c;
@@ -331,7 +304,6 @@
   --screen: #000000;
   --on-screen: #ecedeb;
   --caption: #1e2021;
-  --wave: invert(1); /* the sound's picture is drawn in white */
 }
 
 /* For a bright room too: mauve, before the sun is up. */
@@ -346,8 +318,6 @@
   --key-edge: transparent;
   --picked: #d0bcd4;
   --picked-edge: transparent;
-  --lit: #fcf9fc;
-  --unlit: #c7b2cc;
   --ink: #271a2a;
   --on-ink: #fcf9fc;
   --quiet: #534456;
@@ -366,7 +336,6 @@
   --screen: #000000;
   --on-screen: #ecedeb;
   --caption: #1e2021;
-  --wave: invert(1); /* the sound's picture is drawn in white */
 }
 
 /* A contrast theme of Windows replaces them all. The picture stays as it is. */
@@ -383,8 +352,6 @@
     --key-edge: ButtonText;
     --picked: Canvas;
     --picked-edge: Highlight;
-    --lit: color-mix(in srgb, CanvasText 25%, Canvas);
-    --unlit: Canvas;
     --ink: CanvasText;
     --on-ink: Canvas;
     --quiet: CanvasText;

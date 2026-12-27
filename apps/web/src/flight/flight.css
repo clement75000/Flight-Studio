@@ -8,6 +8,9 @@
   padding: 0 var(--gutter-end) calc(var(--space-6) + env(safe-area-inset-bottom))
     var(--gutter-start);
 }
+.flight:not(:has(> .flight-bar)) {
+  padding-block-start: var(--space-3);
+}
 .flight > * {
   min-width: 0;
 }
@@ -42,10 +45,44 @@ input.title:not([type]) {
   width: auto;
   min-width: 8em;
   max-width: 100%;
-  font-size: var(--text-xl);
-  font-weight: 650;
+  font-size: var(--text-2xl);
+  padding-block: 0;
   padding-inline-start: 0;
   text-overflow: ellipsis;
+}
+/* In the top bar it takes what the app's own parts leave, on their one line. */
+.bar-flight {
+  flex: 1;
+  min-width: 0;
+}
+.bar-flight .flight-bar {
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+.bar-flight h1 {
+  flex: 0 1 auto;
+}
+.bar-flight input.title:not([type]) {
+  min-width: 4em;
+}
+.bar-flight nav .icon {
+  display: none;
+}
+.bar-flight .cost {
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
+.bar.in-flight {
+  gap: var(--space-4);
+}
+/* While all is well its signs are enough there. */
+@media (max-width: 1700px) {
+  .in-flight .word.server-ok,
+  .in-flight .server-ok ~ .word {
+    display: none;
+  }
 }
 input.title:not([type]):focus {
   background: var(--well);

@@ -21,6 +21,7 @@
   --text-l: 1.125rem;
   --text-xl: 1.375rem;
   --text-2xl: 1.75rem;
+  --text-3xl: 2.5rem; /* the name of the flight that comes first */
 
   --target: 44px; /* the least a finger needs */
   --target-big: 64px; /* the keys used while flying */

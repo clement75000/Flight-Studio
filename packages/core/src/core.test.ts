@@ -320,6 +320,13 @@ describe('proposals', () => {
     expect(
       describeOp(cut(), { op: 'change', clip: 'c2', set: { in: 31, out: 51, title: '' }, why: '' }),
     ).toBe('“Off”: move its edges, no title');
+    expect(
+      describeOp(
+        cut(),
+        { op: 'remove', clip: cut().clips.find((c) => !c.title)?.id ?? '', why: '' },
+        () => 'Side arc',
+      ),
+    ).toBe('Remove “Side arc”');
     expect(describeOp(cut(), { op: 'remove', clip: 'q', why: '' })).toBe(
       'Remove a clip that is gone',
     );

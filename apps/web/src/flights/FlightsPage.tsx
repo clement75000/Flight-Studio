@@ -1,19 +1,21 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import type { LandingChoice } from '@flight-studio/core';
-import { ApiError, media, useAppState, useFlights } from '../shared/api';
+import type { FlightSummary, LandingChoice } from '@flight-studio/core';
+import { ApiError, coverUrl, media, useAppState, useFlights } from '../shared/api';
 import { day, minutes } from '../shared/format';
+import { skyline, withRoom } from '../shared/sky';
 import { errorText, Field, Key, Trouble } from '../shared/ui';
 import { useStorage } from '../storage/data';
 import { space } from '../storage/words';
 import { FolderGone, FolderSetup, useFolder } from './FolderSetup';
 import { OpenFootage } from './OpenFootage';
-import { found, isLive, sorted, type Listed } from './words';
+import { found, isLive, sorted, type Listed, type Next } from './words';
 import { Icon } from '../shared/Icon';
 
 /** From here on a list is too long to look through. */
 const MANY = 12;
 
+/** Every flight is a picture under its own altitude. The one that comes first fills the page. */
 export function FlightsPage() {
   const state = useAppState().data;
   const { data: flights, error, refetch, isFetching } = useFlights();
@@ -32,14 +34,22 @@ export function FlightsPage() {
   const { turn, going, done, empty } = sorted(list ?? [], state.jobs, state.recording);
   const none = flights?.length === 0;
   const many = (flights?.length ?? 0) > MANY;
-  const rest = [...going, ...done];
+  // What is being recorded has no picture yet: it leads only when there is nothing else.
+  const first = words
+    ? undefined
+    : [...turn, ...going, ...done].toSorted(
+        (a, b) => Number(Boolean(a.n.live)) - Number(Boolean(b.n.live)),
+      )[0];
+  const others = (l: readonly Listed[]) => l.filter((x) => x !== first);
+  // The large picture has the page's keys in its sky, unless there is a list to look through.
+  const plain = many || Boolean(words) || !first;
   const look = (text: string) => {
     setFind(text);
     setParams(text ? { find: text } : {}, { replace: true });
   };
   const keys = (
     <div className="row">
-      <Link className={`key ${opening ? '' : 'main'}`} to="/record">
+      <Link className={`key ${opening || first ? '' : 'main'}`} to="/record">
         <Icon name="record" />
         {isLive(state.recording) ? 'Go to the recording' : 'Record a flight'}
       </Link>
@@ -58,10 +68,14 @@ export function FlightsPage() {
   );
   return (
     <main className="page flights-page">
-      <div className="head">
-        <h1>Flights</h1>
-        {!none && keys}
-      </div>
+      {plain ? (
+        <div className="head">
+          <h1>Flights</h1>
+          {!none && keys}
+        </div>
+      ) : (
+        <h1 className="only-spoken">Flights</h1>
+      )}
       {opening && (
         <OpenFootage
           close={() => {
@@ -123,14 +137,18 @@ export function FlightsPage() {
           </p>
         </div>
       )}
-      <Group title="Waiting for you" list={turn} />
+      {first && <First {...first}>{!plain && keys}</First>}
+      <Group title="Waiting for you" list={others(turn)} />
       {many ? (
         <>
-          <Group title="To go on with" list={going} />
-          <Group title="Finished" list={done} />
+          <Group title="To go on with" list={others(going)} />
+          <Group title="Finished" list={others(done)} />
         </>
       ) : (
-        <Group title="Your flights" list={rest} />
+        <Group
+          title={first ? 'Other flights' : 'Your flights'}
+          list={others([...going, ...done])}
+        />
       )}
       {empty.length > 0 && (
         <details open={words ? true : undefined}>
@@ -204,59 +222,110 @@ const Group = ({ title, list }: { title: string; list: readonly Listed[] }) =>
     </section>
   );
 
-const Flight = ({ f, n }: Listed) => (
-  <li>
-    <Link to={n.live ? '/record' : `/flight/${encodeURIComponent(f.id)}${n.page}`}>
-      {f.poster ? (
-        <Poster key={f.poster} src={media(f.id, f.poster)} />
-      ) : (
-        <span className="no-poster">No picture yet</span>
-      )}
-      <span className="flight-words">
-        <strong>{f.title}</strong>
-        <span className="quiet">
-          {day(f.at)}
-          {f.seconds > 0 && `, ${minutes(f.seconds)}`}
-        </span>
-        <span className={`next ${n.turn}`}>
-          {n.turn === 'wrong' && (
-            <span className="sign" aria-hidden="true">
-              !
-            </span>
-          )}
-          {n.live ? (
-            <span className="rec">
-              <i aria-hidden="true" />
-              {n.text}
-            </span>
-          ) : (
-            <span>{n.text}</span>
-          )}
-        </span>
-        {n.job && (
-          <progress
-            aria-label={n.text}
-            {...(n.job.progress === null ? {} : { value: n.job.progress })}
-          />
-        )}
-      </span>
-    </Link>
-  </li>
+const to = ({ f, n }: Listed) =>
+  n.live ? '/record' : `/flight/${encodeURIComponent(f.id)}${n.page}`;
+const filmed = (f: FlightSummary) =>
+  `${day(f.at)}${f.seconds > 0 ? `, ${minutes(f.seconds)}` : ''}`;
+
+/** The large one: its words are in the sky before the climb. */
+const First = ({ f, n, children }: Listed & { children: ReactNode }) => (
+  <section
+    className="hero"
+    aria-label={f.title}
+    style={
+      {
+        '--shape': skyline(withRoom(f.outline)),
+        '--shape-low': skyline(f.outline, 0.45),
+      } as CSSProperties
+    }
+  >
+    <Picture
+      key={f.cover}
+      src={f.cover === null ? null : coverUrl(f)}
+      until={f.poster && media(f.id, f.poster)}
+    />
+    <div className="hero-words">
+      <h2 className={`display ${f.title.length > 24 ? 'long' : ''}`}>{f.title}</h2>
+      <p>{filmed(f)}</p>
+      <NextWords n={n} />
+      <Link className="key main" aria-label={`${n.go}: ${f.title}`} to={to({ f, n })}>
+        {n.go}
+      </Link>
+    </div>
+    {children}
+  </section>
 );
 
-/** A picture that can't be read leaves its place, not a broken one. */
-function Poster({ src }: { src: string }) {
+const Flight = ({ f, n }: Listed) => {
+  // The large picture of one that never led the page is not made yet: its small one is there.
+  const src = f.cover ? coverUrl(f) : f.poster && media(f.id, f.poster);
+  return (
+    <li>
+      <Link to={to({ f, n })}>
+        <Picture key={src} src={src} shape={skyline(f.outline, 0.34)} />
+        <span className="flight-words">
+          <strong className="display">{f.title}</strong>
+          <span className="quiet">{filmed(f)}</span>
+          <NextWords n={n} />
+        </span>
+      </Link>
+    </li>
+  );
+};
+
+const NextWords = ({ n }: { n: Next }) => (
+  <>
+    <span className={`next ${n.turn}`}>
+      {n.turn === 'wrong' && (
+        <span className="sign" aria-hidden="true">
+          !
+        </span>
+      )}
+      {n.live ? (
+        <span className="rec">
+          <i aria-hidden="true" />
+          {n.text}
+        </span>
+      ) : (
+        <span>{n.text}</span>
+      )}
+    </span>
+    {n.job && (
+      <progress
+        aria-label={n.text}
+        {...(n.job.progress === null ? {} : { value: n.job.progress })}
+      />
+    )}
+  </>
+);
+
+/** A picture under the flight's altitude. One that is not there, or can't be read, leaves its shape. */
+function Picture({
+  src,
+  shape,
+  until,
+}: {
+  src: string | null;
+  shape?: string;
+  /** Shown while the picture itself is on its way: the first time, it is still to be made. */
+  until?: string | null;
+}) {
   const [lost, setLost] = useState(false);
-  return lost ? (
-    <span className="no-poster">No picture</span>
-  ) : (
-    <img
-      src={src}
-      alt=""
-      loading="lazy"
-      onError={() => {
-        setLost(true);
-      }}
-    />
+  return (
+    <span className="flight-picture" style={shape ? { clipPath: shape } : undefined}>
+      {src && !lost ? (
+        <img
+          src={src}
+          alt=""
+          loading="lazy"
+          style={until ? { backgroundImage: `url("${until}")` } : undefined}
+          onError={() => {
+            setLost(true);
+          }}
+        />
+      ) : (
+        <span className="no-poster">{src ? 'No picture' : 'No picture yet'}</span>
+      )}
+    </span>
   );
 }

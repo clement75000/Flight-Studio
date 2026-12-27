@@ -71,27 +71,30 @@
 ## Design direction
 
 - **Idea.** Colour-grading rooms are painted neutral grey so the picture is judged correctly. By default the interface does the same: neutral greys, and the footage is the only colourful thing on screen.
-- **Signature element: the flight is the timeline.** The altitude profile runs under the clips, so climb, cruise and descent are visible at a glance, and gaps show what was cut out.
+- **Signature element: the flight is the shape.** A flight's altitude over time is the top edge of its picture ([0024](adr/0024-shape-of-the-flight.md)). On Flights the first flight fills the page under its own climb, cruise and descent, with its name and next step in the sky before the climb. In the cutting room every clip is a slice of footage as high as the aircraft was, from one edge of the window to the other. The whole flight is its second view, where what the film leaves out is dim.
 - **Palette.** Suite `#2B2D2F`, Panel `#383B3D`, Well `#1E2021`, Ink `#ECEDEB`, Quiet `#AEB3B4`. **Grease-pencil yellow `#F2C230`** only for Claude's proposals; **red `#E5484D`** only for recording. Contrast is tested.
 - **Themes.** Suite is the default. Night, Light and High contrast are neutral too; System follows the device. Blue hour, Cockpit, Taxiway, Dusk, Sky and Dawn are coloured: one hue and one accent each, never near yellow or red ([0020](adr/0020-coloured-themes.md)). The picture stays on black in all of them. The choice is kept per device.
 - **Layers.** The bar, the flight's own bar, the page and its panels each have their tone and an edge. Pages are a filled key in the bar, parts of a page are underlined tabs, and what filters is one sunk key with several positions.
 - **Room.** A page is as wide as the window. Its panels go side by side as room allows; lines of words stay under 70 characters.
 - **Icons.** One set of line drawings, always with words, on what is pressed or gone to. Where room is short the words stay and the icon goes.
-- **Type.** Archivo (OFL) alone: normal width for text, semi-condensed with tabular figures for times.
+- **Type.** Archivo (OFL) alone: large and narrow for the name of a flight, normal width for text, semi-condensed with tabular figures for times.
 - **Tabs, not long pages.** Separate subjects of a page (Settings, Usage, Charts, Sound, Shorts, what to choose before posting) are tabs, and the open one is in the address. A tab with something that needs the user says so.
 - **Words.** Plain and sentence case: "Make a first cut", "Give the view back".
 
 ```
-Flights / Lisbon to Madeira        Record  Log  [Cut]  Publish           $ used
+Flights  Lisbon to Madeira  Log Charts [Cut] Sound Shorts Publish     $ used
 +--------------------------------------------+-----------------------------+
 |                                            | [2 changes]  Chat  Earlier  |
 |               picture                      | [x] shorter taxi     Show   |
 |                                            | [x] a title          Show   |
-| Play 0:03   [Before|After]           Undo  | [Accept 2]  [Reject all]    |
-| Rotation  -1s 0:42 1:10 +1s  [Edit clip]   |                             |
-| [gate][taxi][ takeoff ][ climb ][ land ]   | Tell Claude what to change  |
-| ____________/~~~~~~~~~~~~~~\_____________  | [                ]  [Send]  |
+| Play 0:03   [Before|After]     Split Undo  |                             |
+| Rotation  -1s 0:42 1:10 +1s  [Edit clip]   | [Accept 2]  [Reject all]    |
 +--------------------------------------------+-----------------------------+
+| [The film|Whole flight]            Previous  Next  Zoom  Shortcuts       |
+| 0:00      0:30      1:00      1:30      2:00      2:30      3:00         |
+|                       ____/~~~~~~~~~~~~~~~~\____                         |
+| [gate][taxi][takeoff ][ climb  ][ cruise ][descent ][ land ]             |
++--------------------------------------------------------------------------+
 ```
 
 Record is usable at arm's length: 44 px minimum targets, 64 px for Stop and Mark. The editor is fully keyboard-driven (J/K/L, I/O, split, undo) and respects reduced motion. On phones, Record, Log and Publish work; Cut is view-only. While recording, a paired device keeps its screen on.

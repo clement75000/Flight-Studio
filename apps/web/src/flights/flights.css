@@ -1,46 +1,113 @@
+/* The first flight touches the window's edges: only words keep to the gutters. */
+.flights-page {
+  --hero: clamp(500px, min(44cqi, 100dvh - 300px), 1000px);
+}
+.flights-page:has(> h1.only-spoken + .hero) {
+  padding-block-start: 0;
+}
+
+/* A flight's picture under its own altitude. What is not known yet is a dark shape of the same kind. */
+.flight-picture {
+  display: grid;
+  overflow: hidden;
+  background: var(--well);
+}
+.flight-picture > * {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+  background-size: cover;
+}
+.no-poster {
+  display: grid;
+  place-items: end center;
+  padding-block-end: var(--space-3);
+  color: var(--quiet);
+  font-size: var(--text-s);
+}
+
+.hero {
+  position: relative;
+  container-type: size;
+  height: var(--hero);
+  margin-inline: calc(-1 * var(--gutter-start)) calc(-1 * var(--gutter-end));
+}
+.hero .flight-picture {
+  position: absolute;
+  inset: 0;
+  clip-path: var(--shape);
+}
+.hero-words {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  max-width: 28cqw;
+  padding: 4cqh 0 0 var(--gutter-start);
+}
+.hero-words h2 {
+  max-width: 100%;
+  font-size: max(var(--text-3xl), 15.4cqh);
+  line-height: 0.9;
+  overflow-wrap: anywhere;
+}
+.hero-words h2.long {
+  font-size: max(var(--text-2xl), 10cqh);
+}
+.hero-words p {
+  font-size: var(--text-l);
+}
+/* The picture leads to the same place. */
+.hero-words .key::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 100cqw;
+  height: 100cqh;
+}
+.hero-words progress {
+  max-width: 240px;
+}
+.hero > .row {
+  position: absolute;
+  z-index: var(--layer-raised);
+  inset-block-start: 4cqh;
+  inset-inline-end: var(--gutter-end);
+}
+
 .flights {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(230px, 17cqi, 340px)), 1fr));
-  gap: var(--space-5);
+  gap: var(--space-6);
 }
 .flights a {
   display: flex;
   flex-direction: column;
+  gap: var(--space-2);
   height: 100%;
   text-decoration: none;
-  background: var(--panel);
-  box-shadow: 0 0 0 1px var(--panel-edge);
-  border-radius: var(--radius-m);
 }
-.flights img,
-.no-poster {
-  width: 100%;
+.flights .flight-picture {
   aspect-ratio: 16 / 9;
-  object-fit: cover;
-  background: var(--well);
-  border-radius: var(--radius-m) var(--radius-m) 0 0;
-}
-.no-poster {
-  display: grid;
-  place-items: center;
-  color: var(--quiet);
-  font-size: var(--text-s);
 }
 .flight-words {
   display: flex;
   flex: 1;
   flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
   min-width: 0;
-  padding: var(--space-3) var(--space-4);
 }
 .flights strong {
-  font-size: var(--text-l);
-  line-height: 1.3;
+  font-size: var(--text-xl);
+  line-height: 1.1;
   overflow-wrap: anywhere;
 }
 @media (hover: hover) {
-  .flights a:hover {
-    box-shadow: 0 0 0 2px var(--accent);
+  .flights a:hover strong {
+    text-decoration: underline;
   }
 }
 /* What comes next. When it is the user's turn it stands out, and only what Claude proposes is yellow. */
@@ -48,8 +115,6 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin-block-start: auto;
-  padding-block-start: var(--space-2);
 }
 .next:is(.pencil, .new, .wrong) {
   font-weight: 650;
@@ -61,30 +126,61 @@
   color: var(--on-pencil);
   box-shadow: var(--hairline) var(--pencil-line);
 }
+/* Too narrow for words in the sky: they go over the picture, which keeps the flight's true shape. */
+@container page (max-width: 840px) {
+  .hero {
+    container-type: inline-size;
+    height: auto;
+    display: flex;
+    flex-direction: column;
+  }
+  .hero-words {
+    order: -1;
+    max-width: none;
+    padding: var(--space-4) var(--gutter-end) var(--space-3) var(--gutter-start);
+  }
+  .hero-words h2 {
+    font-size: max(var(--text-3xl), 10cqw);
+  }
+  .hero-words h2.long {
+    font-size: max(var(--text-2xl), 7cqw);
+  }
+  .hero-words .key::after {
+    content: none;
+  }
+  .hero .flight-picture {
+    position: static;
+    height: 58cqw;
+    clip-path: var(--shape-low);
+  }
+  .hero > .row {
+    position: static;
+    padding: var(--space-4) var(--gutter-end) 0 var(--gutter-start);
+  }
+}
 /* On a phone a flight is a line: more of them in sight, to find one. */
 @container page (max-width: 700px) {
   .flights {
-    gap: var(--space-3);
+    gap: var(--space-4);
   }
   .flights a {
     flex-direction: row;
-    padding: var(--space-3);
     gap: var(--space-3);
   }
-  .flights :is(img, .no-poster) {
+  .flights .flight-picture {
     flex: none;
     align-self: flex-start;
     width: 36%;
-    border-radius: var(--radius-s);
   }
-  .flight-words {
-    padding: 0;
+  .flights .no-poster {
+    font-size: var(--text-xs);
+    padding-block-end: var(--space-1);
   }
   .flights-page > .head .key {
     padding-inline: var(--space-2);
   }
   .flights strong {
-    font-size: var(--text-m);
+    font-size: var(--text-l);
   }
   .flight-words > .quiet {
     font-size: var(--text-s);

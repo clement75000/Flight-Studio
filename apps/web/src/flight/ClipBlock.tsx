@@ -1,11 +1,12 @@
-import { memo, useRef, useState, type PointerEvent } from 'react';
-import { takeTime, THUMB, type FlightView, type Placed } from '@flight-studio/core';
+import { memo, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { takeTime, type FlightView, type Placed } from '@flight-studio/core';
 import { media } from '../shared/api';
 import { clock } from '../shared/format';
-import { Profile } from '../shared/Profile';
+import { topOf } from '../shared/sky';
+import { Frames } from './Frames';
+import { BASE, type Heights } from './heights';
 import type { EdgeName } from './ruler';
 
-const TILE = { w: 85, h: 48 };
 /** Narrower than this, a name is only a letter or two; the handles then go beside the clip, not over it. */
 const NARROW = 56;
 /** How far a press moves before it is a drag. */
@@ -24,13 +25,16 @@ export interface ClipActions {
   readonly rest: () => void;
 }
 
-/** One clip: its name, its pictures, its sound and the altitude flown. Drawn again only when it changes. */
+/** One clip: its pictures up to the altitude flown, its name and, looked at closely, its sound. Drawn again only
+    when it changes. */
 export const ClipBlock = memo(function ClipBlock({
   v,
   c,
   name,
   pps,
-  top,
+  high,
+  heights,
+  sound,
   selected,
   pencil,
   watching,
@@ -42,7 +46,10 @@ export const ClipBlock = memo(function ClipBlock({
   c: Placed;
   name: string;
   pps: number;
-  top: number;
+  /** The height of the timeline, for a clip at the top of the flight. */
+  high: number;
+  heights: Heights;
+  sound: boolean;
   selected: boolean;
   pencil: boolean;
   watching: boolean;
@@ -55,23 +62,19 @@ export const ClipBlock = memo(function ClipBlock({
   const take = v.takes.find((t) => t.seg === c.clip.seg);
   const w = (c.to - c.from) * pps;
   const speed = typeof c.clip['speed'] === 'number' ? c.clip['speed'] : 1;
-  const points = v.profile.filter((x) => x.seg === c.clip.seg);
+  const line = useMemo(
+    () => heights.over(c.clip.seg, c.clip.in, c.clip.out, w > 40 ? 9 : 2),
+    [heights, c.clip.seg, c.clip.in, c.clip.out, w],
+  );
+  const top = topOf(Math.max(...line), BASE);
   const locked = v.best.find(
     (b) => b.seg === c.clip.seg && b.t0 >= c.clip.in - 1 && b.t1 <= c.clip.out + 1,
   );
   const free = selected && !watching && c.id !== 'intro' && c.id !== 'outro';
-  const every = take?.thumbs?.every ?? 1;
-  const tiles = take?.thumbs
-    ? Array.from({ length: Math.min(80, Math.ceil(w / TILE.w)) }, (_, i) =>
-        Math.min(
-          (take.thumbs?.count ?? 1) - 1,
-          Math.floor(takeTime(c, c.from + ((i + 0.5) * TILE.w) / pps) / every),
-        ),
-      )
-    : [];
   const handle = (edge: EdgeName) => ({
     className: `grip ${edge}`,
     'aria-hidden': true,
+    style: { top: `${topOf((edge === 'in' ? line[0] : line.at(-1)) ?? 0, BASE)}%` },
     onPointerDown: (e: PointerEvent) => {
       e.stopPropagation();
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -110,6 +113,7 @@ export const ClipBlock = memo(function ClipBlock({
         // One stop for Tab: the arrow keys go from clip to clip.
         tabIndex={selected ? 0 : -1}
         title={name}
+        style={{ top: `${top}%`, clipPath: sliceOf(line, top) }}
         onClick={() => {
           if (!press.current?.moved) on.choose(c.id);
           press.current = null;
@@ -133,41 +137,42 @@ export const ClipBlock = memo(function ClipBlock({
         }}
         aria-label={`${name}, ${clock(c.from)} to ${clock(c.to)}${locked ? ', holds a shot you set up' : ''}${c.parts.length ? '' : ', left out of the film'}${problem ? ', has a problem' : ''}${pencil ? (watching ? ', changed by Claude' : ', Claude proposes a change') : ''}`}
       >
+        <Frames
+          flight={v.id}
+          w={w}
+          h={high}
+          at={(x) => ({ take, t: takeTime(c, c.from + x * (c.to - c.from)) })}
+        />
+        {sound && (
+          <span className="waves">
+            {c.parts.map((x) => (
+              <span
+                key={x.in}
+                className="wave"
+                style={{
+                  width: (x.to - x.from) * pps,
+                  backgroundImage: `url("${media(v.id, `studio/takes/${c.clip.seg}.wave.png`)}")`,
+                  backgroundSize: `${((take?.seconds ?? 0) / speed) * pps}px 100%`,
+                  backgroundPosition: `-${(x.in / speed) * pps}px 0`,
+                }}
+              />
+            ))}
+          </span>
+        )}
         <span className="clip-name">
           {problem && <b className="sign">!</b>}
           {locked && <Lock />}
           <span>{name}</span>
         </span>
-        <span className="thumbs">
-          {tiles.map((n, i) => (
-            <i
-              key={i}
-              style={{
-                width: TILE.w,
-                height: TILE.h,
-                backgroundImage: `url("${media(v.id, `studio/takes/${c.clip.seg}.thumbs.jpg`)}")`,
-                backgroundSize: `${THUMB.columns * TILE.w}px auto`,
-                backgroundPosition: `-${(n % THUMB.columns) * TILE.w}px -${Math.floor(n / THUMB.columns) * TILE.h}px`,
-              }}
-            />
-          ))}
-        </span>
-        <span className="waves">
-          {c.parts.map((x) => (
-            <span
-              key={x.in}
-              className="wave"
-              style={{
-                width: (x.to - x.from) * pps,
-                backgroundImage: `url("${media(v.id, `studio/takes/${c.clip.seg}.wave.png`)}")`,
-                backgroundSize: `${((take?.seconds ?? 0) / speed) * pps}px 100%`,
-                backgroundPosition: `-${(x.in / speed) * pps}px 0`,
-              }}
-            />
-          ))}
-        </span>
-        <Profile points={points} from={c.clip.in} to={c.clip.out} top={top} />
       </button>
+      {(selected || pencil) && (
+        <svg className="top-edge" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+          <polyline
+            points={line.map((y, i) => `${across(line, i)},${topOf(y, BASE)}`).join(' ')}
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+      )}
       {free && (
         <>
           <span {...handle('in')} />
@@ -182,6 +187,14 @@ export const ClipBlock = memo(function ClipBlock({
     </li>
   );
 });
+const across = (line: readonly number[], i: number) => (i / (line.length - 1)) * 100;
+/** The button is no higher than its clip, so its middle can always be pressed; this is the slope on its top. */
+function sliceOf(line: readonly number[], top: number): string {
+  const edge = line.map(
+    (y, i) => `${across(line, i)}% ${((topOf(y, BASE) - top) / (1 - top / 100)).toFixed(1)}%`,
+  );
+  return `polygon(${edge.join(', ')}, 100% 100%, 0% 100%)`;
+}
 const Lock = () => (
   <svg className="lock" viewBox="0 0 12 14" width="10" height="12" aria-hidden="true">
     <path

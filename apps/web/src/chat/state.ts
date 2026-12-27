@@ -2,6 +2,7 @@ import { useLocation } from 'react-router';
 import { z } from 'zod';
 import { create } from 'zustand';
 import type { FlightView } from '@flight-studio/core';
+import { useFlight } from '../shared/api';
 import { useMedia, useWide } from '../shared/use-media';
 import { NEXT } from './names';
 
@@ -13,7 +14,7 @@ export type Part = 'waits' | 'talk' | 'earlier' | 'again';
 
 const FILE = 'flight-studio-claude';
 const keptSchema = z.object({
-  /** Beside the page it stays as it was left. Under or over it, it opens only when asked. */
+  /** Beside a page it stays as it was left, but on the log and the publish page. Elsewhere it opens when asked. */
   open: z.boolean().default(true),
   side: z.number().default(380),
   /** 0 until the user chooses: as high as the cutting room's keys leave. */
@@ -44,6 +45,8 @@ export const clamp = (place: Place, n: number): number => {
 interface Claude extends Kept {
   /** The flight it was opened on, where it doesn't stay open by itself. */
   readonly over: string;
+  /** What waited when it was hidden on the log or the publish page: the same thing doesn't open it again. */
+  readonly hidden: string;
   /** The conversation on show, by flight; '' is a new one. Not there: the newest. */
   readonly here: Readonly<Record<string, string>>;
   /** What was chosen, and what waited then: something new that waits is shown first. */
@@ -54,7 +57,7 @@ interface Claude extends Kept {
   readonly rejected: Readonly<Record<string, number>>;
   resize: (place: Place, size: number) => void;
   setOpen: (open: boolean) => void;
-  setOver: (flight: string) => void;
+  setOver: (flight: string, hidden?: string) => void;
   turnTo: (name: Part, of: string) => void;
   talk: (flight: string, chat: string) => void;
   draft: (of: string, text: string) => void;
@@ -73,6 +76,7 @@ export const useClaude = create<Claude>((set, get) => {
   return {
     ...read(),
     over: '',
+    hidden: '',
     here: {},
     part: null,
     drafts: {},
@@ -83,8 +87,8 @@ export const useClaude = create<Claude>((set, get) => {
     setOpen: (open) => {
       keep({ open });
     },
-    setOver: (over) => {
-      set({ over });
+    setOver: (over, hidden = get().hidden) => {
+      set({ over, hidden });
     },
     turnTo: (name, of) => {
       set({ part: { name, of } });
@@ -101,23 +105,29 @@ export const useClaude = create<Claude>((set, get) => {
   };
 });
 
-/** Where the panel is, and whether it is on the page: beside it only when both fit, over it on a narrow screen. */
+/** Where the panel is, and whether it is on the page: beside it only when both fit, over it on a narrow screen.
+    The log and the publish page keep their room for the picture until something waits for an answer. */
 export function usePanel(flight: string | null) {
-  const { open, over, setOpen, setOver } = useClaude();
+  const { open, over, hidden, setOpen, setOver } = useClaude();
   const { pathname } = useLocation();
   const wide = useWide();
   const narrow = useMedia('(max-width: 700px)');
   const low = useMedia('(max-height: 700px)');
   const place: Place | 'sheet' = wide ? 'side' : narrow || low ? 'sheet' : 'bottom';
   // Flying and choosing what to film need the whole page.
-  const stays = wide && flight !== null && flight !== NEXT && !pathname.startsWith('/record');
-  const on = flight !== null && (stays ? open : over === flight);
+  const beside = wide && flight !== null && flight !== NEXT && !pathname.startsWith('/record');
+  const stays = beside && !/^\/flight\/[^/]+(\/publish)?\/?$/.test(pathname);
+  const { data: v } = useFlight(flight ?? '', beside);
+  const key = waitKey(flight ?? '', v);
+  const calls = beside && Boolean(v?.proposal ?? v?.styleOffer) && hidden !== key;
+  const on = flight !== null && (stays ? open : over === flight || calls);
   return {
     place,
     on,
     show: (yes: boolean) => {
       if (stays) setOpen(yes);
-      else setOver(yes && flight !== null ? flight : '');
+      else if (yes) setOver(flight ?? '');
+      else setOver('', key);
     },
   };
 }

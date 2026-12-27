@@ -13,7 +13,7 @@ const MODES: { id: DirectorMode; name: string; text: string }[] = [
   {
     id: 'auto',
     name: 'Auto',
-    text: 'It plays shots by itself, only when parked with the brake set, or above 1,500 ft with the autopilot on.',
+    text: 'It plays shots by itself, only when parked with the brake set, or 1,500 ft above the ground with the autopilot on.',
   },
 ];
 const refresh = () => queries.invalidateQueries({ queryKey: keys.state });

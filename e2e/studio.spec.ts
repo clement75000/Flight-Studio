@@ -305,6 +305,9 @@ test('from the first start to the publish kit', async ({ page }) => {
   await page.getByRole('button', { name: 'Footage to: one second earlier' }).click();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   await shot(page, '06-cut');
+  // The user chooses what stands for the flight.
+  await page.getByRole('button', { name: 'Use this picture on Flights' }).click();
+  await expect(page.getByText('This picture now stands for the flight')).toBeVisible();
   await page.getByRole('button', { name: 'Edit clip' }).click();
   await expect(page.getByText('The first big moment of the flight.')).toBeHidden();
   await page.getByRole('button', { name: 'Edit clip' }).click();
@@ -349,7 +352,9 @@ test('from the first start to the publish kit', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Ask for this' })).toBeVisible();
 
   // Raw footage, added to the film.
+  await page.getByRole('button', { name: 'Whole flight' }).click();
   await page.getByLabel('Look through the whole flight').fill('1');
+  await shot(page, '08a-whole-flight');
   await page.getByRole('button', { name: 'Add this clip' }).click();
   await expect(clips).toHaveCount(6);
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
@@ -580,6 +585,10 @@ test('from the first start to the publish kit', async ({ page }) => {
   await expect(page.getByText('Island approach is kept.')).toBeVisible();
   await page.getByRole('link', { name: 'Flights' }).click();
   await expect(page.getByText('Publish kit ready')).toBeVisible();
+  // Its large picture is made now that it is asked for.
+  await expect
+    .poll(() => page.locator('.hero img').evaluate((e) => (e as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(400);
   await shot(page, '10-flights');
   await page.getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();

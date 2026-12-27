@@ -114,6 +114,9 @@ export const useAppState = () => useQuery({ queryKey: keys.state, queryFn: getSt
 export const useOnPc = () => useAppState().data?.onPc ?? true;
 export const useFlights = () =>
   useQuery({ queryKey: keys.flights, queryFn: () => call<FlightSummary[]>('GET', '/api/flights') });
+/** The large picture of a flight. The number changes with the picture, so a new one is loaded. */
+export const coverUrl = (f: Pick<FlightSummary, 'id' | 'cover'>) =>
+  `${flightUrl(f.id)}/cover?v=${f.cover ?? 0}`;
 export const useFlight = (id: string, enabled = true) =>
   useQuery({
     queryKey: keys.flight(id),

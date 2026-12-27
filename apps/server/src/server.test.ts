@@ -140,6 +140,19 @@ it('never writes over footage when two files have the same take name, and copies
   const { id } = (await s.call<{ id: string }>('POST', '/api/open', { path: dir, takes })).body;
   const v = await s.ready(id);
   expect(v.takes).toHaveLength(2);
+  // Its large picture is made when it is asked for, and at once when the user chooses another frame.
+  const picture = join(v.folder, 'studio', 'cover.jpg');
+  const get = () => s.call('GET', `/api/flights/${id}/cover`);
+  expect(v.cover).toBe(0);
+  expect(await get()).toMatchObject({ status: 200, type: 'image/jpeg' });
+  expect((await s.view(id)).cover).toBeGreaterThan(0);
+  const choose = (cover: object) => s.call('PATCH', `/api/flights/${id}`, { cover });
+  const first = readFileSync(picture);
+  expect((await choose({ seg: 'gone', at: 0 })).status).toBe(400);
+  expect(readFileSync(picture)).toEqual(first);
+  // Each take is one colour, so a frame of the other one is another picture.
+  expect((await choose({ seg: v.takes[1]?.seg, at: 0.1 })).status).toBe(200);
+  expect(readFileSync(picture)).not.toEqual(first);
   expect(['my flight.mp4', 'my-flight.mp4'].map((n) => readFileSync(join(dir, n)))).toEqual(before);
 
   // An editing copy cut short, and a file still on another disk: both are made good by the next try.

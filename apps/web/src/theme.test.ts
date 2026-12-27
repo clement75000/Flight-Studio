@@ -39,7 +39,7 @@ const contrast = (a: string, b: string) => {
 
 /** What is written on what (4.5:1), and what must be seen against what (3:1). */
 const TEXT: Record<string, string[]> = {
-  ink: ['suite', 'panel', 'well', 'key', 'key-down', 'picked', 'lit', 'unlit'],
+  ink: ['suite', 'panel', 'well', 'key', 'key-down', 'picked'],
   quiet: ['suite', 'panel', 'well', 'picked'],
   'on-ink': ['ink'],
   'on-accent': ['accent'],

@@ -9,6 +9,8 @@ const flight = (o: Partial<FlightSummary> = {}): FlightSummary => ({
   seconds: 60,
   stage: 'cut',
   poster: null,
+  outline: [],
+  cover: null,
   origin: null,
   freed: 0,
   landing: [],
@@ -33,6 +35,7 @@ describe('what comes next for a flight', () => {
   it('says what waits for the user before what is only true', () => {
     expect(next(flight({ changes: 2, fresh: true }), [])).toMatchObject({
       text: '2 changes to look at',
+      go: 'Watch the cut',
       page: '/cut',
       turn: 'pencil',
     });
