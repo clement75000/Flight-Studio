@@ -99,14 +99,71 @@ export function detectPhases(samples: readonly Sample[]): PhaseSpan[] {
   return spans;
 }
 
+/** What must be remembered of the flight so far to name its present moment. */
+export interface PhaseMemory {
+  readonly flown: boolean;
+  readonly phase: Phase | null;
+  /** When it left the ground, or was first seen; null once the takeoff is over. */
+  readonly left: number | null;
+  /** When it last climbed. */
+  readonly climbed: number;
+  /** The lowest height of this approach, in feet above sea level. */
+  readonly low: number;
+}
+export const startPhases = (flown = false): PhaseMemory => ({
+  flown,
+  phase: null,
+  left: null,
+  climbed: 0,
+  low: Infinity,
+});
+const TAKEOFF_MS = 180_000;
+const LEVEL_OFF_MS = 60_000;
+/** An approach that gains this many feet was given up. Less is a gust, or a step up to another height. */
+const GIVEN_UP_FT = 500;
+
 /** What to call the present moment while recording: no knowledge of what comes next. */
-export function phaseNow(s: Sample, hasFlown: boolean): Phase {
+export function followPhase(was: PhaseMemory, s: Sample): PhaseMemory {
   if (s.onGround) {
-    if (s.gs > 40) return hasFlown ? 'Landing' : 'Takeoff';
-    if (s.gs > 2) return hasFlown ? 'Taxi in' : 'Taxi';
-    return hasFlown ? 'Parked' : 'Gate';
+    const { flown } = was;
+    const phase: Phase =
+      s.gs > 40
+        ? flown
+          ? 'Landing'
+          : 'Takeoff'
+        : s.gs > 2
+          ? flown
+            ? 'Taxi in'
+            : 'Taxi'
+          : flown
+            ? 'Parked'
+            : 'Gate';
+    return { flown, phase, left: s.at, climbed: s.at, low: Infinity };
   }
-  if (s.vs < -LEVEL_FPM) return s.agl < 3000 ? 'Approach' : 'Descent';
-  if (s.vs > LEVEL_FPM) return s.agl < 1500 ? 'Takeoff' : 'Climb';
-  return s.agl < 3000 && hasFlown ? 'Approach' : 'Cruise';
+  const from = was.phase === null ? s.at : was.left;
+  const left = from !== null && s.agl < 1500 && s.at - from < TAKEOFF_MS ? from : null;
+  const climbs = s.vs > LEVEL_FPM;
+  const name = (): Phase => {
+    if (s.vs < -LEVEL_FPM) return s.agl < 3000 ? 'Approach' : 'Descent';
+    if (climbs) {
+      if (left !== null) return 'Takeoff';
+      return was.phase === 'Approach' && s.alt < was.low + GIVEN_UP_FT ? 'Approach' : 'Climb';
+    }
+    if (s.agl >= 3000) return 'Cruise';
+    // A climb that pauses low is still that climb.
+    if ((was.phase === 'Takeoff' || was.phase === 'Climb') && s.at - was.climbed < LEVEL_OFF_MS)
+      return left === null ? 'Climb' : was.phase;
+    return 'Approach';
+  };
+  const phase = name();
+  return {
+    flown: true,
+    phase,
+    left,
+    climbed: climbs ? s.at : was.climbed,
+    low:
+      phase === 'Approach'
+        ? Math.min(was.phase === 'Approach' ? was.low : Infinity, s.alt)
+        : Infinity,
+  };
 }

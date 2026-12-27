@@ -16,7 +16,7 @@ import {
 import { constants, setPriority } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { phaseNow, type Recording, type Sample } from '@flight-studio/core';
+import { followPhase, startPhases, type Recording, type Sample } from '@flight-studio/core';
 import { sampleFlight } from '@flight-studio/core/testing';
 import {
   captureArgs,
@@ -87,12 +87,12 @@ const free = () => {
 };
 
 // Telemetry, for every kind of take.
-const seen: { last: Sample | null; flown: boolean } = { last: null, flown: false };
+const seen = { last: null as Sample | null, flight: startPhases() };
 const telemetry = createWriteStream(join(logs, `${c.take}.telemetry.jsonl`), { flags: 'a' });
 const listener: SimListener = {
   onSample: (s) => {
     seen.last = s;
-    seen.flown ||= !s.onGround;
+    seen.flight = followPhase(seen.flight, s);
     telemetry.write(`${JSON.stringify(s)}\n`);
   },
   onAircraft: (aircraft) => {
@@ -305,7 +305,7 @@ try {
   while (!gone && !stopping) {
     await new Promise((r) => setTimeout(r, 500));
     const freeBytes = free();
-    const { last, flown } = seen;
+    const { last, flight } = seen;
     const wav = size(join(video, 'game.wav'));
     tell({
       state: size(join(video, 'game.mkv')) > 0 ? 'recording' : state.state,
@@ -313,7 +313,7 @@ try {
       freeBytes,
       sound: wav > 5000,
       ...(last
-        ? { phase: phaseNow(last, flown), alt: Math.round(last.alt), ias: Math.round(last.ias) }
+        ? { phase: flight.phase ?? '', alt: Math.round(last.alt), ias: Math.round(last.ias) }
         : {}),
     });
     if (freeBytes < LOW_DISK) {

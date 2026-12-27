@@ -16,7 +16,8 @@ import {
   moveBy,
   opSchema,
   patchClip,
-  phaseNow,
+  followPhase,
+  startPhases,
   phasesInTake,
   profileOf,
   proposalSchema,
@@ -95,7 +96,8 @@ describe('phases', () => {
   });
   it('says what is happening now', () => {
     const s = samples[0]!;
-    const now = (p: Partial<typeof s>, flown = false) => phaseNow({ ...s, ...p }, flown);
+    const now = (p: Partial<typeof s>, flown = false) =>
+      followPhase(startPhases(flown), { ...s, ...p }).phase;
     expect(now({})).toBe('Gate');
     expect(now({}, true)).toBe('Parked');
     expect(now({ gs: 10 })).toBe('Taxi');
@@ -108,6 +110,40 @@ describe('phases', () => {
     expect(now({ onGround: false, vs: -900, agl: 900 }, true)).toBe('Approach');
     expect(now({ onGround: false, vs: 0, agl: 900 }, true)).toBe('Approach');
     expect(now({ onGround: false, vs: 0, agl: 9000 }, true)).toBe('Cruise');
+  });
+  it('calls only the climb from the runway a takeoff', () => {
+    const s = samples[0]!;
+    let at = 0;
+    let m = startPhases();
+    /** Flies on for some seconds, from one height to another, and says the phases in turn. */
+    const fly = (seconds: number, from: number, to: number, onGround = false, gs = 200) => {
+      const seen: string[] = [];
+      for (let i = 0; i < seconds; i++) {
+        at += 1000;
+        const alt = from + ((to - from) * i) / seconds;
+        const vs = ((to - from) / seconds) * 60;
+        m = followPhase(m, { ...s, at, alt, agl: alt, vs, gs, onGround });
+        if (seen.at(-1) !== m.phase) seen.push(m.phase ?? '');
+      }
+      return seen;
+    };
+    expect(fly(20, 0, 0, true, 90)).toEqual(['Takeoff']);
+    expect(fly(3, 0, 5)).toEqual(['Takeoff']); // the wheels leave before it climbs
+    expect(fly(100, 5, 2500)).toEqual(['Takeoff', 'Climb']);
+    expect(fly(20, 2500, 2500)).toEqual(['Climb']); // levels off for a moment
+    expect(fly(200, 2500, 9000)).toEqual(['Climb']);
+    expect(fly(100, 9000, 9000)).toEqual(['Cruise']);
+    expect(fly(300, 9000, 1000)).toEqual(['Descent', 'Approach']);
+    // As flown on 27 December 2026: low and level, with small steps up. It read Takeoff, Approach, Takeoff…
+    expect(fly(90, 1000, 1000)).toEqual(['Approach']);
+    expect(fly(20, 1000, 1300)).toEqual(['Approach']);
+    expect(fly(90, 1300, 1300)).toEqual(['Approach']);
+    // Given up: a climb, but no takeoff.
+    expect(fly(60, 1300, 2800)).toEqual(['Approach', 'Climb']);
+    expect(fly(120, 2800, 0)).toEqual(['Approach']);
+    expect(fly(5, 0, 0, true, 100)).toEqual(['Landing']);
+    // Touch and go
+    expect(fly(60, 10, 1400)).toEqual(['Takeoff']);
   });
 });
 
