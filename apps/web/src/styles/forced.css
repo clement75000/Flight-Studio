@@ -29,6 +29,8 @@
   .modes label,
   .note,
   .post-list,
+  .measures button,
+  .share-bar,
   .clip button {
     border: 1px solid var(--edge);
   }
@@ -41,6 +43,8 @@
   }
   nav a.active,
   .tabs button:is([aria-pressed='true'], [aria-selected='true']),
+  .measures button[aria-pressed='true'],
+  .share[aria-pressed='true'],
   .moments button[aria-current='true'] {
     border: 2px solid var(--picked-edge);
   }

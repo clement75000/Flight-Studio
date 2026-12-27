@@ -42,21 +42,38 @@ export interface UsageGroup extends UsageTotal {
   readonly name: string;
 }
 export interface UsageBar extends UsageTotal {
-  /** The start of the day, or of the month. */
+  /** The start of the hour, the day or the month. */
   readonly at: number;
 }
 
-export const PERIODS = ['today', 'week', 'month', 'all'] as const;
+export const PERIODS = ['today', 'week', 'month', 'quarter', 'all'] as const;
 export type Period = (typeof PERIODS)[number];
+/** What to look at alone. A flight of '' is the next one. */
+export interface UsageOnly {
+  readonly flight?: string | undefined;
+  readonly kind?: string | undefined;
+  readonly model?: string | undefined;
+}
+export const SORTS = ['newest', 'costliest'] as const;
+export type UsageSort = (typeof SORTS)[number];
 export interface UsageReport {
   readonly period: Period;
+  readonly sort: UsageSort;
   readonly total: UsageTotal;
-  readonly step: 'day' | 'month';
+  readonly step: 'hour' | 'day' | 'month';
   readonly bars: readonly UsageBar[];
+  /**
+   * The same length of time just before, up to the same hour: its bars stand in the same places. Null for all
+   * time, and when nothing was asked then.
+   */
+  readonly before: { readonly total: UsageTotal; readonly bars: readonly UsageBar[] } | null;
+  /** The title of the flight looked at alone. Null without one, and when it is gone. */
+  readonly title: string | null;
+  /** Each of the three lists is what could be chosen in it: it follows the other choices, not its own. */
   readonly flights: readonly UsageGroup[];
   readonly kinds: readonly UsageGroup[];
   readonly models: readonly UsageGroup[];
-  /** Newest first, at most `LISTED`; `total.requests` counts them all. */
+  /** In the order of `sort`, at most `LISTED`; `total.requests` counts them all. */
   readonly requests: readonly UsageRequest[];
   readonly limits: readonly PlanLimit[];
   readonly month: MonthUse;
@@ -76,7 +93,7 @@ export interface UsualCosts {
 }
 
 const LISTED = 200;
-const DAYS_SHOWN = 62;
+const DAYS_SHOWN = 92;
 const USUAL_OF = 9;
 const AGAIN = /, (corrected|continued)$/;
 /** "First cut, corrected" is still a first cut, and "Charts, continued" the same search. */
@@ -135,41 +152,49 @@ const monthOf = (at: number): number => {
   const d = new Date(at);
   return new Date(d.getFullYear(), d.getMonth(), 1).getTime();
 };
-/** By the calendar, so a day with 23 or 25 hours is still one day. */
-const daysLater = (at: number, n: number): number => {
+/** The same time of day, by the calendar, so a day with 23 or 25 hours is still one day. */
+const shift = (at: number, days: number): number => {
   const d = new Date(at);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime();
+  return d.setDate(d.getDate() + days);
 };
-const startOf = (p: Period, now: number): number =>
-  p === 'today'
-    ? dayOf(now)
-    : p === 'week'
-      ? daysLater(now, -6)
-      : p === 'month'
-        ? daysLater(now, -29)
-        : -Infinity;
+const daysLater = (at: number, n: number): number => dayOf(shift(dayOf(at), n));
+const DAYS: Record<Period, number | null> = {
+  today: 1,
+  week: 7,
+  month: 30,
+  quarter: 90,
+  all: null,
+};
 
+const HOUR = 3600_000;
+type Step = UsageReport['step'];
+const STEP: Record<Step, { place: (at: number) => number; next: (at: number) => number }> = {
+  hour: { place: (at) => new Date(at).setMinutes(0, 0, 0), next: (at) => at + HOUR },
+  day: { place: dayOf, next: (at) => daysLater(at, 1) },
+  month: {
+    place: monthOf,
+    next: (at) => {
+      const d = new Date(at);
+      return new Date(d.getFullYear(), d.getMonth() + 1).getTime();
+    },
+  },
+};
+/** A bar for each step from `from` to `to`, also where nothing was asked. */
 function barsOf(
   requests: readonly UsageRequest[],
+  step: Step,
   from: number,
-  now: number,
-): Pick<UsageReport, 'step' | 'bars'> {
-  const oldest = requests.reduce((a, r) => Math.min(a, r.at), now);
-  const start = dayOf(Number.isFinite(from) ? from : oldest);
-  const step = start < daysLater(now, 1 - DAYS_SHOWN) ? 'month' : 'day';
-  const place = step === 'day' ? dayOf : monthOf;
+  to: number,
+): UsageBar[] {
+  const { place, next } = STEP[step];
   const by = new Map<number, UsageRequest[]>();
   for (const r of requests) push(by, place(r.at), r);
   const bars: UsageBar[] = [];
-  for (let at = place(start); at <= now;) {
-    bars.push({ at, ...sum(by.get(at) ?? []) });
-    const d = new Date(at);
-    at = step === 'day' ? daysLater(at, 1) : new Date(d.getFullYear(), d.getMonth() + 1).getTime();
-  }
-  return { step, bars };
+  for (let at = place(from); at <= to; at = next(at)) bars.push({ at, ...sum(by.get(at) ?? []) });
+  return bars;
 }
 
-const costliest = (a: UsageGroup, b: UsageGroup) => b.cost - a.cost || b.tokens - a.tokens;
+const costliest = (a: UsageTotal, b: UsageTotal) => b.cost - a.cost || b.tokens - a.tokens;
 function groups(
   requests: readonly UsageRequest[],
   key: (r: UsageRequest) => string,
@@ -189,29 +214,76 @@ export const monthCost = (sources: readonly Source[], now: number): number =>
     .filter((r) => r.at >= monthOf(now))
     .reduce((a, r) => a + r.cost, 0);
 
+/** The rows between two times that fit the choices. Of a request with two models, one model's part stays. */
+const rowsOf = (
+  sources: readonly Source[],
+  { flight, kind, model }: UsageOnly,
+  from: number,
+  to = Infinity,
+): Source[] =>
+  sources
+    .filter((s) => flight === undefined || (s.flight ?? '') === flight)
+    .map((s) => ({
+      ...s,
+      rows: s.rows.filter(
+        (r) =>
+          r.at >= from &&
+          r.at <= to &&
+          (kind === undefined || kindOf(r.what) === kind) &&
+          (model === undefined || r.model === model),
+      ),
+    }));
+
 export function usageReport(
   sources: readonly Source[],
   period: Period,
   now: number,
+  only: UsageOnly = {},
+  sort: UsageSort = 'newest',
 ): Omit<UsageReport, 'limits' | 'month'> {
-  const from = startOf(period, now);
-  const requests = all(sources)
-    .filter((r) => r.at >= from)
-    .sort((a, b) => b.at - a.at);
+  const days = DAYS[period];
+  const start = days === null ? -Infinity : daysLater(now, 1 - days);
+  const requests = all(rowsOf(sources, only, start)).sort((a, b) => b.at - a.at);
+  // All time starts with the first request there is, whatever is chosen: the axis then stays as it is.
+  const from =
+    days === null ? sources.flatMap((s) => s.rows).reduce((a, r) => Math.min(a, r.at), now) : start;
+  const step =
+    period === 'today' ? 'hour' : from < daysLater(now, 1 - DAYS_SHOWN) ? 'month' : 'day';
+  // A day is shown whole, with the hours to come.
+  const end = step === 'hour' ? daysLater(now, 1) - 1 : now;
+
+  const earlier =
+    days === null ? [] : all(rowsOf(sources, only, shift(start, -days), shift(now, -days)));
+  const before =
+    days === null || earlier.length === 0
+      ? null
+      : {
+          total: sum(earlier),
+          bars: barsOf(earlier, step, shift(start, -days), shift(end, -days)),
+        };
+
   // A request may use more than one model: it counts once under each, with that model's share.
   const models = new Map<string, SpentRow[]>();
-  for (const r of sources.flatMap((s) => s.rows)) if (r.at >= from) push(models, r.model, r);
+  for (const s of rowsOf(sources, { ...only, model: undefined }, start))
+    for (const r of s.rows) push(models, r.model, r);
   return {
     period,
+    sort,
     total: sum(requests),
-    ...barsOf(requests, from, now),
+    step,
+    bars: barsOf(requests, step, from, end),
+    before,
+    title:
+      only.flight === undefined
+        ? null
+        : (sources.find((s) => (s.flight ?? '') === only.flight)?.title ?? null),
     flights: groups(
-      requests,
+      all(rowsOf(sources, { ...only, flight: undefined }, start)),
       (r) => r.flight ?? '',
       (r) => r.title,
     ),
     kinds: groups(
-      requests,
+      all(rowsOf(sources, { ...only, kind: undefined }, start)),
       (r) => kindOf(r.what),
       (r) => kindOf(r.what),
     ),
@@ -223,7 +295,7 @@ export function usageReport(
         ...totalOf(rows.map(part)),
       }))
       .sort(costliest),
-    requests: requests.slice(0, LISTED),
+    requests: (sort === 'newest' ? requests : requests.toSorted(costliest)).slice(0, LISTED),
   };
 }
 

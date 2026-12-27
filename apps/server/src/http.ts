@@ -12,6 +12,7 @@ import {
   newFormatId,
   DIRECTOR_MODES,
   PERIODS,
+  SORTS,
   edlSchema,
   kitChoicesSchema,
   PING,
@@ -593,9 +594,17 @@ export async function appRoutes(
     });
   }
 
-  app.get('/api/usage', (q) =>
-    usage.report(parse(z.object({ period: z.enum(PERIODS).default('month') }), q.query).period),
-  );
+  const usageAsked = z.object({
+    period: z.enum(PERIODS).default('month'),
+    flight: z.string().optional(),
+    kind: z.string().optional(),
+    model: z.string().optional(),
+    sort: z.enum(SORTS).default('newest'),
+  });
+  app.get('/api/usage', (q) => {
+    const { period, sort, ...only } = parse(usageAsked, q.query);
+    return usage.report(period, only, sort);
+  });
   app.get('/api/usage/usual', () => usage.usual());
 
   const mode = z.enum(['game', 'app']);
