@@ -441,8 +441,6 @@ export async function appRoutes(
     charts: (id, _w, s, t) => studio.findCharts(id, s, t),
     publish: (id, _w, s, t) => studio.publish(id, s, t),
   };
-  // A map, so that a name from an address finds these and nothing else.
-  const answers = new Map(Object.entries(asked));
   app.post('/api/flights/:id/do/:kind', async (q) => {
     const { id, kind } = parse(
       at.extend({
@@ -473,8 +471,9 @@ export async function appRoutes(
       await checkRoom(config, flights, id, kind, true);
       return jobs.add(id, kind, (s) => work[kind](id, s));
     }
-    const answer = answers.get(kind);
-    if (typeof answer !== 'function') throw new Refused(404, 'The studio can’t do that.');
+    // Found by comparing: what the address says is never used as a name itself.
+    const answer = Object.entries(asked).find(([name]) => name === kind)?.[1];
+    if (!answer) throw new Refused(404, 'The studio can’t do that.');
     // Each request to Claude is a conversation, kept from the moment it is asked for.
     jobs.check(id, kind);
     if (kind === 'cut') {
