@@ -523,6 +523,17 @@ test('from the first start to the publish kit', async ({ page }) => {
   for (const width of [390, 900]) {
     await page.setViewportSize({ width, height: 900 });
     await shot(page, `09-publish-${width}`);
+    // Its words keep their room: the keys go below them, together.
+    const words = await page.getByText(/^Subtitles for what is spoken/).boundingBox();
+    const folder = await page
+      .getByRole('button', { name: 'Show in folder: the subtitles' })
+      .boundingBox();
+    const save = await page.getByRole('link', { name: 'Download the subtitles' }).boundingBox();
+    if (!words || !folder || !save) throw new Error('no subtitles');
+    expect(words.width, `at ${width}`).toBeGreaterThanOrEqual(150);
+    expect(save.y, `at ${width}`).toBe(folder.y);
+    const beside = words.x + words.width <= folder.x;
+    expect(beside || words.y + words.height <= folder.y, `at ${width}`).toBe(true);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole('radio', { name: /^Lisbon to Madeira in one/ }).check();

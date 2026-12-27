@@ -74,6 +74,13 @@
 .post-list .trouble {
   flex: 1 0 100%;
 }
+/* Room for its words beside the keys: without it, the keys go below, together. */
+.subtitles > .grow {
+  flex-basis: 10em;
+}
+.subtitles > .row {
+  margin-inline-start: auto;
+}
 
 .blanks {
   display: grid;
