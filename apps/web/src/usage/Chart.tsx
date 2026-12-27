@@ -83,7 +83,7 @@ function Bars({ data: { bars, before, step, period }, by }: { data: UsageReport;
         <strong>{barName(bar, step)}</strong>
         <span className="time">{said}</span>
       </p>
-      <div className="chart" style={{ '--n': bars.length } as CSSProperties}>
+      <div className="bar-chart" style={{ '--n': bars.length } as CSSProperties}>
         <div className="scale quiet time" aria-hidden="true">
           {axis.map((n) => (
             <span key={n}>{markName(by, n, axis[1] ?? 1)}</span>

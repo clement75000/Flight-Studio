@@ -125,7 +125,7 @@
 }
 
 /* Marks on the left, names under it. How many columns there are: Chart.tsx sets it. */
-.chart {
+.bar-chart {
   --n: 1;
   flex: 1;
   display: grid;
@@ -216,7 +216,7 @@
   width: calc(100cqw / var(--n));
   height: 100cqh;
 }
-.chart:has(:focus-visible) {
+.bar-chart:has(:focus-visible) {
   outline: var(--ring);
   outline-offset: 4px;
 }
