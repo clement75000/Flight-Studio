@@ -265,6 +265,8 @@ export interface DirectorInput {
   readonly status: CameraStatus | null;
   /** When the status came. */
   readonly statusAt: number;
+  /** False when the simulator itself can't be reached: then it isn't Shot Director that is missing. */
+  readonly up?: boolean | null;
   readonly moves: readonly Move[];
   readonly plan: ShotPlan | null;
   /** 1 in a real flight; smaller to run through a practice one. */
@@ -326,7 +328,11 @@ export function direct(was: DirectorMemory, i: DirectorInput): Step {
       m.shot = { ...m.shot, stopped: now };
       orders.push({ do: 'stop' });
     }
-    return show('Shot Director is not answering. Load a flight with the add-on installed.');
+    return show(
+      i.up === false
+        ? 'The simulator is not answering. Flight-Studio keeps trying.'
+        : 'Shot Director is not answering. Load a flight with the add-on installed.',
+    );
   }
 
   const playing = status.playing;

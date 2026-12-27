@@ -31,7 +31,7 @@ vi.mock('node-simconnect', () => ({
   },
 }));
 const { linkCamera } = await import('./shot-director');
-const { isClosing, makeReach } = await import('./reach');
+const { isClosing, makeReach, openSim } = await import('./reach');
 const { watchSimulator } = await import('./index');
 
 const seen: boolean[] = [];
@@ -74,7 +74,7 @@ it('lets go of a simulator that quits, and leaves it alone while it closes', asy
   expect(seen).toEqual([true, false]);
   // A new link would not come back to it either.
   expect(isClosing()).toBe(true);
-  expect(await makeReach({ folders: [], pipe: '.' })()).toBe('absent');
+  expect(await makeReach({ folders: [] })()).toBe('absent');
   await wait(29_000);
   expect(open).toHaveBeenCalledTimes(1);
   await wait(1000);
@@ -90,12 +90,11 @@ it('lets go of a simulator that quits, and leaves it alone while it closes', asy
 it('looks for a simulator that is not running in the cheapest way', async () => {
   vi.useRealTimers();
   const dir = mkdtempSync(join(tmpdir(), 'reach-'));
-  const pipe = join(dir, 'pipe');
-  const reach = makeReach({ folders: [dir], pipe });
+  const reach = makeReach({ folders: [dir], pipes: dir, pipe: 'sim' });
   expect(await reach(0)).toBe('try'); // once a minute, the whole search
   expect(await reach(5000)).toBe('absent');
   expect(await reach(60_000)).toBe('try');
-  writeFileSync(pipe, '');
+  writeFileSync(join(dir, 'sim'), '');
   expect(await reach(61_000)).toBe('try');
   const cfg = (text: string) => {
     writeFileSync(join(dir, 'SimConnect.cfg'), text);
@@ -107,6 +106,31 @@ it('looks for a simulator that is not running in the cheapest way', async () => 
   expect(await reach(63_000)).toBe('never');
   cfg('nothing useful');
   expect(await reach(64_000)).toBe('never');
+  rmSync(dir, { recursive: true });
+});
+
+it('connects by the port, and leaves the pipe alone when it can', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'open-'));
+  const handle = new Handle();
+  const byPort = ['test', 4, { host: '127.0.0.1', port: 500 }];
+  const byItself = ['test', 4];
+  open.mockResolvedValueOnce({ handle });
+  await openSim('test', [dir]);
+  expect(open.mock.calls).toEqual([byPort]);
+  // A simulator that loads takes the call and says nothing: its pipe would only lose a place.
+  open.mockReset().mockRejectedValueOnce(new Error('Open timeout'));
+  await expect(openSim('test', [dir])).rejects.toThrow('Open timeout');
+  expect(open.mock.calls).toEqual([byPort]);
+  // Nobody on the port.
+  const refused = Object.assign(new Error(), { code: 'ECONNREFUSED' });
+  open.mockReset().mockRejectedValueOnce(refused).mockResolvedValueOnce({ handle });
+  await openSim('test', [dir]);
+  expect(open.mock.calls).toEqual([byPort, byItself]);
+  // The user's own file decides.
+  writeFileSync(join(dir, 'SimConnect.cfg'), '');
+  open.mockReset().mockResolvedValueOnce({ handle });
+  await openSim('test', [dir]);
+  expect(open.mock.calls).toEqual([byItself]);
   rmSync(dir, { recursive: true });
 });
 

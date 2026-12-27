@@ -1,19 +1,13 @@
 import nodeSimConnect from 'node-simconnect';
 import type { Sample } from '@flight-studio/core';
-import { AFTER_QUIT_MS, isClosing, RETRY_MS, sawQuit } from './reach';
+import { AFTER_QUIT_MS, isClosing, openSim, RETRY_MS, sawQuit } from './reach';
 
 export * from './shot-director';
 export * from './moves';
 
 // node-simconnect is CommonJS: its names come from the default import.
-const {
-  DataRequestFlag,
-  open,
-  Protocol,
-  SimConnectConstants,
-  SimConnectDataType,
-  SimConnectPeriod,
-} = nodeSimConnect;
+const { DataRequestFlag, SimConnectConstants, SimConnectDataType, SimConnectPeriod } =
+  nodeSimConnect;
 
 export interface SimListener {
   readonly onSample: (s: Sample) => void;
@@ -104,7 +98,7 @@ export function watchSimulator(name: string, l: SimListener): { stop: () => void
   };
   const connect = async () => {
     try {
-      const { handle } = await open(name, Protocol.KittyHawk);
+      const { handle } = await openSim(name);
       let up = true;
       const gone = (ms?: number) => {
         if (up) {

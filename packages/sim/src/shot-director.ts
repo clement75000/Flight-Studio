@@ -1,7 +1,7 @@
 import nodeSimConnect from 'node-simconnect';
-import { AFTER_QUIT_MS, makeReach, RETRY_MS, sawQuit } from './reach';
+import { AFTER_QUIT_MS, makeReach, openSim, RETRY_MS, sawQuit } from './reach';
 
-const { open, Protocol, ClientDataPeriod, ClientDataRequestFlag } = nodeSimConnect;
+const { ClientDataPeriod, ClientDataRequestFlag } = nodeSimConnect;
 
 // Shot Director's client data areas: JSON text, ended by a zero (its docs/architecture.md, protocol 1).
 const AREA = 8192;
@@ -58,7 +58,7 @@ export function linkCamera(
       if (closed) return;
       if (can === 'never') return; // nobody knows: nothing is said
       if (can === 'absent') throw new Error('The simulator is not running.');
-      const { handle } = await open(name, Protocol.KittyHawk);
+      const { handle } = await openSim(name);
       let heard = 0;
       const ask = () =>
         handle.requestClientData(

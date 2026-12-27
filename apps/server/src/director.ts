@@ -206,6 +206,7 @@ export class Director {
       sample: f.sample,
       status: f.status,
       statusAt: f.statusAt,
+      up: f.up,
       moves: [...this.config.moves.values()].map((x) => x.move),
       plan: f.plan,
       pace: this.pace,
