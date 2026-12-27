@@ -1,5 +1,6 @@
 export * from './telemetry';
 export * from './moments';
+export * from './cover';
 export * from './edl';
 export * from './film';
 export * from './proposal';

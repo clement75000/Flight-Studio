@@ -9,6 +9,7 @@ import {
   type Op,
   type StyleOffer,
 } from '@flight-studio/core';
+import { nameIn } from '../flight/names';
 import { showClip, type Waiting } from '../flight/review';
 import { flightUrl, keys, post, queries } from '../shared/api';
 import { errorText, Key, Trouble } from '../shared/ui';
@@ -114,7 +115,7 @@ function Changes({
               {at.map((i) => {
                 const o = proposal.ops[i]!;
                 const problems = brings[i] ?? [];
-                const what = describeOp(waiting.cut, o);
+                const what = describeOp(waiting.cut, o, (c) => nameIn(v, waiting.cut, c.id));
                 return (
                   <li key={i}>
                     <label className="tick">

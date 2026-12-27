@@ -84,7 +84,8 @@ describe('sizes that repeat come only from tokens.css', () => {
     expect(
       wrong(
         /^font-size$/,
-        (v) => !/^(?:var\(--text-[\w]+\)|0|[\d.]+em|max\(var\(--text-\w+\), [\d.]+cqw\))$/.test(v),
+        (v) =>
+          !/^(?:var\(--text-[\w]+\)|0|[\d.]+em|max\(var\(--text-\w+\), [\d.]+cq[wh]\))$/.test(v),
         rules.filter((d) => !clock.includes(d)),
       ),
     ).toEqual([]);
@@ -106,6 +107,7 @@ describe('layout', () => {
       'container page max-width 700px', // a phone
       'container page max-width 840px', // too narrow for two columns
       'media max-height 500px', // a phone on its side
+      'media max-width 1700px', // the flight's own bar is in it
       'media max-width 640px', // these are the top bar's, which is as wide as the window
       'media max-width 700px',
       'media max-width 800px',

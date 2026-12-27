@@ -52,7 +52,7 @@ export function kindOfFile(path: string): SizeKind {
 export const AGAIN = ['copies', 'previews', 'sheets', 'work', 'leftovers'] as const;
 export type Again = (typeof AGAIN)[number];
 const LEFTOVER =
-  /^studio\/((preview|render)\.mp4|mix(-voice|-words)?\.mp4(\.(mix|vox|silence)\.wav|\.(effects|cues|captions)\.json)?|short-render\.mp4|[\w.-]+\.join\.mkv)$/;
+  /^studio\/((preview|render)\.mp4|cover\.part\.jpg|mix(-voice|-words)?\.mp4(\.(mix|vox|silence)\.wav|\.(effects|cues|captions)\.json)?|short-render\.mp4|[\w.-]+\.join\.mkv)$/;
 const PART = /^(studio\/source\/[\w.-]+|video\/[\w.-]+\/(game|game-fixed|app)\.\w+)\.part$/;
 /** The contact sheets of a cut. No take's name can start like this. */
 export const FILM_SHEET = '_film-';
@@ -77,7 +77,7 @@ export function madeAgain(path: string, takes: ReadonlySet<string>): Again | nul
     case 'segments':
       return of(['.game.mp4', '.pip.mp4', '.mp4', '.game.mp4.cuts.json']) ? 'copies' : null;
     case 'studio/takes':
-      // The poster and the spoken lines stay: they are small, and the Flights page and the log show them.
+      // The poster, the flight's large picture and the spoken lines stay: they are small, and the pages show them.
       return of(['.proxy.mp4', '.thumbs.jpg', '.wave.png', '.json', '.copied']) ? 'previews' : null;
     case 'studio/sheets':
       return /^(_film-\d+|_short-\d+-\d+|_chart-[\w-]+)\.jpg$/.test(name) ||

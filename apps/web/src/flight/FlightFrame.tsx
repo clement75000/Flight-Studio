@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useMutation } from '@tanstack/react-query';
 import { Link, NavLink, Outlet, useMatch, useOutletContext, useParams } from 'react-router';
 import type { FlightView, Job, JobKind } from '@flight-studio/core';
@@ -17,6 +18,7 @@ import {
   useJob,
 } from '../shared/api';
 import { dollars } from '../shared/format';
+import { useSlots } from '../shared/slots';
 import { errorText, Key, Trouble, Working } from '../shared/ui';
 import { MakeAgain } from '../storage/MakeAgain';
 import { Usual } from '../usage/Usual';
@@ -98,7 +100,7 @@ export function FlightFrame() {
   );
 }
 
-/** The name of the flight, its pages, and what Claude cost. */
+/** The name of the flight, its pages, and what Claude cost: in the top bar where it has room, else under it. */
 function Head({ v }: { v: FlightView }) {
   /** What is typed and not saved yet. */
   const [typed, setTyped] = useState<string | null>(null);
@@ -122,59 +124,63 @@ function Head({ v }: { v: FlightView }) {
     if (!next || next === v.title) drop();
     else save.mutate(next);
   };
+  const { bar: slot } = useSlots();
   const to = `/flight/${encodeURIComponent(v.id)}`;
+  const bar = (
+    <div className="flight-bar">
+      <h1>
+        <input
+          className="title display"
+          aria-label="Name of the flight"
+          value={typed ?? v.title}
+          maxLength={80}
+          onChange={(e) => {
+            setTyped(e.target.value);
+          }}
+          onBlur={() => {
+            if (typed !== null) keep();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur();
+            if (e.key === 'Escape') drop();
+          }}
+        />
+      </h1>
+      <nav aria-label="Flight">
+        <NavLink to={to} end>
+          <Icon name="list" />
+          Log
+        </NavLink>
+        <NavLink to={`${to}/charts`}>
+          <Icon name="chart" />
+          Charts
+        </NavLink>
+        <NavLink to={`${to}/cut`}>
+          <Icon name="scissors" />
+          Cut
+        </NavLink>
+        <NavLink to={`${to}/sound`}>
+          <Icon name="music" />
+          Sound
+        </NavLink>
+        <NavLink to={`${to}/shorts`}>
+          <Icon name="shorts" />
+          Shorts
+        </NavLink>
+        <NavLink to={`${to}/publish`}>
+          <Icon name="upload" />
+          Publish
+        </NavLink>
+      </nav>
+      <Cost v={v} />
+      <span className="only-spoken" role="status">
+        {save.isSuccess && typed === null ? 'Name saved' : ''}
+      </span>
+    </div>
+  );
   return (
     <>
-      <div className="flight-bar">
-        <h1>
-          <input
-            className="title"
-            aria-label="Name of the flight"
-            value={typed ?? v.title}
-            maxLength={80}
-            onChange={(e) => {
-              setTyped(e.target.value);
-            }}
-            onBlur={() => {
-              if (typed !== null) keep();
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur();
-              if (e.key === 'Escape') drop();
-            }}
-          />
-        </h1>
-        <nav aria-label="Flight">
-          <NavLink to={to} end>
-            <Icon name="list" />
-            Log
-          </NavLink>
-          <NavLink to={`${to}/charts`}>
-            <Icon name="chart" />
-            Charts
-          </NavLink>
-          <NavLink to={`${to}/cut`}>
-            <Icon name="scissors" />
-            Cut
-          </NavLink>
-          <NavLink to={`${to}/sound`}>
-            <Icon name="music" />
-            Sound
-          </NavLink>
-          <NavLink to={`${to}/shorts`}>
-            <Icon name="shorts" />
-            Shorts
-          </NavLink>
-          <NavLink to={`${to}/publish`}>
-            <Icon name="upload" />
-            Publish
-          </NavLink>
-        </nav>
-        <Cost v={v} />
-        <span className="only-spoken" role="status">
-          {save.isSuccess && typed === null ? 'Name saved' : ''}
-        </span>
-      </div>
+      {slot ? createPortal(bar, slot) : bar}
       {save.error && (
         <Trouble
           action={
@@ -264,12 +270,12 @@ function Cost({ v }: { v: FlightView }) {
   return (
     <details className="cost">
       <summary>
-        Claude <span className="time">{dollars(v.spent.cost)}</span>
+        Cost <span className="time">{dollars(v.spent.cost)}</span>
       </summary>
       <div className="pop">
         <p className="quiet">
-          Estimated at API prices. With a Claude plan, this counts toward your plan’s limits
-          instead.
+          What Claude did for this flight, estimated at API prices. With a Claude plan, this counts
+          toward your plan’s limits instead.
         </p>
         <table>
           <thead>

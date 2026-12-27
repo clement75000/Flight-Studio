@@ -45,6 +45,7 @@ describe('what may be removed', () => {
       'studio/mix.mp4.mix.wav': 'leftovers',
       'studio/preview.mp4': 'leftovers',
       'studio/render.mp4': 'leftovers',
+      'studio/cover.part.jpg': 'leftovers',
       'studio/01-take.join.mkv': 'leftovers',
       'studio/source/my-flight.mp4.part': 'leftovers',
       'video/01-take/game.mkv.part': 'leftovers',
@@ -95,6 +96,7 @@ describe('what may be removed', () => {
       'studio/history/edl-1.json',
       'studio/health/01-take.json',
       'studio/takes/01-take.poster.jpg',
+      'studio/cover.jpg',
       'studio/takes/01-take.speech.json',
       'studio/takes/01-take.speech.srt',
       // Not a take that was prepared here: an opener brought in with a cut, or the user's own file.

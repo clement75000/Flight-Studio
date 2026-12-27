@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
 import {
   isDrawn,
   letGo,
@@ -8,13 +9,16 @@ import {
   type Clip,
   type Cut,
   type FlightView,
+  type Frame,
   type Problem,
 } from '@flight-studio/core';
-import { Field, Key, Panel } from '../shared/ui';
+import { call, flightUrl, keys, queries } from '../shared/api';
+import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
 import { ChartOn } from './ChartsPage';
 import type { Edits } from './edits';
 import { useEditor } from './editor';
 import { nameIn } from './names';
+import type { Player } from './player';
 
 /** Everything about the selected clip but its edges, which are in the row under the picture. */
 export function Inspector({
@@ -22,6 +26,8 @@ export function Inspector({
   cut,
   problems,
   leftOut,
+  p,
+  say,
   move,
   remove,
 }: {
@@ -30,7 +36,8 @@ export function Inspector({
   problems: readonly Problem[];
   /** The film has no shot of the selected clip. */
   leftOut: boolean;
-} & Pick<Edits, 'move' | 'remove'>) {
+  p: Player;
+} & Pick<Edits, 'move' | 'remove' | 'say'>) {
   const { selected, edit } = useEditor();
   const clip = cut.clips.find((c) => c.id === selected);
   const name = selected === 'outro' ? 'outro' : 'intro';
@@ -75,6 +82,7 @@ export function Inspector({
             }}
           />
         )}
+        <UsePicture id={v.id} p={p} say={say} />
       </Panel>
     );
   }
@@ -162,6 +170,7 @@ export function Inspector({
           </Field>
         )}
       </div>
+      {!leftOut && <UsePicture id={v.id} p={p} say={say} />}
       <div className="inspector-keys">
         <Key
           aria-label="Move earlier"
@@ -194,6 +203,32 @@ export function Inspector({
         </Key>
       </div>
     </Panel>
+  );
+}
+
+/** The frame on the picture stands for the flight from now on. */
+function UsePicture({ id, p, say }: { id: string; p: Player; say: Edits['say'] }) {
+  const use = useMutation({
+    mutationFn: (cover: Frame) => call('PATCH', flightUrl(id), { cover }),
+    onSuccess: async () => {
+      say('This picture now stands for the flight on the Flights page.');
+      await queries.invalidateQueries({ queryKey: keys.flights });
+    },
+  });
+  return (
+    <>
+      <Key
+        icon="film"
+        disabled={use.isPending}
+        onClick={() => {
+          p.pause();
+          use.mutate({ seg: p.take.seg, at: p.take.at });
+        }}
+      >
+        Use this picture on Flights
+      </Key>
+      {use.error && <Trouble>{errorText(use.error)}</Trouble>}
+    </>
   );
 }
 

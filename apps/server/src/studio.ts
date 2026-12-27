@@ -83,6 +83,7 @@ import { NEXT, type Chats } from './chats';
 import { ask, type Session, type Talk } from './claude';
 import { cameraChanges } from './camera';
 import { readJson, writeWhole, type Config } from './config';
+import { Covers } from './cover';
 import { bytes, readLines, renderedSchema, type Flights } from './flights';
 import {
   againPrompt,
@@ -203,12 +204,14 @@ export class Studio {
   readonly shortFilms: Shorts;
   readonly highlights: Highlight;
   readonly charts: Charts;
+  readonly covers: Covers;
   constructor(
     private readonly config: Config,
     private readonly flights: Flights,
     official?: OfficialLinks,
   ) {
     this.charts = new Charts(config, flights, official);
+    this.covers = new Covers(config, flights);
     this.sound = new Sound(config, flights);
     this.effects = new Effects(config, flights, this.sound);
     this.narration = new Narration(config, flights);

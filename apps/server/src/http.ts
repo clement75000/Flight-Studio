@@ -14,6 +14,7 @@ import {
   PERIODS,
   SORTS,
   edlSchema,
+  frameSchema,
   kitChoicesSchema,
   PING,
   SETUPS,
@@ -350,13 +351,35 @@ export async function appRoutes(
 
   app.get('/api/flights', () => flights.list());
   app.get('/api/flights/:id', (q) => flights.view(parse(at, q.params).id));
-  app.patch('/api/flights/:id', (q) => {
+  /** Nothing may run for this flight now. */
+  const still = (id: string) => recordings.on || jobs.held(id);
+  app.patch('/api/flights/:id', async (q) => {
     const { id } = parse(at, q.params);
-    flights.setMeta(id, {
-      title: parse(z.object({ title: z.string().trim().min(1).max(80) }), q.body).title,
-    });
+    const { title, cover } = parse(
+      z.object({
+        title: z.string().trim().min(1).max(80).optional(),
+        cover: frameSchema.optional(),
+      }),
+      q.body,
+    );
+    if (title) flights.setMeta(id, { title });
+    if (cover) {
+      const take = flights.takes(id).find((t) => t.seg === cover.seg);
+      if (!take || cover.at > take.seconds)
+        throw new Refused(400, 'That picture is not in the footage of this flight.');
+      flights.setCover(id, cover);
+      await studio.covers.file(id, () => still(id));
+    }
     events.send(id);
     return { ok: true };
+  });
+  app.get('/api/flights/:id/cover', async (q, r) => {
+    const { id } = parse(at, q.params);
+    const file = await studio.covers.file(id, () => still(id));
+    if (!file) throw new Refused(404, 'This flight has no picture yet.');
+    return r
+      .type('image/jpeg')
+      .sendFile(file, flights.folder(id), { cacheControl: true, maxAge: 0 });
   });
   app.post('/api/inspect', (q) =>
     flights.inspect(parse(z.object({ path: z.string().min(1) }), q.body).path),

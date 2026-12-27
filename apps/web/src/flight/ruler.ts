@@ -1,4 +1,11 @@
-import { trim, type Bookend, type Clip, type Cut, type Placed } from '@flight-studio/core';
+import {
+  trim,
+  type Bookend,
+  type Clip,
+  type Cut,
+  type FlightView,
+  type Placed,
+} from '@flight-studio/core';
 
 /** The sums behind the timeline: which times the ruler shows, what stays in sight, and where a clip lands. */
 const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600];
@@ -50,4 +57,42 @@ export function moveEdge(
       ? Math.max(0, Math.min(to, c.out - 1))
       : Math.min(takeLength, Math.max(to, c.in + 1));
   return { ...cut, [id]: { ...c, [edge]: Math.round(at * 100) / 100 } };
+}
+
+/** The takes one after another: where each starts, how long they are together, and which one is at a place. */
+export function placesOf(v: Pick<FlightView, 'takes'>) {
+  const starts = new Map<string, number>();
+  let total = 0;
+  for (const t of v.takes) {
+    starts.set(t.seg, total);
+    total += t.seconds;
+  }
+  const start = (seg: string) => starts.get(seg) ?? 0;
+  const takeAt = (at: number) => v.takes.findLast((t) => start(t.seg) <= at) ?? v.takes[0];
+  return { start, total, takeAt };
+}
+/** The stretches of the whole flight that the film leaves out. */
+export function unused(cut: Cut, v: Pick<FlightView, 'takes'>): [number, number][] {
+  const { start, total } = placesOf(v);
+  const used = [cut.intro, ...cut.clips, cut.outro]
+    .filter((c) => v.takes.some((t) => t.seg === c.seg))
+    .map((c) => [start(c.seg) + c.in, start(c.seg) + c.out] as const)
+    .sort((a, b) => a[0] - b[0]);
+  const gaps: [number, number][] = [];
+  let at = 0;
+  for (const [from, to] of used) {
+    if (from > at) gaps.push([at, from]);
+    at = Math.max(at, to);
+  }
+  if (at < total) gaps.push([at, total]);
+  return gaps;
+}
+/** The names that fit beside each other, from the left. */
+export function withSpace(all: readonly { readonly x: number; readonly text: string }[]) {
+  let free = 0;
+  return all.filter(({ x, text }) => {
+    if (x < free) return false;
+    free = x + text.length * 7.5 + 16;
+    return true;
+  });
 }

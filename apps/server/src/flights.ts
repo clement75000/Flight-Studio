@@ -20,14 +20,17 @@ import { basename, extname, join, resolve, sep, win32 } from 'node:path';
 import { z } from 'zod';
 import {
   choiceSchema,
+  coverOf,
   critiqueSchema,
   cutFound,
   decided,
   edlSchema,
+  frameSchema,
   inputSchema,
   LANDING_STEPS,
   markSchema,
   momentsOf,
+  outlineOf,
   phasesInTake,
   profileOf,
   proposalSchema,
@@ -47,6 +50,7 @@ import {
   type CutFound,
   type FlightSummary,
   type FlightView,
+  type Frame,
   type Health,
   type LandingStep,
   type Proposal,
@@ -60,6 +64,7 @@ import type { Step } from '@flight-studio/media';
 import { cameraChanges } from './camera';
 import { readJson, writeWhole, type Config } from './config';
 import { cameraIn, bringCut, cutOf, filmsOf } from './bring-cut';
+import { COVER } from './cover';
 import { subtitlesSchema, writtenBy } from './subtitles';
 import { Refused } from './refused';
 
@@ -83,6 +88,8 @@ interface Meta {
   held: string;
   /** Claude made the cut by itself and nobody has looked at it yet. */
   fresh: boolean;
+  /** The frame the user chose to stand for the flight. */
+  cover: Frame | null;
 }
 export interface Found {
   readonly kind: 'session' | 'sim-pilot' | 'video';
@@ -135,6 +142,14 @@ const names = (d: string): string[] => {
 export const bytes = (f: string): number => {
   try {
     return statSync(f).size;
+  } catch {
+    return 0;
+  }
+};
+
+const mtime = (f: string): number => {
+  try {
+    return Math.round(statSync(f).mtimeMs);
   } catch {
     return 0;
   }
@@ -225,6 +240,7 @@ export class Flights {
       landing: Array.isArray(m?.landing) ? LANDING_STEPS.filter((s) => m.landing?.includes(s)) : [],
       held: typeof m?.held === 'string' ? m.held : '',
       fresh: m?.fresh === true,
+      cover: frameSchema.safeParse(m?.cover).data ?? null,
     };
   }
   /** The format with this id, as it reads now. One that is gone stays as the flight has it. */
@@ -375,12 +391,42 @@ export class Flights {
       seconds: takes.reduce((a, t) => a + t.seconds, 0),
       stage,
       poster: poster ? `studio/takes/${poster.seg}.poster.jpg` : null,
+      outline: ['empty', 'recorded'].includes(stage) ? [] : this.outline(id, takes),
+      cover: poster ? mtime(join(dir, COVER)) : null,
       freed: takes.some((t) => t.freed) ? Math.max(1, this.freed(id)?.bytes ?? 0) : 0,
       landing: meta.landing,
       held: stage === 'ready' ? meta.held : '',
       fresh: meta.fresh && (stage === 'cut' || stage === 'rendered'),
       changes: this.proposal(id)?.ops.length ?? 0,
     };
+  }
+
+  private readonly outlines = new Map<string, { of: string; line: number[] }>();
+  /** Read from the logs once: they don't change after the flight. */
+  private outline(id: string, takes: readonly TakeInfo[]): number[] {
+    const dir = join(this.folder(id), 'logs');
+    const of = JSON.stringify([
+      takes.map((t) => [t.seg, t.seconds]),
+      names(dir)
+        .filter((n) => n.endsWith('.jsonl'))
+        .map((n) => [n, mtime(join(dir, n))]),
+    ]);
+    const known = this.outlines.get(id);
+    if (known?.of === of) return known.line;
+    const line = outlineOf(
+      takes,
+      this.evidence(id).flatMap((e) => profileOf(e)),
+    );
+    this.outlines.set(id, { of, line });
+    return line;
+  }
+  /** The frame for the flight's large picture: the one the user chose, or the best there is. */
+  coverFrame(id: string): Frame | null {
+    return this.meta(id).cover ?? coverOf(this.evidence(id), this.cut(id)?.clips ?? []);
+  }
+  setCover(id: string, cover: Frame): void {
+    this.setMeta(id, { cover });
+    rmSync(join(this.folder(id), COVER), { force: true });
   }
 
   evidence(id: string): TakeEvidence[] {
