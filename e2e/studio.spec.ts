@@ -483,12 +483,12 @@ test('from the first start to the publish kit', async ({ page }) => {
   await expect(page.getByText('Livery by Ana Lima')).toBeVisible();
   const other = page.getByRole('radio', { name: /^The approach pilots talk about/ });
   await other.check();
-  await page.getByRole('radio', { name: 'Thumbnail 3' }).check();
+  await page.getByRole('img', { name: 'Thumbnail 3' }).click();
   await page.reload();
   await expect(other).toBeChecked();
   await expect(page.getByRole('radio', { name: 'Thumbnail 3' })).toBeChecked();
   await expect(page.getByText('Livery by Ana Lima')).toBeVisible();
-  await expect(page.getByRole('img', { name: /Thumbnail/ })).toHaveCount(5);
+  await expect(page.getByRole('img', { name: /^Thumbnail \d/ })).toHaveCount(5);
   await dragsAsFile(page.getByRole('img', { name: 'Thumbnail 1' }), '01.jpg');
   await expect(page.getByRole('radio', { name: 'Thumbnail 3' })).toBeChecked();
   await dragsAsFile(page.getByRole('img', { name: 'Thumbnail to post' }), '03.jpg');
