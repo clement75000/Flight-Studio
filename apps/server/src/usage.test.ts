@@ -88,6 +88,16 @@ it('keeps the last thing said of each limit, whatever the file holds', () => {
   }).not.toThrow();
 });
 
+it('looks at one part, in the order asked', async () => {
+  const get = async (q: string) => (await s.call<UsageReport>('GET', `/api/usage?${q}`)).body;
+  const next = await get('period=all&flight=&kind=Shot+plan&sort=costliest');
+  expect(next).toMatchObject({ title: 'The next flight', sort: 'costliest' });
+  expect(next.total.requests).toBeGreaterThan(1);
+  expect(next.requests[0]?.cost).toBe(30);
+  expect((await get('period=all&model=none')).total.requests).toBe(0);
+  expect((await s.call('GET', '/api/usage?sort=name')).status).toBe(422);
+});
+
 it('refuses a period it does not know', async () => {
   expect((await s.call('GET', '/api/usage?period=year')).status).toBe(422);
   expect((await s.call('GET', '/api/usage', undefined, { cookie: '' })).status).toBe(401);

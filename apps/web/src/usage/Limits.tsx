@@ -2,8 +2,8 @@ import { Link } from 'react-router';
 import type { UsageReport } from '@flight-studio/core';
 import { useAppState, useNow } from '../shared/api';
 import { Panel } from '../shared/ui';
-import { inOrder, limitName, limitText, moment, money } from './words';
 import { Icon } from '../shared/Icon';
+import { inOrder, limitName, limitText, moment, money, pace } from './words';
 
 export function Limits({ limits, month }: Pick<UsageReport, 'limits' | 'month'>) {
   return (
@@ -76,6 +76,7 @@ function Plan({ limits }: Pick<UsageReport, 'limits'>) {
 
 function Own({ month }: Pick<UsageReport, 'month'>) {
   const cap = useAppState().data?.settings.cap ?? null;
+  const ends = pace(month.cost, useNow());
   return (
     <Panel icon="gauge" title="Your own limits">
       <dl className="own">
@@ -97,6 +98,9 @@ function Own({ month }: Pick<UsageReport, 'month'>) {
           aria-label="This calendar month"
           value={Math.min(1, month.cost / month.warnAt)}
         />
+      )}
+      {ends !== null && (
+        <p>At this pace the month comes to about {money(ends)}, an estimate at API prices.</p>
       )}
       <Link className="key" to="/settings#spending">
         <Icon name="settings" />

@@ -47,7 +47,9 @@ it('adds up a period by day, flight, kind and model', () => {
     split: { in: 20, out: 40, read: 60, write: 80 },
     unsplit: 0,
   });
-  expect(today.bars).toHaveLength(1);
+  // The whole day by the hour, with the hours to come.
+  expect([today.step, today.bars.length]).toEqual(['hour', 24]);
+  expect(today.bars.flatMap((b, hour) => (b.requests ? [hour] : []))).toEqual([0]);
   expect(today.models.map((m) => [m.name, m.requests, m.cost])).toEqual([
     ['Opus 5.5', 1, 1],
     ['Haiku 4.5', 1, 0.5],
@@ -71,6 +73,54 @@ it('adds up a period by day, flight, kind and model', () => {
   expect([all.step, all.bars.length]).toEqual(['month', 7]); // June to December
   expect(all.bars.reduce((a, b) => a + b.requests, 0)).toBe(all.total.requests);
   expect(usageReport([], 'all', now)).toMatchObject({ total: { requests: 0 }, bars: [{}] });
+});
+
+it('looks at one flight, kind or model, and still tells what else could be chosen', () => {
+  const only = usageReport(sources, 'month', now, { flight: 'a', model: 'claude-opus-5-5' });
+  // The other model's part of a request is left out.
+  expect(only.total).toMatchObject({ requests: 3, cost: 6 });
+  expect(only.title).toBe('A');
+  expect(only.flights.map((f) => f.key)).toEqual(['a', '']);
+  expect(only.models.map((m) => m.name)).toEqual(['Opus 5.5', 'Haiku 4.5']);
+  expect(only.kinds.map((k) => k.name)).toEqual(['First cut']);
+  expect(usageReport(sources, 'month', now, { flight: '' })).toMatchObject({
+    title: 'The next flight',
+    total: { requests: 1, tokens: 700 },
+  });
+  // The axis of all time stays, whatever is chosen.
+  expect(usageReport(sources, 'all', now, { kind: 'Shot plan' }).bars).toHaveLength(7);
+  expect(usageReport(sources, 'all', now, { flight: 'gone' })).toMatchObject({
+    title: null,
+    total: { requests: 0 },
+  });
+});
+
+it('compares with as long a time before, up to the same hour', () => {
+  const b: Source = {
+    flight: 'b',
+    title: 'B',
+    rows: [
+      row({ at: at(25), cost: 1 }),
+      row({ at: at(18, 14), cost: 2 }), // a week before, an hour earlier than now
+      row({ at: at(18, 16), cost: 4 }), // the same day, but later than now
+      row({ at: at(11, 23), cost: 8 }), // too long ago
+    ],
+  };
+  const week = usageReport([b], 'week', now);
+  expect(week.total.cost).toBe(1);
+  expect(week.before?.total).toMatchObject({ requests: 1, cost: 2 });
+  expect(week.before?.bars.map((x) => x.cost)).toEqual([0, 0, 0, 0, 0, 0, 2]);
+  expect(usageReport([b], 'today', now).before).toBeNull();
+  expect(usageReport([b], 'all', now).before).toBeNull();
+  const quarter = usageReport([b], 'quarter', now);
+  expect([quarter.step, quarter.bars.length]).toEqual(['day', 90]);
+});
+
+it('lists the newest or the costliest first', () => {
+  const costs = (sort: 'newest' | 'costliest') =>
+    usageReport(sources, 'month', now, { flight: 'a' }, sort).requests.map((r) => r.cost);
+  expect(costs('newest')).toEqual([1.5, 3, 2]);
+  expect(costs('costliest')).toEqual([3, 2, 1.5]);
 });
 
 it('counts the calendar month', () => {

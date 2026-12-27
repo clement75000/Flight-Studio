@@ -12,7 +12,9 @@ import {
   type PlanLimit,
   type Source,
   type SpentRow,
+  type UsageOnly,
   type UsageReport,
+  type UsageSort,
   type UsualCosts,
 } from '@flight-studio/core';
 import { readJson, writeWhole, type Config } from './config';
@@ -70,10 +72,11 @@ export class Usage {
     ];
   }
 
-  report(period: Period, now = Date.now()): UsageReport {
+  report(period: Period, only: UsageOnly = {}, sort: UsageSort = 'newest'): UsageReport {
+    const now = Date.now();
     const sources = this.sources();
     return {
-      ...usageReport(sources, period, now),
+      ...usageReport(sources, period, now, only, sort),
       limits: readLimits(this.config.data),
       month: { cost: monthCost(sources, now), warnAt: this.config.settings.monthly },
     };

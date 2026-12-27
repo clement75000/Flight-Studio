@@ -1,5 +1,17 @@
 import { expect, it } from 'vitest';
-import { inOrder, limitName, limitText, money, nearlyFull, soon } from './words';
+import {
+  barMark,
+  inOrder,
+  limitName,
+  limitText,
+  markName,
+  money,
+  nearlyFull,
+  pace,
+  percent,
+  soon,
+  versus,
+} from './words';
 
 const now = 1_800_000_000_000;
 const limit = { kind: 'five_hour', status: 'allowed', used: 0.42, resets: now + 1000, at: now };
@@ -58,4 +70,45 @@ it('tells when a limit is close, until it starts over', () => {
   expect(nearlyFull([limit, { ...limit, used: 0.81 }], now)).toBe(true);
   expect(nearlyFull([{ ...limit, used: 1, resets: now }], now)).toBe(false);
   expect(nearlyFull([{ ...limit, used: null }], now)).toBe(false);
+});
+
+it('compares with the time before', () => {
+  const said = [
+    [112, 100],
+    [50, 100],
+    [100.2, 100],
+    [1500, 100],
+    [3, 0],
+    [0, 0],
+  ].map(([n = 0, before = 0]) => versus(n, before));
+  expect(said).toEqual([
+    '12% more',
+    '50% less',
+    'The same',
+    '15 times as much',
+    'None before',
+    'The same',
+  ]);
+  expect([percent(1, 3), percent(1, 1000), percent(0, 5), percent(1, 0)]).toEqual([
+    '33%',
+    'under 1%',
+    '0%',
+    '0%',
+  ]);
+});
+
+it('tells where the month is heading, but not in its first days', () => {
+  const at = (day: number) => new Date(2026, 5, day).getTime(); // June has 30 days
+  expect(pace(10, at(3))).toBeNull();
+  expect(pace(10, at(11))).toBeCloseTo(30);
+  expect(pace(0, at(11))).toBeNull();
+});
+
+it('writes the marks of the axes with no more than they need', () => {
+  expect(markName('cost', 2, 1)).toBe('$2');
+  expect(markName('cost', 0.5, 0.5)).toBe('$0.50');
+  expect(markName('cost', 0.002, 0.001)).toBe('$0.002');
+  expect(markName('tokens', 2_000_000, 1_000_000)).toBe('2M');
+  const day = { at: new Date(2026, 11, 25).getTime() };
+  expect(barMark(day, 'day', 7)).not.toBe(barMark(day, 'day', 30));
 });

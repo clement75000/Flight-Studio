@@ -10,7 +10,13 @@ const shot = (page: Page, name: string) =>
 function flights(library: string) {
   const day = 86_400_000;
   const noon = new Date().setHours(0, 1, 0, 0);
-  const names = ['Hudson at blue hour', 'Innsbruck in the föhn', 'A long way north to Svolvær'];
+  const names = [
+    'Hudson at blue hour',
+    'Innsbruck in the föhn',
+    'A long way north to Svolvær',
+    'Lisbon by the river',
+    'Night freight to Reykjavík',
+  ];
   names.forEach((title, f) => {
     const dir = join(library, `usage-${f}`, 'studio');
     mkdirSync(dir, { recursive: true });
@@ -75,7 +81,6 @@ test('shows what Claude used', async ({ page, baseURL }) => {
   // A closed tab hides no limit that is close.
   await expect(page.getByRole('tab', { name: 'Limits' })).toContainText('nearly used up');
   await expect(page.getByText(/Costs are estimates at API prices/)).toBeVisible();
-  await page.getByText('Tokens by sort').click();
   await expect(page.getByText('Not split', { exact: true })).toBeVisible();
 
   // One day at a time, by keyboard and by pointer.
@@ -92,7 +97,8 @@ test('shows what Claude used', async ({ page, baseURL }) => {
   }
   await expect(day).toHaveAttribute('aria-valuetext', today ?? '');
   await shot(page, '12-usage');
-  for (const theme of ['night', 'light', 'contrast', 'suite']) {
+  await expect(page.getByText('Compared with the 30 days before')).toBeVisible();
+  for (const theme of ['night', 'light', 'contrast', 'bluehour', 'suite']) {
     await page.evaluate((t) => (document.documentElement.dataset['theme'] = t), theme);
     if (theme !== 'suite')
       await page.screenshot({ path: `test-results/shots/12-usage-${theme}.png` });
@@ -123,11 +129,47 @@ test('shows what Claude used', async ({ page, baseURL }) => {
   }
   await page.setViewportSize({ width: 1440, height: 900 });
 
+  // One flight alone, in another measure: every part follows, and the address keeps it.
+  await page.getByRole('button', { name: /^Tokens/ }).click();
+  await page.getByRole('button', { name: /^Hudson at blue hour/ }).click();
+  const chosen = page.getByRole('button', { name: 'Stop showing only Flight: Hudson' });
+  await expect(page.getByRole('button', { name: /^Requests 4/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Innsbruck/ })).toBeVisible();
+  await page.reload();
+  await expect(chosen).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Tokens/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.getByRole('link', { name: 'Open the flight' })).toBeVisible();
+  // While the answer is on its way, what was there stays in sight.
+  let answer = () => {};
+  const held = new Promise<void>((done) => (answer = done));
+  await page.route('**/api/usage?*', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.getByRole('button', { name: /^Critic/ }).click();
+  await expect(page.locator('.usage')).toHaveAttribute('aria-busy', 'true');
+  await expect(page.getByRole('heading', { name: 'Last 30 days' })).toBeVisible();
+  answer();
+  await expect(page.getByRole('button', { name: /^Requests 1/ })).toBeVisible();
+  await page.unroute('**/api/usage?*');
+  await shot(page, '12-usage-chosen');
+  await page.getByRole('button', { name: 'Show everything' }).click();
+  await expect(chosen).toBeHidden();
+  await page.getByRole('button', { name: '7 days' }).click();
+  await shot(page, '12-usage-week');
+  await page.getByRole('button', { name: '90 days' }).click();
+  await expect(day).toHaveAttribute('max', '89');
+  await shot(page, '12-usage-quarter');
+
   await page.getByRole('button', { name: 'All time' }).click();
   await expect(page.getByRole('heading', { name: 'All time' })).toBeVisible();
   await page.getByRole('button', { name: 'Today' }).click();
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
-  await expect(day).toBeHidden();
+  await expect(page.getByRole('slider', { name: 'Choose an hour' })).toHaveAttribute('max', '23');
+  await shot(page, '12-usage-today');
 
   // The month's amount only tells. It is changed under Settings, and is told where Claude is asked too.
   await expect(page.getByText(/Nothing is blocked/)).toBeVisible();
@@ -164,6 +206,9 @@ test('shows what Claude used', async ({ page, baseURL }) => {
   await page.getByRole('tab', { name: 'Requests' }).click();
   await expect(page.getByRole('heading', { name: 'Requests, newest first' })).toBeVisible();
   await shot(page, '12-usage-requests');
+  await page.getByRole('button', { name: 'Costliest' }).click();
+  await expect(page.getByRole('heading', { name: 'Requests, costliest first' })).toBeVisible();
+  await expect(page.locator('.requests .price').first()).toHaveText('$3.10');
   await page.getByRole('tab', { name: 'Limits' }).click();
   await expect(page.getByRole('heading', { name: 'Your own limits' })).toBeVisible();
   await expect(page.getByText(/Nothing is blocked/)).toBeHidden();

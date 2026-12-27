@@ -1,31 +1,27 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
 import { Link } from 'react-router';
-import {
-  modelName,
-  PERIODS,
-  type Period,
-  type UsageGroup,
-  type UsageReport,
-  type UsageRequest,
-  type UsageTotal,
-} from '@flight-studio/core';
+import type { UsageReport } from '@flight-studio/core';
 import { call, keys, useNow } from '../shared/api';
-import { TabPanel, Tabs, useTab } from '../shared/Tabs';
-import { errorText, Key, Panel, Trouble } from '../shared/ui';
-import { Days } from './Days';
-import { Limits } from './Limits';
-import { MonthWarning } from './Usual';
-import { count, inWords, moment, money, nearlyFull, PERIOD, requests, short } from './words';
 import { Icon } from '../shared/Icon';
+import { TabPanel, Tabs, useTab } from '../shared/Tabs';
+import { errorText, Key, Trouble } from '../shared/ui';
+import { Chart } from './Chart';
+import { Filters } from './Filters';
+import { Limits } from './Limits';
+import { Requests } from './Requests';
+import { Breakdown, Tokens } from './Shares';
+import { asked, useSlice, type Slice } from './slice';
+import { MonthWarning } from './Usual';
+import { inWords, nearlyFull, PERIOD } from './words';
 
 export function UsagePage() {
   const [open, setOpen] = useTab(['used', 'requests', 'limits']);
   const now = useNow();
-  const [period, setPeriod] = useState<Period>('month');
+  const [slice, setSlice] = useSlice();
+  const ask = asked(slice);
   const { data, error, isPlaceholderData, isFetching, refetch } = useQuery({
-    queryKey: [...keys.usage, period],
-    queryFn: () => call<UsageReport>('GET', `/api/usage?period=${period}`),
+    queryKey: [...keys.usage, ask],
+    queryFn: () => call<UsageReport>('GET', `/api/usage?${ask}`),
     placeholderData: keepPreviousData,
   });
   return (
@@ -69,244 +65,122 @@ export function UsagePage() {
       )}
       {data && open !== 'limits' && (
         <TabPanel key={open} id={open}>
-          <div className="tabs periods" role="group" aria-label="Period">
-            {PERIODS.map((p) => (
-              <button
-                key={p}
-                type="button"
-                aria-pressed={p === period}
-                onClick={() => {
-                  setPeriod(p);
-                }}
-              >
-                {PERIOD[p]}
-              </button>
-            ))}
-          </div>
-          <div
-            className={`stack usage ${isPlaceholderData ? 'waiting' : ''}`}
-            aria-busy={isPlaceholderData}
-          >
+          <Filters slice={slice} data={data} onChange={setSlice} />
+          <div className="stack usage" aria-busy={isPlaceholderData}>
             {data.total.requests === 0 ? (
-              <Nothing
-                period={data.period}
-                all={() => {
-                  setPeriod('all');
+              <Nothing slice={slice} onChange={setSlice} />
+            ) : open === 'requests' ? (
+              <Requests
+                key={ask}
+                data={data}
+                sort={slice.sort}
+                onSort={(sort) => {
+                  setSlice({ sort });
                 }}
               />
-            ) : open === 'requests' ? (
-              <Requests key={data.period} list={data.requests} of={data.total.requests} />
             ) : (
-              <div className="two">
-                <div className="stack">
-                  <Total total={data.total} period={data.period} />
-                  {data.bars.length > 1 && (
-                    <Days key={data.period} bars={data.bars} step={data.step} />
-                  )}
-                </div>
-                <Groups key={data.period} data={data} />
-              </div>
+              <Used data={data} slice={slice} onChange={setSlice} />
             )}
           </div>
-          <p className="quiet">
-            This counts the requests of the flights in your flights folder. A flight you delete
-            takes its numbers with it. A request you stop is not counted: Claude Code tells what it
-            used only at the end.
-          </p>
+          <div className="small-print quiet">
+            <p>
+              Costs are estimates at API prices. With a Claude subscription, this use counts against
+              your plan, and only extra usage is billed.
+            </p>
+            <p>
+              This counts the requests of the flights in your flights folder. A flight you delete
+              takes its numbers with it. A request you stop is not counted: Claude Code tells what
+              it used only at the end.
+            </p>
+          </div>
         </TabPanel>
       )}
     </main>
   );
 }
 
-/** Nothing in this time, or nothing ever. */
-const Nothing = ({ period, all }: { period: Period; all: () => void }) => (
-  <div className="empty">
-    <h2>{PERIOD[period]}</h2>
-    <p>Nothing was asked of Claude{period === 'all' ? ' yet' : ' in this time'}.</p>
-    {period === 'all' ? (
-      <>
-        <p>
-          What a flight asks of Claude is added up here: its cut, your notes, the critic and the
-          words to post it with.
-        </p>
-        <Link className="key" to="/">
-          <Icon name="film" />
-          Go to your flights
-        </Link>
-      </>
-    ) : (
-      <Key onClick={all}>Show all time</Key>
-    )}
-  </div>
+interface Shown {
+  slice: Slice;
+  onChange: (change: Partial<Slice>) => void;
+}
+const Used = ({ data, slice, onChange }: Shown & { data: UsageReport }) => (
+  <>
+    <div className="two aside level">
+      <Chart
+        data={data}
+        by={slice.by}
+        onBy={(by) => {
+          onChange({ by });
+        }}
+      />
+      <Tokens total={data.total} />
+    </div>
+    <div className="cards breakdowns">
+      {(
+        [
+          ['By flight', 'film', 'flight', data.flights],
+          ['By kind', 'pen', 'kind', data.kinds],
+          ['By model', 'chat', 'model', data.models],
+        ] as const
+      ).map(([title, icon, of, rows]) => (
+        <Breakdown
+          key={of}
+          title={title}
+          icon={icon}
+          rows={rows}
+          by={slice.by}
+          chosen={slice[of]}
+          onChoose={(key) => {
+            onChange({ [of]: key });
+          }}
+        />
+      ))}
+    </div>
+  </>
 );
 
-function Total({ total: t, period }: { total: UsageTotal; period: Period }) {
-  const { split } = t;
+/** Nothing in this time, nothing that fits what was chosen, or nothing ever. */
+function Nothing({ slice, onChange }: Shown) {
+  const { period, flight, kind, model } = slice;
+  const some = [flight, kind, model].some((x) => x !== undefined);
   return (
-    <Panel title={PERIOD[period]}>
-      <dl className="figures">
-        <div>
-          <dt>Estimated cost</dt>
-          <dd>{money(t.cost)}</dd>
-        </div>
-        <div>
-          <dt>Tokens</dt>
-          <dd>{short(t.tokens)}</dd>
-        </div>
-        <div>
-          <dt>Requests</dt>
-          <dd>{count(t.requests)}</dd>
-        </div>
-      </dl>
-      <details>
-        <summary>Tokens by sort</summary>
-        <dl className="figures split" aria-label="Tokens by sort">
-          {[
-            ['Input', split.in],
-            ['Output', split.out],
-            ['Cache read', split.read],
-            ['Cache write', split.write],
-            ...(t.unsplit > 0 ? [['Not split', t.unsplit] as const] : []),
-          ].map(([name, n]) => (
-            <div key={name}>
-              <dt>{name}</dt>
-              <dd className="time">{count(Number(n))}</dd>
-            </div>
-          ))}
-        </dl>
-        {t.unsplit > 0 && (
-          <p className="quiet">
-            Not split: older requests, for which only the total was written down.
-          </p>
-        )}
-      </details>
-      <p className="quiet">
-        Costs are estimates at API prices. With a Claude subscription, this use counts against your
-        plan, and only extra usage is billed.
-      </p>
-    </Panel>
-  );
-}
-
-const FEW = 8;
-const BY = { flights: 'Flight', kinds: 'Kind', models: 'Model' } as const;
-type By = keyof typeof BY;
-
-/** Where it went, one way of looking at a time. */
-function Groups({ data }: { data: UsageReport }) {
-  const [by, setBy] = useState<By>('flights');
-  const [whole, setWhole] = useState(false);
-  const rows: readonly UsageGroup[] = data[by];
-  return (
-    <Panel icon="list" title="Where it went">
-      <div className="tabs" role="group" aria-label="Show by">
-        {(Object.keys(BY) as By[]).map((k) => (
-          <button
-            key={k}
-            type="button"
-            aria-pressed={k === by}
+    <div className="empty">
+      <h2>{PERIOD[period]}</h2>
+      {some ? (
+        <>
+          <p>Nothing that was asked of Claude fits what you chose.</p>
+          <Key
             onClick={() => {
-              setBy(k);
-              setWhole(false);
+              onChange({ flight: undefined, kind: undefined, model: undefined });
             }}
           >
-            {BY[k]}
-          </button>
-        ))}
-      </div>
-      <table className="numbers" aria-label={`By ${BY[by].toLowerCase()}`}>
-        <thead>
-          <tr>
-            <th>{BY[by]}</th>
-            <th>Tokens</th>
-            <th>Cost</th>
-          </tr>
-        </thead>
-        <tbody>
-          {(whole ? rows : rows.slice(0, FEW)).map((g) => (
-            <tr key={g.key}>
-              <td>
-                <Named
-                  flight={by === 'flights' && g.key ? g.key : null}
-                  name={g.name}
-                  under={requests(g.requests)}
-                />
-              </td>
-              <td className="time">{short(g.tokens)}</td>
-              <td className="time">{money(g.cost)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {!whole && rows.length > FEW && (
-        <Key
-          onClick={() => {
-            setWhole(true);
-          }}
-        >
-          Show all {rows.length}
-        </Key>
+            Show everything
+          </Key>
+        </>
+      ) : period === 'all' ? (
+        <>
+          <p>Nothing was asked of Claude yet.</p>
+          <p>
+            What a flight asks of Claude is added up here: its cut, your notes, the critic and the
+            words to post it with.
+          </p>
+          <Link className="key" to="/">
+            <Icon name="film" />
+            Go to your flights
+          </Link>
+        </>
+      ) : (
+        <>
+          <p>Nothing was asked of Claude in this time.</p>
+          <Key
+            onClick={() => {
+              onChange({ period: 'all' });
+            }}
+          >
+            Show all time
+          </Key>
+        </>
       )}
-    </Panel>
-  );
-}
-/** A name over a quiet line; both lead to the flight, when there is one. */
-function Named({ flight, name, under }: { flight: string | null; name: string; under: string }) {
-  const lines = (
-    <>
-      <span>{name}</span>
-      <span className="quiet">{under}</span>
-    </>
-  );
-  return flight === null ? (
-    <div className="named">{lines}</div>
-  ) : (
-    <Link className="named" to={`/flight/${encodeURIComponent(flight)}`}>
-      {lines}
-    </Link>
-  );
-}
-
-const MORE = 5;
-function Requests({ list, of }: { list: readonly UsageRequest[]; of: number }) {
-  const [shown, setShown] = useState(MORE);
-  return (
-    <Panel icon="list" title="Requests, newest first">
-      <ul className="requests">
-        {list.slice(0, shown).map((r) => (
-          <li key={`${r.flight ?? ''} ${r.at} ${r.what}`}>
-            <div>
-              <strong>{r.what}</strong>
-              <span className="quiet">{moment(r.at)}</span>
-            </div>
-            <Named flight={r.flight} name={r.title} under={r.models.map(modelName).join(' and ')} />
-            <div className="sorts">
-              <span className="time">{count(r.tokens)} tokens</span>
-              <span className="quiet time">
-                {r.unsplit > 0
-                  ? 'not split'
-                  : `${short(r.split.in)} in, ${short(r.split.out)} out, ${short(r.split.read)} cache read, ${short(r.split.write)} cache write`}
-              </span>
-            </div>
-            <span className="time price">{money(r.cost)}</span>
-          </li>
-        ))}
-      </ul>
-      {shown < list.length && (
-        <Key
-          onClick={() => {
-            setShown(shown + MORE * 4);
-          }}
-        >
-          Show more
-        </Key>
-      )}
-      {of > list.length && shown >= list.length && (
-        <p className="quiet">
-          These are the newest {list.length} of {count(of)}. All are in the totals.
-        </p>
-      )}
-    </Panel>
+    </div>
   );
 }
