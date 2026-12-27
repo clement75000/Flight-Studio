@@ -22,13 +22,14 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const bad = all.filter((p) => !ALLOWED.test(p.licence));
   if (bad.length)
     throw new Error(
-      `Check these licences against GPL-3.0: ${bad.map((p) => `${p.name} (${p.licence})`).join(', ')}`,
+      `Check that these licences allow use in an app that is not open source: ${bad.map((p) => `${p.name} (${p.licence})`).join(', ')}`,
     );
   const text = `# Third-party notices
 
 The built app contains these packages, unchanged; the release holds each one's licence text in \`licenses/\`. It also holds
 the official Node.js program (MIT, https://nodejs.org), unchanged. \`node-simconnect\` is under the LGPL: this repository
-has everything needed to rebuild the app with a changed copy of it.
+has everything needed to rebuild the app with a changed copy of it, and \`LICENSE\` allows that. The LGPL adds to the GPL,
+whose text is in \`docs/licences/GPL-3.0.txt\`, and in \`licenses/\` in the release.
 
 | Package | Version | Licence |
 | --- | --- | --- |

@@ -1,7 +1,7 @@
 {
   "name": "flight-studio",
   "version": "0.1.5",
-  "license": "GPL-3.0-only",
+  "license": "UNLICENSED",
   "private": true,
   "description": "An AI cinema studio for the flights you fly in Microsoft Flight Simulator",
   "type": "module",

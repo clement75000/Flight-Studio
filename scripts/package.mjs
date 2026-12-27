@@ -35,6 +35,8 @@ writeFileSync(join(dir, 'node.exe'), node);
 cpSync('dist', join(dir, 'dist'), { recursive: true });
 for (const f of ['LICENSE', 'README.md', 'THIRD-PARTY-NOTICES.md']) cpSync(f, join(dir, f));
 mkdirSync(join(dir, 'licenses'));
+// The LGPL of node-simconnect asks for the GPL's text beside its own.
+cpSync('docs/licences/GPL-3.0.txt', join(dir, 'licenses', 'GPL-3.0.txt'));
 for (const p of packages())
   for (const f of readdirSync(p.paths[0]).filter((n) => /^(licen[cs]e|copying|notice)/i.test(n)))
     cpSync(join(p.paths[0], f), join(dir, 'licenses', `${p.name.replace('/', '__')}-${f}`), {
@@ -43,7 +45,7 @@ for (const p of packages())
 writeFileSync(
   join(dir, 'package.json'),
   JSON.stringify(
-    { name: 'flight-studio', version, license: 'GPL-3.0-only', type: 'module' },
+    { name: 'flight-studio', version, license: 'UNLICENSED', type: 'module' },
     null,
     2,
   ),

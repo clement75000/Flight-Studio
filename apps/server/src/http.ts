@@ -16,6 +16,7 @@ import {
   edlSchema,
   kitChoicesSchema,
   PING,
+  SETUPS,
   STYLE_TEXT,
   unsafeIn,
   withIds,
@@ -37,6 +38,7 @@ import type { Recordings } from './recording';
 import type { Remote } from './remote';
 import { Refused, said } from './refused';
 import { checkRoom } from './room';
+import { setUp } from './setup';
 import type { Storage } from './storage';
 import { storageRoutes } from './storage-routes';
 import { soundRoutes } from './sound-routes';
@@ -303,6 +305,10 @@ export async function appRoutes(
     links.again();
     return { ok: true };
   });
+  // Always the same packages, whoever asks: a paired device may ask for them too.
+  app.post('/api/setup/:part', (q) =>
+    setUp(config, jobs, parse(z.object({ part: z.enum(SETUPS) }), q.params).part),
+  );
   liveRoutes(app, recordings, director, events);
   app.put('/api/settings', async (q) => {
     const asked = q.body as Record<string, unknown> | null;

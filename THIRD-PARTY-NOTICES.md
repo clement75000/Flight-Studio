@@ -2,7 +2,8 @@
 
 The built app contains these packages, unchanged; the release holds each one's licence text in `licenses/`. It also holds
 the official Node.js program (MIT, https://nodejs.org), unchanged. `node-simconnect` is under the LGPL: this repository
-has everything needed to rebuild the app with a changed copy of it.
+has everything needed to rebuild the app with a changed copy of it, and `LICENSE` allows that. The LGPL adds to the GPL,
+whose text is in `docs/licences/GPL-3.0.txt`, and in `licenses/` in the release.
 
 | Package                               | Version      | Licence           |
 | ------------------------------------- | ------------ | ----------------- |

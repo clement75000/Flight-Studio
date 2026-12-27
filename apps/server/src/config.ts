@@ -20,6 +20,9 @@ import {
 } from '@flight-studio/media';
 import { Refused } from './refused';
 
+/** Where the button is that sets up music and the voice. */
+export const MUSIC_FIX = 'Press Set up beside Music and voice, under Settings.';
+
 export function writeWhole(file: string, text: string): void {
   const next = `${file}.${process.pid}.tmp`;
   writeFileSync(next, text);
@@ -174,11 +177,6 @@ export class Config {
   get voicePython(): Python | null {
     return findMusicPython(this.data, 'edge_tts');
   }
-  /** One line to paste into PowerShell. A Python of its own: the recorder's must keep working. */
-  get musicFix(): string {
-    const venv = join(this.data, 'music-venv');
-    return `python -m venv "${venv}" ; & "${join(venv, 'Scripts', 'python')}" -m pip install numpy edge-tts`;
-  }
   get speechModel(): string | null {
     return this.mock ? null : findSpeechModel(this.data, this.current.remoteCockpit);
   }
@@ -253,7 +251,8 @@ export class Config {
         ...(sound
           ? {}
           : {
-              fix: `python -m venv "${join(this.data, 'audio-venv')}" ; & "${join(this.data, 'audio-venv', 'Scripts', 'python')}" -m pip install pyaudiowpatch`,
+              fix: 'Set up downloads a small Python package, for this app only.',
+              setup: 'sound' as const,
             }),
       },
       {
@@ -268,7 +267,12 @@ export class Config {
               : voice
                 ? 'The voice is ready. Music is not set up'
                 : 'Not set up: films keep their own sound only',
-        ...(music && voice ? {} : { fix: this.musicFix }),
+        ...(music && voice
+          ? {}
+          : {
+              fix: 'Set up downloads about 20 MB of Python packages, for this app only.',
+              setup: 'music' as const,
+            }),
       },
       {
         id: 'camera',
