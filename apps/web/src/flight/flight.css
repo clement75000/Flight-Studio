@@ -282,6 +282,71 @@ input.title:not([type]):focus {
   pointer-events: none;
 }
 
+/* What jumps from one place to another glides there instead. What follows the pointer never waits for it. */
+@media (prefers-reduced-motion: no-preference) {
+  /* A page that opens, and a notice that comes. It rises by less than the room under the page, so no scroll bar
+     shows meanwhile. */
+  .flight > :not(.flight-bar) {
+    animation: arrive 0.25s ease-out;
+  }
+  .under > .timeline {
+    animation: appear 0.25s ease-out;
+  }
+  .flight > .working progress::-webkit-progress-value {
+    transition: width 0.3s ease-out;
+  }
+  /* The picture says where it is about four times a second: the needle takes that long to get there. */
+  .flight-strip .needle {
+    transition: left 0.25s linear;
+  }
+  .flight-strip:has(input:active) .needle {
+    transition: none;
+  }
+  .moments {
+    scroll-behavior: smooth;
+  }
+  .moments button {
+    transition:
+      background-color 0.2s ease-out,
+      box-shadow 0.2s ease-out;
+  }
+  /* One line for all pages of the flight, which slides to the open one. Without anchors each has its own. */
+  @supports (left: anchor(left)) {
+    .flight-bar nav {
+      position: relative;
+    }
+    .flight-bar nav a.active {
+      anchor-name: --open-page;
+      box-shadow: none;
+    }
+    .flight-bar nav::after {
+      content: '';
+      position: absolute;
+      position-anchor: --open-page;
+      left: anchor(left);
+      right: anchor(right);
+      bottom: anchor(bottom);
+      height: 3px;
+      background: var(--accent);
+      pointer-events: none;
+      transition:
+        left 0.25s ease-out,
+        right 0.25s ease-out;
+    }
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
 /* One column: the picture stays in sight above the moments. */
 @container page (max-width: 840px) {
   .flight-bar nav a {
