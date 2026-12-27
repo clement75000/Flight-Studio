@@ -6,7 +6,7 @@ and is usable on its own. The full design is in [docs/spec.md](docs/spec.md).
 | Release | Theme                                            | State                     |
 | ------- | ------------------------------------------------ | ------------------------- |
 | **0.1** | The complete path, from recording to publish kit | Released 25 December 2026 |
-| **0.2** | Live director                                    | Built, not yet flown      |
+| **0.2** | Live director                                    | Flown, remote not checked |
 | **0.3** | Sound and Shorts                                 | In progress               |
 | **0.4** | House style                                      | Built                     |
 
@@ -53,7 +53,7 @@ the camera, never a flight control.
 
 **Still to check in the simulator**
 
-- [ ] A flight in Suggest, then one in Auto
+- [x] A flight in Suggest, then one in Auto
 - [x] The autopilot is read correctly on the FlyByWire A32NX
 - [ ] The remote on a real phone or tablet
 - [x] The connections button, with the simulator started and closed while the app is open
