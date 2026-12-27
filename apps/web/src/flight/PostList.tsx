@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { flightUrl, post, saved, useOnPc } from '../shared/api';
 import { copyText } from '../shared/copy';
 import { errorText, Key, Trouble } from '../shared/ui';
+import { DragHint, DragPicture } from './DragPicture';
 import { tooLong, type Take } from './posting';
 
 /** Downloads a file, on any device. On the PC it is also shown in its folder. */
@@ -112,16 +113,32 @@ export function PostList({
           const n = i + (film ? 2 : 1);
           if (x.kind === 'picture')
             return (
-              <Row key={x.name} n={n} name={x.name} done={taken[x.name] === x.file}>
-                <FileKey
+              <Row
+                key={x.name}
+                n={n}
+                name={x.name}
+                about={<DragHint onto={film ? 'YouTube' : 'the site'} />}
+                done={taken[x.name] === x.file}
+              >
+                <DragPicture
                   id={id}
-                  path={`publish/${x.file}`}
-                  name={`the ${x.name.toLowerCase()}`}
-                  main={next === x.name}
+                  file={x.file}
+                  alt={`${x.name} to post`}
                   onTake={() => {
                     take(x.name, x.file, '');
                   }}
                 />
+                <div className="picture-keys">
+                  <FileKey
+                    id={id}
+                    path={`publish/${x.file}`}
+                    name={`the ${x.name.toLowerCase()}`}
+                    main={next === x.name}
+                    onTake={() => {
+                      take(x.name, x.file, '');
+                    }}
+                  />
+                </div>
               </Row>
             );
           const { text, blanks } = x.text;
@@ -177,7 +194,7 @@ function Row({
 }: {
   n: number;
   name: string;
-  about?: string | false;
+  about?: React.ReactNode;
   wrong?: boolean;
   blanks?: number;
   onBlanks?: () => void;
