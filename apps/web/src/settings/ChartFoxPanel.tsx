@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { ChartFoxView } from '@flight-studio/core';
-import { call, keys, post, queries } from '../shared/api';
+import { call, keys, post, queries, useOnPc } from '../shared/api';
 import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
 import { FoxCredit } from '../flight/FoxCharts';
 import { Words } from '../flight/Words';
@@ -13,7 +13,7 @@ type Run = (what: () => Promise<ChartFoxView>, then?: () => void) => void;
 
 /**
  * The user's ChartFox account. They enter a client ID once and sign in on ChartFox's own page: the app never sees
- * a password.
+ * a password. On a paired device they also bring the answer back, as ChartFox can only send it to the PC's own browser.
  */
 export function ChartFoxPanel() {
   const { data: v, error } = useQuery({
@@ -22,6 +22,7 @@ export function ChartFoxPanel() {
     // The user is signing in, in another tab.
     refetchInterval: (q) => (q.state.data?.state === 'waiting' ? 1500 : false),
   });
+  const onPc = useOnPc();
   const [changing, setChanging] = useState(false);
   const act = useMutation({
     mutationFn: (what: () => Promise<ChartFoxView>) => what(),
@@ -48,9 +49,11 @@ export function ChartFoxPanel() {
               <strong className="wrap">Connected{v.name && ` as ${v.name}`}</strong>
             )}
             {v.state === 'waiting' &&
-              'Sign in on the page that opened in your browser. It waits for five minutes. If ChartFox shows an error, cancel and check the client ID and its return address.'}
+              'Sign in on ChartFox’s page within five minutes. If it shows an error, cancel and check the client ID and its return address.'}
             {v.state === 'no-client' && 'Enter a ChartFox client ID to connect.'}
-            {v.state === 'off' && v.ownClient && 'Your client ID is saved on this PC.'}
+            {v.state === 'off' &&
+              v.ownClient &&
+              `Your client ID is saved on ${onPc ? 'this' : 'the'} PC.`}
           </p>
           {v.problem && <Trouble>{v.problem}</Trouble>}
           {act.error && <Trouble>{errorText(act.error)}</Trouble>}
@@ -66,6 +69,9 @@ export function ChartFoxPanel() {
                 },
               })}
             />
+          )}
+          {v.state === 'waiting' && !onPc && v.address && (
+            <BringBack v={v} busy={act.isPending} run={run} />
           )}
           <div className="row">
             {v.state === 'off' && !changing && (
@@ -104,9 +110,9 @@ export function ChartFoxPanel() {
             )}
             {v.state === 'waiting' && (
               <>
-                {v.address && (
+                {onPc && v.address && (
                   <a className="key" href={v.address} target="_blank" rel="noreferrer">
-                    Open the page again
+                    Open ChartFox’s page
                   </a>
                 )}
                 <Key
@@ -133,7 +139,7 @@ export function ChartFoxPanel() {
           </div>
           {v.state === 'on' && (
             <p className="quiet">
-              Disconnecting deletes its charts and the sign-in from this PC. The charts in your
+              Disconnecting deletes its charts and the sign-in from the PC. The charts in your
               flights stay{v.ownClient && ', and so does your client ID'}.
             </p>
           )}
@@ -141,6 +147,55 @@ export function ChartFoxPanel() {
         </>
       )}
     </Panel>
+  );
+}
+
+/** Signing in on another device, where the last page can't open: its address is the answer. */
+function BringBack({ v, busy, run }: { v: ChartFoxView; busy: boolean; run: Run }) {
+  const [address, setAddress] = useState('');
+  const ready = address.trim() !== '' && !busy;
+  const send = () => {
+    if (ready) run(() => post<ChartFoxView>('/api/chartfox/answer', { address }));
+  };
+  return (
+    <ol className="let-in">
+      <li>
+        Sign in and allow Flight-Studio there.
+        <div>
+          <a className="key" href={v.address} target="_blank" rel="noreferrer">
+            Open ChartFox’s page
+          </a>
+        </div>
+      </li>
+      <li>
+        At the end, the browser says that it can’t open a page. That is expected on this device.
+        Copy the whole address of that page.
+        <span className="quiet wrap">It begins with {v.returnsTo}</span>
+      </li>
+      <li>
+        <div>
+          <Field label="Paste the address here">
+            <input
+              value={address}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              onChange={(e) => {
+                setAddress(e.target.value);
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                send();
+              }}
+            />
+          </Field>
+          <Key icon="check" disabled={!ready} onClick={send}>
+            Finish signing in
+          </Key>
+        </div>
+      </li>
+    </ol>
   );
 }
 
@@ -156,6 +211,7 @@ function ClientId({
   run: Run;
   onClose?: () => void;
 }) {
+  const onPc = useOnPc();
   const [client, setClient] = useState('');
   const ready = client.trim() !== '' && !busy;
   const save = () => {
@@ -172,7 +228,7 @@ function ClientId({
     <>
       <Field
         label="ChartFox client ID"
-        hint="From your own application at ChartFox. You enter it once. Windows encrypts it for your account on this PC. Your ChartFox password is never asked for here."
+        hint={`From your own application at ChartFox. You enter it once. Windows encrypts it on the PC. Your ChartFox password is never asked for here.${onPc ? '' : ' This page isn’t encrypted, so save it only on a network you trust.'}`}
       >
         <input
           value={client}

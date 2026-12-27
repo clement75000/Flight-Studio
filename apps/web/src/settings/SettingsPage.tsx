@@ -154,7 +154,7 @@ function Form({ state }: { state: AppState }) {
             <Fine list={tools.filter((c) => c.state === 'ok')} />
             <p className="quiet">Version {state.version}</p>
           </Panel>
-          {onPc && <ChartFoxPanel />}
+          <ChartFoxPanel />
         </TabPanel>
         <p className="only-spoken" role="status">
           {changed ? 'Not saved yet' : done ? 'Settings saved' : ''}

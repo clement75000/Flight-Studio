@@ -288,20 +288,58 @@ it('keeps the client ID when it disconnects, and signs out when that changes', a
   process.env['CHARTFOX_CLIENT_ID'] = 'flight-studio-test';
 });
 
-it('gives a paired device neither the client ID nor a way to change it', async () => {
-  const { v } = await connect();
-  expect(v.address).toContain('client_id');
+it('lets a paired device do all of it, with nobody at the PC', async () => {
   const door = base();
   await appRoutes(door, s.parts, new Events(), false);
-  const seen = (await door.inject({ url: '/api/chartfox' })).json<ChartFoxView>();
-  expect(seen).toMatchObject({ state: 'waiting', address: '' });
-  for (const method of ['PUT', 'DELETE'] as const)
-    expect(
-      (await door.inject({ method, url: '/api/chartfox/client', payload: { client: 'x' } }))
-        .statusCode,
-    ).toBe(404);
+  const ask = async (method: 'PUT' | 'POST' | 'DELETE', url: string, payload = {}) => {
+    const r = await door.inject({ method, url: `/api/chartfox${url}`, payload });
+    return { status: r.statusCode, body: r.json<ChartFoxView & { error?: string }>() };
+  };
+  const paste = (address: string) => ask('POST', '/answer', { address });
+  const begin = async () => {
+    const u = new URL((await ask('POST', '/connect')).body.address);
+    fox.challenge = u.searchParams.get('code_challenge') ?? '';
+    return { page: u.href, state: u.searchParams.get('state') ?? '' };
+  };
+  expect((await ask('PUT', '/client', { client: OWN })).body.ownClient).toBe(true);
+  expect((await paste('http://127.0.0.1:4485/chartfox?code=x&state=y')).status).toBe(409);
+
+  const { page, state } = await begin();
+  const back = (await view()).returnsTo;
+  // The page it signs in on has the same state in its address, but is no answer.
+  for (const wrong of ['', 'hello', page, back, `${back}?code=${fox.code}&state=forged`])
+    expect((await paste(wrong)).status).toBe(422);
+  expect((await view()).state).toBe('waiting');
+  const right = `${back}?code=${fox.code}&state=${state}`;
+  // Pasted with a space, and without its beginning, as some browsers copy it.
+  expect((await paste(` ${right.replace('http://', '')}\n`)).body).toMatchObject({
+    state: 'on',
+    name: 'A Pilot',
+    address: '',
+  });
+  expect((await paste(right)).status).toBe(409);
+
+  expect((await ask('DELETE', '')).body).toMatchObject({ state: 'off', ownClient: true });
+  const again = await begin();
+  const no = await paste(`${back}?error=access_denied&state=${again.state}`);
+  expect(no.body).toMatchObject({ state: 'off' });
+  expect(no.body.problem).toContain('did not allow');
+  expect((await ask('DELETE', '/client')).body.ownClient).toBe(false);
   await door.close();
-  await s.call('DELETE', '/api/chartfox');
+});
+
+it('opens a page on the PC only when it was asked for there', async () => {
+  const opened: string[] = [];
+  const f = new ChartFox(
+    s.config,
+    () => {},
+    (url) => opened.push(url),
+  );
+  await f.connect(false);
+  expect(opened).toEqual([]);
+  const { address } = await f.connect();
+  expect(opened).toEqual([address]);
+  f.end();
 });
 
 /** ChartFox over the same folder, with another vault. */

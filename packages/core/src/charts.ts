@@ -408,7 +408,7 @@ export interface ChartFoxView {
   readonly ownClient: boolean;
   /** The address the user's application at ChartFox must send them back to. */
   readonly returnsTo: string;
-  /** Where to sign in, while it waits for that. Only on the PC. */
+  /** Where to sign in, while it waits for that. */
   readonly address: string;
   readonly problem: string;
 }

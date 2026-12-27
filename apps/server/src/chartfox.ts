@@ -69,6 +69,8 @@ const cachedSchema = z.array(
 );
 
 interface Waiting {
+  readonly turn: number;
+  readonly client: string;
   readonly state: string;
   readonly verifier: string;
   readonly address: string;
@@ -91,8 +93,9 @@ const page = (title: string, text: string) =>
 
 /**
  * The user's own ChartFox account (ADR 0018). It signs in as desktop apps do: in the browser, with an answer that
- * is taken once, on this PC only. The user's client ID and the sign-in are sealed by Windows. What ChartFox shows is for looking at in the app: it is kept outside the flights,
- * never goes into a film or to Claude, and is deleted with the account.
+ * is taken once. It comes to this PC by itself, or is pasted on a paired device. The user's client ID and the sign-in
+ * are sealed by Windows. What ChartFox shows is for looking at in the app: it is kept outside the flights, never goes
+ * into a film or to Claude, and is deleted with the account.
  */
 export class ChartFox {
   private waiting: Waiting | null = null;
@@ -187,7 +190,8 @@ export class ChartFox {
   }
 
   // Signing in -----------------------------------------------------------------------------------
-  async connect(): Promise<ChartFoxView> {
+  /** `here`: asked for on this PC, where its browser can show ChartFox's page. */
+  async connect(here = true): Promise<ChartFoxView> {
     this.end();
     this.problem = '';
     const turn = ++this.turn;
@@ -219,40 +223,21 @@ export class ChartFox {
           connection: 'close',
         }).end(page(title, text));
       };
-      const w = this.waiting;
-      const given = Buffer.from(url.searchParams.get('state') ?? '');
-      const ours = Buffer.from(state);
-      if (
-        q.method !== 'GET' ||
-        q.headers.host !== `127.0.0.1:${port}` ||
-        url.pathname !== '/chartfox' ||
-        w?.state !== state ||
-        given.length !== ours.length ||
-        !timingSafeEqual(given, ours)
-      ) {
+      const w = this.waitingFor(url);
+      if (q.method !== 'GET' || q.headers.host !== `127.0.0.1:${port}` || w?.state !== state) {
         say(400, 'Flight-Studio', 'This is not the answer Flight-Studio waits for.');
         return;
       }
-      // Taken once, whatever comes of it.
-      this.end();
-      this.entering = turn;
-      const code = url.searchParams.get('code');
-      void (code ? this.enter(turn, client, verifier, code) : Promise.reject(new Error('refused')))
-        .finally(() => {
-          if (this.entering === turn) this.entering = null;
-        })
-        .then(() => {
+      void this.take(w, url).then((ok) => {
+        if (ok)
           say(200, 'Connected', 'Flight-Studio is connected to ChartFox. You can close this page.');
-        })
-        .catch((e: unknown) => {
-          if (turn === this.turn) this.problem = code ? why(e) : NOT_ALLOWED;
+        else
           say(
             200,
             'Not connected',
             'Flight-Studio is not connected to ChartFox. Go back to it to try again.',
           );
-        })
-        .finally(this.changed);
+      });
     });
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject);
@@ -273,9 +258,54 @@ export class ChartFox {
       this.changed();
     }, WAIT_MS);
     timer.unref();
-    this.waiting = { state, verifier, address, server, timer };
-    this.browser(address);
+    this.waiting = { turn, client, state, verifier, address, server, timer };
+    if (here) this.browser(address);
     return this.view();
+  }
+  /**
+   * The answer from another device: ChartFox sent its browser to 127.0.0.1, where nobody is, and the user pastes the
+   * address of that page. It is of no use to anybody else: the proof that goes with it never left this PC.
+   */
+  async answer(given: string): Promise<ChartFoxView> {
+    if (!this.waiting)
+      throw new Refused(409, 'No sign-in waits for this any more. Connect ChartFox again.');
+    const text = given.trim();
+    // Some browsers leave the beginning out.
+    const whole = /^https?:/i.test(text) ? text : `http://${text}`;
+    const url = URL.canParse(whole) ? new URL(whole) : null;
+    const w = url && this.waitingFor(url);
+    if (!w || !(url.searchParams.has('code') || url.searchParams.has('error')))
+      throw new Refused(
+        422,
+        `This is not the address of the last page. After you sign in, copy the whole address. It begins with ${this.back}.`,
+      );
+    await this.take(w, url);
+    return this.view();
+  }
+  /** The sign-in that an address answers, if one waits for it. */
+  private waitingFor(url: URL): Waiting | null {
+    const w = this.waiting;
+    if (!w || url.pathname !== '/chartfox') return null;
+    const given = Buffer.from(url.searchParams.get('state') ?? '');
+    const ours = Buffer.from(w.state);
+    return given.length === ours.length && timingSafeEqual(given, ours) ? w : null;
+  }
+  /** Takes an answer, once, whatever comes of it. Says whether it let the user in. */
+  private async take({ turn, client, verifier }: Waiting, url: URL): Promise<boolean> {
+    this.end();
+    this.entering = turn;
+    const code = url.searchParams.get('code');
+    try {
+      if (code) await this.enter(turn, client, verifier, code);
+      else if (turn === this.turn) this.problem = NOT_ALLOWED;
+      return Boolean(code);
+    } catch (e) {
+      if (turn === this.turn) this.problem = why(e);
+      return false;
+    } finally {
+      if (this.entering === turn) this.entering = null;
+      this.changed();
+    }
   }
   /** Stops waiting for an answer. */
   end(): void {
