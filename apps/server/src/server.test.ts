@@ -150,7 +150,8 @@ it('never writes over footage when two files have the same take name, and copies
   const first = readFileSync(picture);
   expect((await choose({ seg: 'gone', at: 0 })).status).toBe(400);
   expect(readFileSync(picture)).toEqual(first);
-  expect((await choose({ seg: v.takes[0]?.seg, at: 0.1 })).status).toBe(200);
+  // Each take is one colour, so a frame of the other one is another picture.
+  expect((await choose({ seg: v.takes[1]?.seg, at: 0.1 })).status).toBe(200);
   expect(readFileSync(picture)).not.toEqual(first);
   expect(['my flight.mp4', 'my-flight.mp4'].map((n) => readFileSync(join(dir, n)))).toEqual(before);
 
