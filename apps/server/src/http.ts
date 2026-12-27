@@ -7,6 +7,9 @@ import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
+  FORMAT,
+  formatSchema,
+  newFormatId,
   DIRECTOR_MODES,
   PERIODS,
   edlSchema,
@@ -319,6 +322,23 @@ export async function appRoutes(
     return s;
   });
 
+  /** One more, whatever else is being changed under Settings. */
+  app.post('/api/formats', (q) => {
+    const f = parse(formatSchema.omit({ id: true }), q.body);
+    const { formats } = config.settings;
+    if (formats.length >= FORMAT.most)
+      throw new Refused(
+        409,
+        `There are ${FORMAT.most} formats already. Remove one under Settings.`,
+      );
+    if (formats.some((x) => x.name.toLowerCase() === f.name.toLowerCase()))
+      throw new Refused(409, `There is a format called ${f.name} already. Choose another name.`);
+    const id = newFormatId();
+    config.save({ formats: [...formats, { id, ...f }] });
+    events.send('state');
+    return { id };
+  });
+
   app.get('/api/flights', () => flights.list());
   app.get('/api/flights/:id', (q) => flights.view(parse(at, q.params).id));
   app.patch('/api/flights/:id', (q) => {
@@ -398,7 +418,11 @@ export async function appRoutes(
     return { ok: true };
   });
 
-  const text = z.object({ text: z.string().max(4000).default('') });
+  const text = z.object({
+    text: z.string().max(4000).default(''),
+    /** Only for a first cut. Not given: the one the flight has. */
+    format: z.string().nullable().optional(),
+  });
   type S = Parameters<Studio['prepare']>[1];
   const work = {
     prepare: (id: string, s: S) => landing.prepare(id, s, true),
@@ -438,7 +462,8 @@ export async function appRoutes(
       }),
       q.params,
     );
-    const words = parse(text, q.body).text.trim();
+    const { text: said, format } = parse(text, q.body);
+    const words = said.trim();
     flights.folder(id);
     if (kind === 'note' && !words) throw new Refused(422, 'Write what to change.');
     if (kind === 'prepare' || kind === 'render') {
@@ -450,7 +475,9 @@ export async function appRoutes(
     jobs.check(id, kind);
     if (kind === 'cut') {
       // The user starts it: nothing more happens by itself, and what they wrote is what the film is about.
+      const chosen = format === undefined ? null : { format: flights.format(format, id) };
       landing.forget(id);
+      if (chosen) flights.setMeta(id, chosen);
       if (words) flights.setMeta(id, { brief: words.slice(0, 2000) });
     }
     const first = FIRST_WORDS[kind](words);
@@ -473,7 +500,15 @@ export async function appRoutes(
 
   // Before the flight ---------------------------------------------------------------------------
   app.post('/api/plan', (q) => {
-    const words = parse(z.object({ text: z.string().max(2000).default('') }), q.body).text.trim();
+    const said = parse(
+      z.object({
+        text: z.string().max(2000).default(''),
+        format: z.string().nullable().default(null),
+      }),
+      q.body,
+    );
+    const words = said.text.trim();
+    const format = config.settings.formats.find((f) => f.id === said.format) ?? null;
     const moves = [...config.moves.values()].map((x) => x.move);
     jobs.check(NEXT, 'plan');
     const chat = chats.open(
@@ -485,7 +520,7 @@ export async function appRoutes(
     return jobs.add(
       NEXT,
       'plan',
-      (s) => chats.turn(NEXT, chat, s, (t) => studio.planShots(words, moves, s, t)),
+      (s) => chats.turn(NEXT, chat, s, (t) => studio.planShots(words, format, moves, s, t)),
       chat,
     );
   });
@@ -578,6 +613,7 @@ export async function appRoutes(
           flight: z.string().nullable().default(null),
           title: z.string().max(80).default(''),
           brief: z.string().trim().max(2000).default(''),
+          format: z.string().nullable().default(null),
         }),
         q.body,
       ),

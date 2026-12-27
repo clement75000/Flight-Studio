@@ -134,8 +134,19 @@ export const isOn = (j: Job | null): boolean =>
   j !== null && (j.state === 'running' || j.state === 'waiting');
 export const useDo = (id: string) =>
   useMutation({
-    mutationFn: (o: { kind: JobKind; text?: string }) =>
-      post<Job>(`${flightUrl(id)}/do/${o.kind}`, { text: o.text ?? '' }),
+    mutationFn: ({
+      kind,
+      text = '',
+      format,
+    }: {
+      kind: JobKind;
+      text?: string;
+      format?: string | null;
+    }) =>
+      post<Job>(`${flightUrl(id)}/do/${kind}`, {
+        text,
+        ...(format === undefined ? {} : { format }),
+      }),
     onSettled: () => queries.invalidateQueries({ queryKey: keys.state }),
   });
 

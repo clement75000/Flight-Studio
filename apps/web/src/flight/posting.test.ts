@@ -80,6 +80,19 @@ it('keeps what Claude says beside the texts, and what the index asks to check', 
   expect(postingNotes({ ...piece, notes: '' }, { index: '# Kit\n\nOne film.\n' })).toBe('');
 });
 
+it('hands over tags on a plain line, and says when a film has none', () => {
+  const plain = readCopy('youtube-x.md', '# X\n\n## Titles\n1. One\n\n## Tags\n\na, b c\n');
+  expect(takes(settled(plain, none), true).at(-1)).toMatchObject({
+    name: 'Tags',
+    text: { text: 'a, b c', count: 7 },
+  });
+  const bare = readCopy('youtube-x.md', '# X\n\n## Titles\n1. One\n');
+  const index = { index: '' };
+  expect(postingNotes(plain, index)).not.toMatch(/no tags/);
+  expect(postingNotes(bare, index)).toMatch(/no tags/);
+  expect(postingNotes({ ...bare, file: 'social.md' }, index)).toBe('');
+});
+
 it('marks what is open, and lengths that matter', () => {
   expect(named('[LIVERY AUTHOR]')).toBe('Livery author');
   expect(

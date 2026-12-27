@@ -235,6 +235,8 @@ if (schema.includes('"want"') && schema.includes('"flown"')) {
             { x: 300, y: 500 },
             { x: 340, y: 540 },
           ],
+          // Said on every chart, as the runway is: the app decides which of them is drawn.
+          stand: process.env.FAKE_NO_STAND === '1' ? null : { x: 300, y: 500 },
         }))
       : [],
     done: before > 2,
@@ -268,7 +270,8 @@ if (schema.includes('"want"') && schema.includes('"flown"')) {
     intro: {
       seg: take,
       in: s(0.5),
-      out: s(0.62),
+      // A slow computer films a shorter take, and a clip has to last a second.
+      out: Math.max(s(0.62), s(0.5) + 1.2),
       title: before ? 'Lisbon – Madeira' : 'Refuse this',
     },
     clips: [

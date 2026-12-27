@@ -5,6 +5,12 @@ import {
   clipWith,
   correct,
   flownSchema,
+  chartSchema,
+  drawingOf,
+  isGround,
+  isShown,
+  shownFile,
+  standOn,
   lacking,
   matchCharts,
   nothingFlown,
@@ -36,7 +42,8 @@ const chart = (kind: ChartKind, more: Partial<Chart> = {}): Chart => ({
   of: askedFor(flown, kind),
   file: `assets/charts/${kind}.pdf`,
   picture: `assets/plain/${kind}.png`,
-  drawn: kind === 'departure-ground' ? '' : `assets/${kind}.png`,
+  drawn: isGround(kind) ? '' : `assets/${kind}.png`,
+  stand: standOn(flown, kind),
   crop: '100:100:0:0',
   ...more,
 });
@@ -135,7 +142,7 @@ describe('charts in the film', () => {
       c8: 'assets/arrival.png',
       // Ten seconds without words are better than twelve with a title.
       c10: 'assets/approach.png',
-      c12: 'assets/arrival-ground.png',
+      c12: 'assets/plain/arrival-ground.png',
     });
     expect(cut.clips[1]?.['still']).toMatchObject({ chart: false, from: 1, crop: '100:100:0:0' });
     expect(stillOf(cut.clips[2] ?? {})?.chart).toBeUndefined();
@@ -163,9 +170,63 @@ describe('charts in the film', () => {
   it('says which found no room, and leaves out what is not drawn', () => {
     const short = cutOf([clip(20, 4, 'Taxi'), clip(100, 9, 'Climb')]);
     const plain = chart('approach', { drawn: '' });
-    expect(undrawn({ list: [...all, plain] })).toEqual([plain]);
+    expect(undrawn({ flown, list: [...all, plain] })).toEqual([plain]);
     const r = placeCharts(short, [plain, chart('departure-ground'), chart('departure')]);
     expect(r).toMatchObject({ placed: ['departure'], left: ['departure-ground'] });
+  });
+});
+
+describe('the chart of an airport', () => {
+  const known = { ...flown, to: { ...flown.to, stand: 'A 5' } };
+  const plain = chart('arrival-ground');
+  const ringed = { ...plain, stand: 'A 5', drawn: `assets/${drawingOf(plain, 'A 5')}.png` };
+  // As it was kept when the ring went round the runway.
+  const old = chartSchema.parse({
+    ...plain,
+    stand: undefined,
+    drawn: 'assets/arrival-ground.png',
+  });
+
+  it('is ready without a drawing, and looked at again only for a stand', () => {
+    expect(shownFile(plain)).toBe('assets/plain/arrival-ground.png');
+    expect(shownFile({ ...plain, crop: '' })).toBeNull();
+    expect(shownFile({ ...plain, crop: '', by: 'own' })).toBe(plain.picture);
+    expect(undrawn({ flown, list: [plain] })).toEqual([]);
+    expect(undrawn({ flown: known, list: [plain] })).toEqual([plain]);
+    // Looked for and not found on it: that is an answer, and nobody asks again.
+    expect(undrawn({ flown: known, list: [{ ...plain, stand: 'A 5' }] })).toEqual([]);
+    expect(ringed.drawn).toBe('assets/arrival-ground-stand-a-5.png');
+    expect(undrawn({ flown: known, list: [ringed] })).toEqual([]);
+  });
+  it('tells the edit engine when nothing is drawn on it, and only then', () => {
+    const still = (c: Chart) => stillOf(placeCharts(gate, [c]).cut.clips[11] ?? {});
+    expect(still(plain)).toMatchObject({ file: plain.picture, chart: false });
+    expect(still(ringed)?.file).toBe(ringed.drawn);
+    expect(still(ringed)?.chart).toBeUndefined();
+  });
+  it('never shows the ring round the runway that it had once', () => {
+    expect(shownFile(old)).toBe(plain.picture);
+    expect(undrawn({ flown: known, list: [old] })).toEqual([old]);
+    const before = placeCharts(gate, [{ ...ringed, drawn: old.drawn }]).cut;
+    expect(where(before)).toEqual({ c12: 'assets/arrival-ground.png' });
+    expect(clipWith(before, old)).toBe('c12');
+    expect(isShown(before, old)).toBe(false);
+    const was = stillOf(before.clips[11] ?? {});
+    // The new picture takes its place, for as long, on the same clip.
+    const swapped = placeCharts(before, [old]);
+    expect(swapped).toMatchObject({ placed: ['arrival-ground'], left: [] });
+    expect(where(swapped.cut)).toEqual({ c12: plain.picture });
+    expect(stillOf(swapped.cut.clips[11] ?? {})).toMatchObject({
+      ...{ chart: false, from: was?.from, to: was?.to },
+    });
+    expect(isShown(swapped.cut, old)).toBe(true);
+    expect(where(placeCharts(swapped.cut, [ringed]).cut)).toEqual({ c12: ringed.drawn });
+  });
+  it('loses its ring when the user corrects the stand', () => {
+    const c = chartsSchema.parse({ flown: known, list: [ringed, chart('approach')] });
+    const [b, a] = correct(c, flown).list;
+    expect(a).toMatchObject({ drawn: 'assets/approach.png' });
+    expect(b).toMatchObject({ drawn: '', stand: '', crop: '100:100:0:0' });
   });
 });
 

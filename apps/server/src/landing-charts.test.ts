@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
-import { landingSteps, stillOf, type ChartsView } from '@flight-studio/core';
+import { landingSteps, shownFile, stillOf, type ChartsView } from '@flight-studio/core';
 import { TestServer, until } from './testing';
 
 const s = new TestServer();
@@ -55,7 +55,7 @@ it('finds the charts first, so that the first cut has them', async () => {
   const charts = (await s.call<ChartsView>('GET', `/api/flights/${id}/charts`)).body.list;
   const shown = ((await s.view(id)).cut?.clips ?? []).map((c) => stillOf(c)?.file).filter(Boolean);
   expect(shown.length).toBeGreaterThan(0);
-  for (const f of shown) expect(charts.map((c) => c.drawn || c.picture)).toContain(f);
+  for (const f of shown) expect(charts.map(shownFile)).toContain(f);
 }, 60_000);
 
 it('makes the film all the same when no charts can be found', async () => {

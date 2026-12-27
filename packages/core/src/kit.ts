@@ -61,9 +61,51 @@ export function tagCount(text: string): number {
   );
 }
 
+/** Whether a heading or the name of a part is about YouTube's tags field. */
+export const isTags = (name: string): boolean => /^(?:youtube(?:’s|'s)?\s+)?tags\b/i.test(name);
+
 /** How long a part is, the way the site it is for counts it. */
 export const partCount = (label: string, text: string): number =>
-  /tags/i.test(label) && !/hashtag/i.test(label) ? tagCount(text) : text.length;
+  /\btags\b/i.test(label) ? tagCount(text) : text.length;
+
+/** `Tags: a, b` or `- **Tags** (278 characters):`, and what follows on that line. */
+const TAGS_LINE =
+  /^\s*(?:[-*]\s+)?[*_]*(?:youtube(?:’s|'s)?\s+)?tags[*_]*\s*(?:\([^)]*\))?[*_]*\s*:[*_]*\s*(.*)$/i;
+const FENCE = /^\s*```/;
+const BULLET = /^\s*(?:[-*]|\d+[.)])\s+/;
+/** Where a list of tags ends: at an empty line, or where something else begins. */
+const NOT_TAGS = /^\s*$|^\s*(?:#|>|```|-{3,}\s*$)|^[^,]*:/;
+
+/**
+ * The tags written as plain words from this line on: with commas, or one on each line. Null when
+ * the lines are a sentence. `next` is the first line after them.
+ */
+function plainTags(
+  lines: readonly string[],
+  from: number,
+  first = lines[from] ?? '',
+): { text: string; next: number } | null {
+  const own = [first];
+  let next = from + 1;
+  if (NOT_TAGS.test(first)) return null;
+  const bullets = BULLET.test(first);
+  for (; next < lines.length; next++) {
+    const line = lines[next] ?? '';
+    if (NOT_TAGS.test(line) || BULLET.test(line) !== bullets) break;
+    own.push(line);
+  }
+  const words = own.map((l) => l.replace(BULLET, '').replaceAll(/[*`]/g, '').trim());
+  // A line that goes on below is one line, as in all Markdown.
+  const text = words.join(!bullets && words.some((l) => l.includes(',')) ? ' ' : ', ');
+  const tags = text
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const none = tags.length === 1 && /^(?:none|no\b|n\/a|todo|-+$)/i.test(tags[0] ?? '');
+  if (!tags.length || none || /[.!?:]$/.test(text) || tags.some((t) => t.split(/\s+/).length > 6))
+    return null;
+  return { text: tags.join(', '), next };
+}
 
 /** The first picture named on a line about the thumbnail: the skill names its pick before the others. */
 const pickOf = (rest: readonly string[]): string | null =>
@@ -72,6 +114,8 @@ const pickOf = (rest: readonly string[]): string | null =>
     .map((l) => /miniatures\/[\w.-]+\.(?:jpe?g|png)/i.exec(l)?.[0])
     .find((f) => f !== undefined) ?? null;
 
+/** Not a line of hashtags, which begins with the same sign. */
+const HEADING = /^#{1,6}\s/;
 /** What is left without the texts to paste: no title, no line that only names the video, no empty heading. */
 function notesOf(rest: readonly string[]): string {
   const lines = rest.filter(
@@ -79,9 +123,9 @@ function notesOf(rest: readonly string[]): string {
   );
   return lines
     .filter((l, i) => {
-      if (!/^#/.test(l)) return true;
+      if (!HEADING.test(l)) return true;
       const next = lines.slice(i + 1).find((x) => x.trim());
-      return next !== undefined && !/^#/.test(next);
+      return next !== undefined && !HEADING.test(next);
     })
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
@@ -102,9 +146,20 @@ export function readCopy(file: string, text: string): CopyPiece {
   let mode: 'fence' | 'rule' | null = null;
   const seen = new Map<string, number>();
   const rest: string[] = [];
+  /** Tags are expected as plain words, on the lines that come next. */
+  let expected = false;
+  /** The next block has the tags, whatever its heading says. */
+  let named = false;
+  /** Lines before this one were read already. */
+  let next = 0;
   const push = (body: string, name = heading || title) => {
-    const clean = body.replace(/^\n+|\n+$/g, '');
+    let clean = body.replace(/^\n+|\n+$/g, '');
     if (!clean.trim()) return;
+    if (named || isTags(name)) {
+      name = /^(?:\s*#[^\s#]+)+\s*$/.test(clean) ? 'Hashtags' : 'Tags';
+      clean = clean.trim();
+    }
+    named = expected = false;
     const n = (seen.get(name) ?? 0) + 1;
     seen.set(name, n);
     parts.push({
@@ -115,7 +170,8 @@ export function readCopy(file: string, text: string): CopyPiece {
     });
   };
   for (const [i, line] of lines.entries()) {
-    const fence = /^\s*```/.test(line);
+    if (i < next) continue;
+    const fence = FENCE.test(line);
     const rule = /^\s*-{3,}\s*$/.test(line);
     if (mode === 'fence') {
       if (fence) {
@@ -136,6 +192,11 @@ export function readCopy(file: string, text: string): CopyPiece {
       flushQuote();
       heading = h[1].trim();
       rest.push(line);
+      named = false;
+      // Where a block has the tags, the words around it are notes.
+      const end = lines.findIndex((l, n) => n > i && HEADING.test(l));
+      const section = lines.slice(i + 1, end < 0 ? undefined : end);
+      expected = isTags(heading) && !section.some((l) => FENCE.test(l) || /^\s*>/.test(l));
       continue;
     }
     if (fence) {
@@ -155,6 +216,24 @@ export function readCopy(file: string, text: string): CopyPiece {
       continue;
     }
     flushQuote();
+    const after = TAGS_LINE.exec(line)?.[1];
+    if (after === '') {
+      named = expected = true;
+      continue;
+    }
+    const tags =
+      after !== undefined
+        ? plainTags(lines, i, after)
+        : expected && line.trim()
+          ? plainTags(lines, i)
+          : null;
+    if (tags) {
+      push(tags.text, 'Tags');
+      next = tags.next;
+      continue;
+    }
+    // Something else came first: a block further down is not the tags.
+    if (line.trim()) named = false;
     const numbered = /title/i.test(heading)
       ? /^\s*(?:\d+[.)]|[-*])\s+(.+)$/.exec(line)?.[1]
       : undefined;

@@ -5,9 +5,18 @@ import { nextWork, pictureOn, placedWords, stateOf, tidy, whyNone } from './char
 const flown = flownSchema.parse({ from: { icao: 'LPMA' }, to: { icao: 'GCTS' } });
 const chart = (kind: Chart['kind'], o: Partial<Chart> = {}): Chart => ({
   ...{ id: kind, kind, title: kind, source: '', page: '', by: 'found', of: '', file: '' },
-  ...{ picture: `assets/plain/${kind}.png`, drawn: `assets/${kind}.png`, crop: '9:9:0:0', ...o },
+  ...{
+    picture: `assets/plain/${kind}.png`,
+    drawn: `assets/${kind}.png`,
+    crop: '9:9:0:0',
+    stand: '',
+  },
+  ...o,
 });
-const both = [chart('departure-ground', { drawn: '' }), chart('arrival-ground')];
+const both = [
+  chart('departure-ground', { drawn: '' }),
+  chart('arrival-ground', { drawn: 'assets/arrival-ground-stand-4.png', stand: '4' }),
+];
 
 describe('what to ask Claude for next', () => {
   it('goes from finding to drawing to nothing', () => {
@@ -19,10 +28,20 @@ describe('what to ask Claude for next', () => {
     expect(nextWork({ flown, list: both.slice(1), missing: [] })).toBe(
       'Look for the missing charts',
     );
-    const plain = chart('arrival-ground', { drawn: '', by: 'own' });
-    expect(nextWork({ flown, list: [both[0]!, plain], missing: [] })).toBe('Have the route drawn');
+    const plain = chart('approach', { drawn: '', by: 'own' });
+    expect(nextWork({ flown, list: [...both, plain], missing: [] })).toBe('Have the route drawn');
     expect(stateOf(plain)).toContain('not drawn');
+    const known = { ...flown, to: { ...flown.to, stand: '7' } };
+    expect(nextWork({ flown: known, list: both, missing: [] })).toBe(
+      'Have the airport charts looked at',
+    );
     expect(nextWork({ flown, list: both, missing: [] })).toBeNull();
+  });
+  it('says what is drawn on the chart of an airport', () => {
+    expect(stateOf(both[1]!)).toContain('ring round stand 4');
+    expect(stateOf({ ...both[1]!, drawn: '' })).toContain('Stand 4 was not found on it');
+    expect(stateOf(both[0]!)).toBe('Ready. Nothing is drawn on this one.');
+    expect(stateOf({ ...both[0]!, crop: '' })).toContain('did not look at it');
   });
   it('says why there is none', () => {
     const missing = [{ kind: 'arrival-ground' as const, why: 'The site is down.' }];
@@ -38,6 +57,10 @@ it('names what went into the film, and what found no room', () => {
 });
 it('knows a chart on a clip, and a picture put there by hand', () => {
   expect(pictureOn({ still: { file: 'assets\\arrival-ground.png' } }, both)?.name).toBe(
+    'Arrival airport',
+  );
+  // Also as it was drawn before.
+  expect(pictureOn({ still: { file: 'assets/arrival-ground-stand-2.png' } }, both)?.name).toBe(
     'Arrival airport',
   );
   expect(pictureOn({ still: { file: 'assets/ofp.png' } }, both)?.name).toBe('ofp.png');

@@ -6,6 +6,7 @@ import {
   CHART_NAMES,
   clipWith,
   placeCharts,
+  shownFile,
   cameraOf,
   takeOff,
   type Chart,
@@ -233,7 +234,7 @@ function Card({
     },
     onSettled: () => queries.invalidateQueries({ queryKey: keys.flight(v.id) }),
   });
-  const picture = media(v.id, c.drawn || c.picture);
+  const picture = media(v.id, shownFile(c) ?? c.picture);
   const name = CHART_NAMES[c.kind];
   return (
     <article className="panel chart">

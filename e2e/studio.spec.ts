@@ -110,6 +110,7 @@ test('from the first start to the publish kit', async ({ page }) => {
   await shot(page, '03-record');
   // Claude plans the shots, and the phone gets its page.
   await page.getByLabel('What is this film about?').fill('A quiet evening flight');
+  await page.getByLabel('Format (optional)').selectOption('Scenic hop');
   await page.getByRole('button', { name: 'Plan the shots with Claude' }).click();
   await expect(page.getByText('It shows where the flight begins.')).toBeVisible();
   await shot(page, '03b-plan');
@@ -495,6 +496,14 @@ test('from the first start to the publish kit', async ({ page }) => {
   await copy.click();
   await expect(copy).toHaveText('Copied');
   await phone.screenshot({ path: 'test-results/shots/09b-phone-publish.png' });
+  // A film that is liked becomes a format, to choose and change from now on.
+  await page.goto(new URL(page.url()).pathname.replace(/\/publish$/, ''));
+  await page.getByRole('button', { name: 'Keep as a format' }).click();
+  await expect(page.getByLabel('What such a film is like')).toHaveValue(/share of the film|clips/);
+  await page.getByLabel('Name of the format').fill('Island approach');
+  await shot(page, '09c-format');
+  await page.getByRole('button', { name: 'Keep the format' }).click();
+  await expect(page.getByText('Island approach is kept.')).toBeVisible();
   await page.getByRole('link', { name: 'Flights' }).click();
   await expect(page.getByText('Publish kit ready')).toBeVisible();
   await shot(page, '10-flights');
@@ -502,6 +511,12 @@ test('from the first start to the publish kit', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Remote access' })).toBeVisible();
   await shot(page, '11-settings');
+  const kept = page.getByRole('group', { name: 'Island approach' });
+  await expect(kept.getByLabel('What such a film is like')).toHaveValue(/The opening takes/);
+  await page.getByRole('button', { name: 'Remove Airline route' }).click();
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.locator('.foot-bar').getByText('Settings saved')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Airline route' })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

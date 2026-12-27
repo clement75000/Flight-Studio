@@ -37,6 +37,7 @@ it('makes the cut and the critique by itself, with what the pilot said', async (
       mode: 'game',
       title: 'Lisbon to Madeira',
       brief: 'My first landing in Madeira',
+      format: 'scenic-hop',
     })
   ).body;
   flight = rec.flight;
@@ -52,6 +53,9 @@ it('makes the cut and the critique by itself, with what the pilot said', async (
   expect(v.brief).toBe('My first landing in Madeira');
   const [first, , critic] = asked();
   expect(first?.text).toContain('The pilot asks: My first landing in Madeira');
+  expect(first?.text).toContain('unless the format below says another length');
+  expect(first?.text).toContain('A short flight for the views, 3 to 5 minutes.');
+  expect(critic?.text).toContain('THE FORMAT OF THIS FILM');
   // The critic looks at the film itself, and may do nothing but look.
   expect(critic?.text).toContain('studio/sheets/_film-1.jpg');
   expect(critic?.args[critic.args.indexOf('--tools') + 1]).toBe('Read');
@@ -186,3 +190,33 @@ it('a test, and a recording that broke off, ask nothing of Claude', async () => 
   await quiet(flight);
   expect(asked()).toEqual([]);
 });
+
+it('keeps the format a film was made with, and takes another when a cut is asked for', async () => {
+  const hop = (await s.view(flight)).format!;
+  expect(hop.name).toBe('Scenic hop');
+  const kept = await s.call<{ id: string }>('POST', '/api/formats', {
+    name: 'Night flight',
+    text: 'Only the lights below.',
+  });
+  expect(kept.status).toBe(200);
+  const twice = await s.call('POST', '/api/formats', { name: 'night flight', text: 'Again.' });
+  expect(twice.status).toBe(409);
+  // Removed from the settings, it stays with the flight that has it.
+  const formats = s.config.settings.formats.filter((f) => f.id !== hop.id);
+  await s.call('PUT', '/api/settings', { formats });
+  expect((await s.view(flight)).format).toEqual(hop);
+  const cut = (format?: string | null) =>
+    s.call('POST', `/api/flights/${flight}/do/cut`, { text: '', format });
+  expect((await cut('gone')).status).toBe(404);
+  for (const [chosen, name] of [
+    [undefined, 'Scenic hop'],
+    [hop.id, 'Scenic hop'],
+    [kept.body.id, 'Night flight'],
+    [null, undefined],
+  ] as const) {
+    expect((await cut(chosen)).status).toBe(200);
+    expect((await s.view(flight)).format?.name).toBe(name);
+    await until(() => !s.jobs.working(flight));
+  }
+  expect(asked().at(-1)?.text).not.toContain('THE FORMAT OF THIS FILM');
+}, 60_000);
