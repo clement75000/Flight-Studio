@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { flightUrl, media, post, useOnPc } from '../shared/api';
 import { copyText } from '../shared/copy';
 import { errorText, Key, Trouble } from '../shared/ui';
+import { DragHint, DragPicture } from './DragPicture';
 import { tooLong, type Take } from './posting';
 
 /** Shows a file in its folder, or downloads it where there is no such folder. */
@@ -113,7 +114,21 @@ export function PostList({
           const n = i + (film ? 2 : 1);
           if (x.kind === 'picture')
             return (
-              <Row key={x.name} n={n} name={x.name} done={taken[x.name] === x.file}>
+              <Row
+                key={x.name}
+                n={n}
+                name={x.name}
+                about={<DragHint onto={film ? 'YouTube' : 'the site'} />}
+                done={taken[x.name] === x.file}
+              >
+                <DragPicture
+                  id={id}
+                  file={x.file}
+                  alt={`${x.name} to post`}
+                  onTake={() => {
+                    take(x.name, x.file, '');
+                  }}
+                />
                 <FileKey
                   id={id}
                   path={`publish/${x.file}`}
@@ -178,7 +193,7 @@ function Row({
 }: {
   n: number;
   name: string;
-  about?: string | false;
+  about?: React.ReactNode;
   wrong?: boolean;
   blanks?: number;
   onBlanks?: () => void;

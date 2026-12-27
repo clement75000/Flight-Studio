@@ -1,8 +1,8 @@
 import { useState, type Ref } from 'react';
 import type { CopyPiece, KitChoices } from '@flight-studio/core';
 import { Markdown } from '../chat/Markdown';
-import { media } from '../shared/api';
 import { Field, Key } from '../shared/ui';
+import { DragHint, DragPicture } from './DragPicture';
 import { around, named, nearLimit, tooLong, type Post, type PostText } from './posting';
 
 /** What only the user knows, and what Claude says to look at. */
@@ -106,6 +106,7 @@ export function Pictures({
     <fieldset className="panel">
       <legend className="only-spoken">Thumbnail</legend>
       <h2>Thumbnail</h2>
+      <DragHint onto="YouTube" />
       <div className="pictures">
         {piece.pictures.map((f, i) => (
           <label key={f} className={f === chosen ? 'on' : ''}>
@@ -117,7 +118,7 @@ export function Pictures({
                 onChoose(f);
               }}
             />
-            <img src={media(id, `publish/${f}`)} alt={`Thumbnail ${i + 1}`} loading="lazy" />
+            <DragPicture id={id} file={f} alt={`Thumbnail ${i + 1}`} />
             {f === chosen && (
               <span className="sign" aria-hidden="true">
                 ✓
