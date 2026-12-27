@@ -97,6 +97,9 @@ export const flightUrl = (id: string) => `/api/flights/${encodeURIComponent(id)}
 /** The address of a file of a flight. `v` changes with the file, so a new render is never the old one. */
 export const media = (id: string, path: string, v?: number | string) =>
   `/media/${encodeURIComponent(id)}/${path.split('/').map(encodeURIComponent).join('/')}${v === undefined ? '' : `?v=${v}`}`;
+/** The address that saves the file instead of showing it. */
+export const saved = (id: string, path: string, v?: number | string) =>
+  `${media(id, path, v)}${v === undefined ? '?' : '&'}download`;
 
 /** How far the PC's clock is ahead of this device's: the two are seldom set alike. */
 let ahead = 0;

@@ -6,7 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { RemoteView } from '@flight-studio/core';
 import { readJson, writeWhole, type Config } from './config';
-import { base, parse } from './http';
+import { base, parse, reads } from './http';
 import { Refused, said } from './refused';
 
 const COOKIE = 'flight_studio_remote';
@@ -185,7 +185,7 @@ export class Remote {
       const host = q.headers.host ?? '';
       if (!PRIVATE.test(q.ip) || !this.addresses().some((a) => host === `${a}:${this.port}`))
         return r.code(403).send({ error: 'Open this page by the address Flight-Studio shows.' });
-      if (q.method !== 'GET' && q.headers.origin !== `http://${host}`)
+      if (!reads(q.method) && q.headers.origin !== `http://${host}`)
         return r.code(403).send({ error: 'This request came from another page.' });
       // By the route that was found, not by the address: that can be spelled in many ways.
       const route = q.routeOptions.url ?? '';
