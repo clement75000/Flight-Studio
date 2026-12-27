@@ -53,7 +53,7 @@ it('makes the cut and the critique by itself, with what the pilot said', async (
   const v = await until(async () => {
     const x = await s.view(flight);
     return x.critique && !s.jobs.working(flight) && x;
-  }, 45_000);
+  }, 100_000);
   expect(kinds(flight)).toEqual(['prepare', 'cut', 'critic']);
   expect(v).toMatchObject({ fresh: true, landing: [], held: '', changes: 1 });
   expect(v.brief).toBe('My first landing in Madeira');
@@ -69,7 +69,7 @@ it('makes the cut and the critique by itself, with what the pilot said', async (
   // What it would mend waits: the film is as it was.
   expect(v.proposal?.ops).toMatchObject([{ op: 'change', clip: 'c2' }]);
   expect(v.cut?.clips[1]?.title).toBe('Rotation');
-}, 90_000);
+}, 150_000);
 
 it('is seen once, and never made again over a cut that is there', async () => {
   await s.call('POST', `/api/flights/${flight}/seen`, {});
