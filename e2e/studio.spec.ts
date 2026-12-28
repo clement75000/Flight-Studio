@@ -313,6 +313,21 @@ test('from the first start to the publish kit', async ({ page }) => {
   await expect(page.getByRole('region', { name: 'Shortcuts' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('region', { name: 'Shortcuts' })).toBeHidden();
+  // Hidden, the timeline leaves its height to the picture, also when the page is opened again.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const preview = page.getByRole('group', { name: /^Preview of/ });
+  const small = (await preview.boundingBox())!.height;
+  await page.getByRole('button', { name: 'Hide timeline' }).click();
+  await expect(page.getByLabel('Place in the film')).toBeHidden();
+  await expect.poll(async () => (await preview.boundingBox())!.height).toBeGreaterThan(small + 30);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Show timeline' })).toBeVisible();
+  await expect(page.getByLabel('Place in the film')).toBeHidden();
+  await shot(page, '06a-no-timeline');
+  await page.getByRole('button', { name: 'Show timeline' }).click();
+  await expect(page.getByLabel('Place in the film')).toBeVisible();
   await page.getByRole('button', { name: /^Rotation/ }).click();
   await page.getByRole('button', { name: 'Footage to: one second earlier' }).click();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
