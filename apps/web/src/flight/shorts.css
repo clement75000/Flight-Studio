@@ -1,25 +1,122 @@
-/* The highlight plays in the room's own screen, which takes its size from around it. */
+/* The highlight: its picture stays in sight beside its clips, as in the log. It is as wide as its height allows. */
+.highlight {
+  display: grid;
+  grid-template-columns: minmax(0, calc(64dvh * 16 / 9)) minmax(clamp(320px, 42cqi, 640px), 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+.highlight-main,
+.highlight-player {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.highlight-main {
+  position: sticky;
+  inset-block-start: calc(var(--under-bar) + var(--space-3));
+}
+/* It plays in the room's own screen, which takes its size from around it. */
 .highlight-screen {
   display: flex;
   aspect-ratio: 16 / 9;
 }
-.highlight-clip {
+.highlight-clips {
+  background: var(--panel);
+  box-shadow: var(--hairline) var(--panel-edge);
+  border-radius: var(--radius-m);
+  overflow: clip;
+}
+.highlight-clip + .highlight-clip {
+  border-block-start: 1px solid var(--line);
+}
+.highlight-clip > button {
   display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
   align-items: flex-start;
-  gap: var(--space-4);
-  padding: var(--space-4);
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3);
+  border-radius: 0;
+  text-align: start;
 }
-.highlight-clip > .frame-pick {
-  flex: 0 0 180px;
+.highlight-clip > button:focus-visible {
+  outline-offset: -3px;
 }
-.highlight-clip .row {
-  flex-wrap: wrap;
+.highlight-clip > button[aria-current='true'] {
+  background: var(--picked);
+  box-shadow: inset 3px 0 var(--accent);
+}
+@media (hover: hover) {
+  .highlight-clip > button:hover {
+    background: var(--picked);
+  }
+}
+.highlight-clip .frame-pick {
+  flex: 0 0 112px;
+  pointer-events: none; /* or the browser puts its own keys on the video */
+}
+.highlight-says {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .highlight-clip > .stack {
-  flex: 1 1 260px;
-  min-width: 0;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-3) var(--space-4);
+}
+/* One column: the picture and its key stay above the clips that go by. */
+@container page (max-width: 840px) {
+  .highlight {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-4);
+  }
+  .highlight-main {
+    display: contents;
+  }
+  .highlight-player {
+    position: sticky;
+    inset-block-start: var(--under-bar);
+    z-index: var(--layer-raised);
+    gap: var(--space-2);
+    padding-block-end: var(--space-2);
+    background: var(--suite);
+  }
+  .highlight-screen {
+    aspect-ratio: auto;
+    height: min(40dvh, 56.25cqi);
+  }
+  .highlight-clip,
+  .highlight-clip :is(button, input) {
+    scroll-margin-block-start: calc(min(40dvh, 56.25cqi) + var(--target) + var(--space-6));
+  }
+}
+/* A phone on its side has room for the picture beside them, but not above. */
+@media (max-height: 500px) {
+  @container page not (max-width: 700px) {
+    .highlight {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: start;
+    }
+    .highlight-main {
+      display: flex;
+    }
+    .highlight-player {
+      position: static;
+    }
+    .highlight-screen {
+      aspect-ratio: 16 / 9;
+      height: auto;
+    }
+    .highlight-clip,
+    .highlight-clip :is(button, input) {
+      scroll-margin-block-start: 0;
+    }
+  }
 }
 
 /* A Short beside its words, as a phone shows it. */
