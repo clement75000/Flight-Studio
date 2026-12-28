@@ -27,6 +27,7 @@ import {
   onFilm,
   scoreSpec,
   soundSchema,
+  strongest,
   trackFor,
   type FlightView,
   type HeardTrack,
@@ -113,6 +114,9 @@ export interface Laid {
   /** Names all of it, so a film made before a change is known. */
   readonly stamp: string;
 }
+
+/** Names the music of a Short or the highlight. The words changed when it stopped to begin at the track's quiet start. */
+export const inFront = (stamp: string): string => stamp && `${stamp} at its strongest`;
 
 /** How long a piece takes to go out under the next one, as the skill fades it. */
 const TAIL = 3;
@@ -290,6 +294,19 @@ export class Sound {
     }
     writeWhole(path, JSON.stringify(Object.fromEntries(out.map((o) => [o.key, o.heard]))));
     return out;
+  }
+  /** Where in a track a video of so many seconds has it at its strongest. */
+  private async peak(id: string, track: Track, seconds: number, step: Step): Promise<number> {
+    const path = this.file(id, 'music-heard.json');
+    const known = heardSchema.catch({}).parse(readJson(path));
+    const key = `${track.at} ${track.id}`;
+    let heard: HeardTrack | undefined = known[key];
+    if (!heard) {
+      step.say('Measuring the music', null);
+      heard = await hearTrack(this.config.tools, this.python(), this.whole(id, track), step);
+      writeWhole(path, JSON.stringify({ ...known, [key]: heard }));
+    }
+    return strongest(heard, seconds);
   }
   /** The file of the whole track: what is listened to on the page may be a part of it. */
   private whole(id: string, track: Track): string {
@@ -565,7 +582,10 @@ export class Sound {
       step,
     );
   }
-  /** Brings the music to the length of a film, in studio/music. `whole`: in one piece, when it is long enough. */
+  /**
+   * Brings the music to the length of a film, in studio/music. `whole`: in one piece and at its strongest, when it is
+   * long enough.
+   */
   private async fitted(
     v: FlightView,
     film: readonly Placed[],
@@ -578,7 +598,7 @@ export class Sound {
     const seconds = await duration(this.config.tools, picture);
     const made = join(v.folder, 'studio', 'music');
     // Kept for the next mix: made again only when something about it changed.
-    const at = whole ? film.map((p) => p.from.toFixed(3)).join() : v.revision;
+    const at = whole ? inFront(film.map((p) => p.from.toFixed(3)).join()) : v.revision;
     const names = tracks.map((t) => this.name(t, brief, '')).join();
     const key = `${names} ${seconds.toFixed(3)} ${at}${plan ? ` ${JSON.stringify(plan.parts)}` : ''}`;
     const note = join(made, 'made.json');
@@ -594,7 +614,7 @@ export class Sound {
     if (tracks.length === 1 && only) {
       const one =
         whole && only.kind !== 'composed' && (await this.lasts(v, only)) > seconds
-          ? { whole: true }
+          ? { whole: true, start: await this.peak(v.id, only, seconds, step) }
           : {};
       await this.fitOne(v, only, laid, { film, seconds, out: made, ...one }, step);
       ends = await musicEnds(this.config.tools, made);

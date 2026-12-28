@@ -89,7 +89,9 @@ it('has an end screen as long as it is wanted', async () => {
 it('has the music of the film, when it wants it', async () => {
   const song = join(s.tmp, 'song.wav');
   execFileSync(s.config.tools.ffmpeg, [
-    ...['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=300:duration=30', song],
+    ...['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=300:duration=40'],
+    // It begins almost silent.
+    ...['-af', 'volume=0.01:enable=lt(t\\,19)', song],
   ]);
   const { mkdirSync, copyFileSync } = await import('node:fs');
   mkdirSync(join(dir, 'music', 'own'), { recursive: true });
@@ -104,8 +106,19 @@ it('has the music of the film, when it wants it', async () => {
   expect(v.music).toBe(true);
   // Only the one that uses it is old now.
   expect(v.views.map((x) => x.current)).toEqual([false, true, false]);
-  expect((await make('1')).error).toBe('');
+  const log = join(s.tmp, 'python.jsonl');
+  process.env['FAKE_LOG'] = log;
+  try {
+    expect((await make('1')).error).toBe('');
+  } finally {
+    delete process.env['FAKE_LOG'];
+  }
   expect((await view()).views[0]).toMatchObject({ current: true, credit: terms.credit });
+  // In one piece, from the first phrase where the song is loud.
+  const fit = readFileSync(log, 'utf8')
+    .split('\n')
+    .find((l) => l.includes('"cmd":"fit"'));
+  expect(fit).toContain('"--start","19.200","--end","fade"');
 }, 60_000);
 
 it('refuses what can’t be made, and takes a video away with its Short', async () => {

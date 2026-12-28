@@ -32,7 +32,7 @@ import type { Flights } from './flights';
 import type { MadeVideos } from './made';
 import { Refused } from './refused';
 import { noRoom, roomFor } from './room';
-import type { Sound } from './sound';
+import { inFront, type Sound } from './sound';
 
 const fileOf = (id: string) => `shorts/short-${Number(id)}.mp4`;
 
@@ -108,7 +108,7 @@ export class Shorts {
     const { id: _id, name: _name, caption: _caption, tags: _tags, why: _why, music, clips } = s;
     const branding = end ? [end, this.words(v)] : null;
     return createHash('sha256')
-      .update(JSON.stringify([clips, music ? stamp : '', ...(branding ? [branding] : [])]))
+      .update(JSON.stringify([clips, music ? inFront(stamp) : '', ...(branding ? [branding] : [])]))
       .digest('hex')
       .slice(0, 16);
   }

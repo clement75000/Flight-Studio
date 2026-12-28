@@ -71,7 +71,7 @@ export function ShortCard({
             ? 'Not made yet'
             : view.current
               ? 'The video is up to date'
-              : 'You changed it since the video was made'}
+              : 'Something changed since the video was made'}
         </p>
         {s.why && <p>{s.why}</p>}
         {problems.length > 0 && (

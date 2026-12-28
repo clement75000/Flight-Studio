@@ -207,6 +207,17 @@ export function musicParts(
   }
   return out;
 }
+/** Where a stretch of so many seconds is loudest, on average: at the start of the track or of one of its phrases. */
+export function strongest(heard: HeardTrack, seconds: number): number {
+  const { every, energy } = heard;
+  const loud = (from: number) =>
+    energy.reduce((sum, level, i) => {
+      const shared = Math.min(from + seconds, (i + 1) * every) - Math.max(from, i * every);
+      return sum + level * Math.max(0, shared);
+    }, 0);
+  const starts = [0, ...heard.phrases.filter((p) => p + seconds <= heard.seconds)];
+  return starts.reduce((best, at) => (loud(at) > loud(best) ? at : best));
+}
 /** The track that is heard in the film where a Short was cut out of it, so that both belong together. */
 export function trackFor(
   parts: readonly MusicPart[],
