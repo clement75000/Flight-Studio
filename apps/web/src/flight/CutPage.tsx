@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
-import { checkCut, type Cut, type FlightView, type Problem } from '@flight-studio/core';
+import { changesIn, checkCut, type Cut, type FlightView, type Problem } from '@flight-studio/core';
 import { usePanel } from '../chat/state';
 import { isOn, useAppState, useDo, useJob, useSeen } from '../shared/api';
 import { clock } from '../shared/format';
@@ -130,7 +130,9 @@ const FINE: readonly Problem[] = [];
 const ONE_COLUMN = 840;
 function Room({ v, cut }: { v: FlightView; cut: Cut }) {
   useDrawnPages(v);
-  const { side, goal, waiting, turn } = useReview(v);
+  const { side, goal, waiting: all, turn } = useReview(v);
+  // Changes to sounds alone make no other picture to compare.
+  const waiting = all?.proposal.ops.length ? all : null;
   const after = side === 'after' && waiting !== null;
   const film = after ? waiting.after : cut;
   const p = useCutPlayer(v, film);
@@ -214,7 +216,7 @@ function Room({ v, cut }: { v: FlightView; cut: Cut }) {
     />
   ) : null;
   const below = !beside && more === true && fields !== null;
-  const count = waiting?.proposal.ops.length ?? 0;
+  const count = changesIn(all?.proposal);
   const timeline = (
     <Timeline
       v={v}

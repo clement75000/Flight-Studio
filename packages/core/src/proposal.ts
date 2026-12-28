@@ -12,6 +12,8 @@ import {
   type Cut,
   type Problem,
 } from './edl';
+import { calledIn } from './proposal-names';
+import { soundChangeSchema, soundOpSchema } from './sound-changes';
 
 /** What Claude may set on a clip. A closed list: nothing else it writes reaches the cut. */
 const editableSchema = clipSchema
@@ -44,8 +46,21 @@ export const opSchema = z.discriminatedUnion('op', [
   }),
 ]);
 export type Op = z.infer<typeof opSchema>;
-export const proposalSchema = z.object({ say: z.string(), ops: z.array(opSchema).max(60) });
+const answer = { say: z.string(), ops: z.array(opSchema).max(60) };
+/** What Claude answers in a conversation. */
+export const answerSchema = z.object({
+  ...answer,
+  sounds: z.array(soundOpSchema).max(30).default([]),
+});
+/** What waits for the user. Older proposals have no sounds. */
+export const proposalSchema = z.object({
+  ...answer,
+  sounds: z.array(soundChangeSchema).max(30).default([]),
+});
 export type Proposal = z.infer<typeof proposalSchema>;
+/** How many changes wait, to the cut and to its sounds. */
+export const changesIn = (p: Proposal | null | undefined): number =>
+  p ? p.ops.length + p.sounds.length : 0;
 
 export const findingSchema = z.object({
   clip: z.string().nullable(),
@@ -176,14 +191,7 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).
 
 /** One step in plain words, for the list of proposed changes. `called` names a clip without a title. */
 export function describeOp(cut: Cut, op: Op, called?: (clip: Clip) => string): string {
-  const name = (id: string | null) => {
-    if (id === null || id === 'intro') return 'the opening';
-    if (id === 'outro') return 'the ending';
-    const c = cut.clips.find((x) => x.id === id);
-    return c
-      ? `“${c.title || called?.(c) || c.phase || c.sub || `clip ${cut.clips.indexOf(c) + 1}`}”`
-      : 'a clip that is gone';
-  };
+  const name = (id: string | null) => calledIn(cut, id, called);
   switch (op.op) {
     case 'change': {
       const c =

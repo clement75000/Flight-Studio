@@ -512,6 +512,15 @@ test('from the first start to the publish kit', async ({ page }) => {
   await page.getByRole('button', { name: 'Remove the file wrong.wav' }).click();
   await expect(added).toHaveCount(1);
   await expect(waves.getByText('In the film', { exact: true })).toBeVisible();
+  // A sound can be changed from the conversation too, and only once that is accepted.
+  await page.getByRole('button', { name: /^Chat/ }).click();
+  await page.locator('#claude-say').fill('The radio covers the captain');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  const sounds = page.getByRole('region', { name: 'Claude’s proposal' });
+  await expect(sounds.getByText(/^Sound “Waves”: play quietly 1 s in /)).toBeVisible();
+  await shot(page, '08c-sound-proposal');
+  await sounds.getByRole('button', { name: 'Accept this change' }).click();
+  await expect(sounds).toBeHidden();
   // Narration: Claude writes, the user changes, and only their button gives it a voice.
   await page.getByRole('tab', { name: 'Narration' }).click();
   await page.getByRole('button', { name: 'Write a script' }).click();

@@ -28,6 +28,7 @@ import {
   type ShotPlan,
   type Track,
 } from '@flight-studio/core';
+import type { Laid } from './effects';
 
 const RULES = `Rules of the cut. The edit engine refuses a cut that breaks the first five.
 1. Times are seconds of the take's video (the stamp on each frame of the sheets).
@@ -224,6 +225,34 @@ const endsText = (cut: Cut): string =>
       : ' They are one shot each: leave out "shots".'
   }`;
 
+/** The sounds of the film, what may be proposed for them, and what only the pilot can do. */
+const soundsText = (laid: readonly Laid[]): string => {
+  const s1 = (n: number) => Math.round(n * 10) / 10;
+  const rows = laid.map(
+    ({ effect: { id, name, file, role, gain, places }, seconds, heard, film }) =>
+      JSON.stringify({
+        ...{ id, name, file, role, gain, places },
+        film: film.map(([a, b]) => `${s1(a)}-${b === null ? 'end of its file' : s1(b)} s`),
+        fileSeconds: s1(seconds),
+        heard: heard.slice(0, 20).map(([a, b]) => [s1(a), s1(b)]),
+      }),
+  );
+  return `${
+    rows.length
+      ? `"sounds" are changes to the sounds the pilot added to the film, listed below, only when the pilot asks for one; otherwise leave it empty. They are proposed like "ops", and accepted or rejected each on its own: one entry for each sound, "sound" is its id.
+- "change" sets only what is to be different. "gain": from -12 to 12 dB, 0 as mixed. "role": "once" for an accent in front, "background" for a sound that lies low under a clip, "film" for one under the whole film. "places": every time it plays, so give all of them again, also those that stay.
+- A place: "clip" is the id of a clip that is in the cut now, or "intro" or "outro"; "after": seconds into it; "from": seconds into the file, at the start of a stretch that is heard; "seconds": how long it plays, null to the end of the file, or of the clip for a background.
+- "leave out" takes it out of the film. The file stays.
+- No sound may cover a voice. Lines under SPOKEN are in seconds of the take: work out from "in" and "speed" of the clip when they are heard in the film, and end the sound before.
+
+THE SOUNDS IN THE FILM ("film": when each plays now; "heard": where there is sound in its file):
+${rows.join('\n')}`
+      : 'The film has no sounds added by the pilot: leave "sounds" empty. They are added on the Sound page, under Effects.'
+  }
+
+What you can’t change from here, the pilot does on the Sound page: the music, the narration, and adding a sound. There each sound has only "How loud" and "Leave out", and "Place my sounds again" has you place them all anew after what the pilot writes. It has no field for a time or a length. Never tell the pilot of a key or a setting that is not named here. A change to a sound is heard after the next render.`;
+};
+
 /** What a request about a cut comes with. */
 export interface Around {
   readonly facts: string;
@@ -239,6 +268,7 @@ export function notePrompt(
   note: string,
   { facts, cut, camera, style, format, brief, sheets }: Around,
   allowed: Allowed,
+  sounds: readonly Laid[],
 ): string {
   return `You are the editor of a flight film. The pilot has watched the cut and gives you a note. Propose the smallest set of changes that does what they ask. They will accept or reject each change on its own, so each must make sense alone, and "why" says what it gives them. When the note is only a question, answer it in "say" and propose nothing.
 
@@ -246,6 +276,8 @@ THE NOTE: ${JSON.stringify(note)}
 
 ${wants({ style, format, brief })}${sheetsText(sheets)}
 Name clips by their id (c1, c2…). "after": null puts a clip right after the intro. ${endsText(cut)} If the note can't be done with this footage, propose nothing and say why.
+
+${soundsText(sounds)}
 
 ${allowedText(allowed)}
 
@@ -634,19 +666,21 @@ const partsText = (parts: readonly Check[], asks: boolean): string => {
     .filter(Boolean)
     .join('\n');
 };
-const propose = (
-  cut: Cut,
-): string => `"say" is your answer to the pilot, in Markdown when it helps. "ops" are changes to the cut below, only when the pilot asks for one; otherwise leave it empty. The pilot accepts or rejects each change on its own, so make the smallest set that does what they ask, each making sense alone, and "why" says what it gives them. Never say a change is made: it is proposed.
+const propose = (cut: Cut, sounds: readonly Laid[]): string =>
+  `"say" is your answer to the pilot, in Markdown when it helps. "ops" are changes to the cut below, only when the pilot asks for one; otherwise leave it empty. The pilot accepts or rejects each change on its own, so make the smallest set that does what they ask, each making sense alone, and "why" says what it gives them. Never say a change is made: it is proposed.
 
 Name clips by their id (c1, c2…). "after": null puts a clip right after the intro. ${endsText(cut)}
+
+${soundsText(sounds)}
 
 ${RULES}`;
 const NO_PROPOSE =
   'You can’t change the film or the publish kit from here. When a change to the film is wanted, write the note the pilot can send to the editor in the cutting room.';
-const how = (kind: ChatKind, cut: Cut | null, allowed: Allowed) =>
-  [mayPropose(kind) && cut ? propose(cut) : `${REPLY}\n${NO_PROPOSE}`, allowedText(allowed)].join(
-    '\n\n',
-  );
+const how = (kind: ChatKind, cut: Cut | null, allowed: Allowed, sounds: readonly Laid[]) =>
+  [
+    mayPropose(kind) && cut ? propose(cut, sounds) : `${REPLY}\n${NO_PROPOSE}`,
+    allowedText(allowed),
+  ].join('\n\n');
 const sheetsText = (sheets: readonly string[]) =>
   sheets.length
     ? `Pictures of the takes, one frame every few seconds, stamped with its time in seconds: ${sheets.join(', ')}. Look at one with Read only when the answer needs it.\n\n`
@@ -659,10 +693,11 @@ export const replyPrompt = (
   cut: Cut | null,
   camera: CameraChanges,
   allowed: Allowed,
+  sounds: readonly Laid[],
 ): string =>
   `The pilot answers: ${JSON.stringify(words)}
 
-${how(kind, cut, allowed)}${cut ? `\n\nThe cut as it is now, after what the pilot accepted, rejected or changed by hand:\n${cutText(cut, camera)}` : ''}`;
+${how(kind, cut, allowed, sounds)}${cut ? `\n\nThe cut as it is now, after what the pilot accepted, rejected or changed by hand:\n${cutText(cut, camera)}` : ''}`;
 
 /** A question about the flight, or a conversation that has to start again from what was said. */
 export const talkPrompt = (
@@ -675,13 +710,14 @@ export const talkPrompt = (
     sheets: readonly string[];
     before: string;
     allowed: Allowed;
+    sounds: readonly Laid[];
   } & Wishes,
 ): string =>
   `You are the editor of a flight film made in Microsoft Flight Simulator, talking with the pilot who flew it.
 
 THE PILOT SAYS: ${JSON.stringify(words)}
 
-${how(kind, o.cut, o.allowed)}
+${how(kind, o.cut, o.allowed, o.sounds)}
 
 ${wants(o)}${sheetsText(o.sheets)}${o.facts}${o.cut ? `\n\n${cutText(o.cut, o.camera)}` : ''}${
     o.before

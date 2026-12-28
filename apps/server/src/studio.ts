@@ -16,7 +16,9 @@ import {
   placeCharts,
   shownFile,
   stillOf,
+  answerSchema,
   changesFilm,
+  describeSound,
   checkCut,
   clipSchema,
   critiqueSchema,
@@ -782,16 +784,19 @@ export class Studio {
       flight: id,
       kind: 'note',
       what: 'Note to the editor',
-      text: notePrompt(note.slice(0, 4000), around, allowed),
+      text: notePrompt(note.slice(0, 4000), around, allowed, await this.laid(id, around, step)),
       may: 'talk',
       gate: allowed.gate,
       bare: true,
-      schema: withSetUp(proposalSchema, parts),
+      schema: withSetUp(answerSchema, parts),
       step,
       talk,
     });
-    this.propose(id, a.data, talk);
+    await this.propose(id, a.data, step, talk);
     return setUpIn(a.data, parts);
+  }
+  private laid(id: string, { cut, camera }: Pick<Around, 'cut' | 'camera'>, step: Step) {
+    return this.effects.laid(id, layout(cut, camera), step.signal);
   }
   /** What the user lets Claude do in a conversation: its tools, and what it is told about them. */
   private allowed(dir: string, sheets: boolean, flight: boolean, talk: Talk) {
@@ -807,42 +812,55 @@ export class Studio {
     return { may, gate, parts, files: flight && may.flight !== 'off' ? textsOf(dir) : [] };
   }
   /** Changes to the film: kept for the user to accept, one by one. Nothing is changed here. */
-  private propose(id: string, data: unknown, talk: Talk): void {
-    const got = proposalSchema.safeParse(data);
+  private async propose(id: string, data: unknown, step: Step, talk: Talk): Promise<void> {
+    const got = answerSchema.safeParse(data);
     if (!got.success)
       throw new Error(
         'Claude proposed something the editor can’t do. Say it another way and try again.',
       );
     talk.say(got.data.say);
-    this.offer(id, got.data, talk);
+    const v = this.flights.view(id);
+    const film = v.cut ? layout(v.cut, cameraOf(v.takes)) : [];
+    const sounds = await this.effects.proposed(id, got.data.sounds, film, step.signal);
+    this.offer(id, { ...got.data, sounds }, talk);
   }
   /** An answer without changes leaves what already waits where it is. */
   private offer(id: string, p: Proposal, talk: Talk): void {
     const cut = this.flights.cut(id);
     const ops = p.ops.filter((o) => cut && changesFilm(cut, o));
-    if (!ops.length) return;
+    const { say, sounds } = p;
+    if (!ops.length && !sounds.length) return;
     writeWhole(
       join(this.flights.folder(id), 'studio', 'proposal.json'),
-      JSON.stringify({ say: p.say, ops }, null, 2),
+      JSON.stringify({ say, ops, sounds }, null, 2),
     );
     rmSync(join(this.flights.folder(id), 'studio', 'rejected.json'), { force: true });
-    talk.offer(ops.length);
+    talk.offer(ops.length + sounds.length);
   }
   /**
-   * What the user took and left of a proposal. The page changes the cut itself, as one step to undo. One that is
-   * rejected whole is kept until there is another, so it can be brought back.
+   * What the user took and left of a proposal. The page changes the cut itself, as one step to undo; the sounds are
+   * changed here. One that is rejected whole is kept until there is another, so it can be brought back.
    */
-  decide(id: string, accepted: readonly number[]): void {
+  decide(id: string, accepted: readonly number[], sounds: readonly number[]): void {
     const p = this.flights.proposal(id);
     const cut = this.flights.cut(id);
     if (!p || !cut) return;
+    this.effects.accept(
+      id,
+      p.sounds.filter((_, i) => sounds.includes(i)),
+    );
     const at = this.flights.addChoices(
       id,
-      p.ops.map((o, i) => ({
-        did: accepted.includes(i) ? 'accepted' : 'rejected',
-        what: describeOp(cut, o),
-        why: o.why,
-      })),
+      [
+        ...p.ops.map((o, i) => ({
+          yes: accepted.includes(i),
+          what: describeOp(cut, o),
+          why: o.why,
+        })),
+        ...p.sounds.map((c, i) => ({
+          ...{ yes: sounds.includes(i), what: describeSound(cut, c), why: c.why },
+        })),
+      ].map(({ yes, ...c }) => ({ did: yes ? 'accepted' : 'rejected', ...c })),
     );
     // What is accepted is Claude's too, not a change by hand.
     const claude = this.flights.byClaude(id);
@@ -852,7 +870,7 @@ export class Studio {
         p.ops.filter((_, i) => accepted.includes(i)).reduce(applyOp, claude),
       );
     const dir = join(this.flights.folder(id), 'studio');
-    if (accepted.length) rmSync(join(dir, 'rejected.json'), { force: true });
+    if (accepted.length || sounds.length) rmSync(join(dir, 'rejected.json'), { force: true });
     else writeWhole(join(dir, 'rejected.json'), JSON.stringify({ at, proposal: p }, null, 2));
     rmSync(join(dir, 'proposal.json'), { force: true });
   }
@@ -923,17 +941,18 @@ export class Studio {
     const proposes = mayPropose(kind) && cut !== null;
     // Words need no form, until there is something to install.
     const schema = proposes
-      ? withSetUp(proposalSchema, parts)
+      ? withSetUp(answerSchema, parts)
       : canSetUp(parts).length
         ? withSetUp(z.object({ say: z.string() }), parts)
         : null;
+    const sounds = proposes ? await this.laid(id, { cut, camera }, step) : [];
     const a = await ask(this.config, where, {
       flight: id,
       // Whatever started it: a reply is a reply.
       kind: 'question',
       what: kind === 'question' && !before ? 'Question' : 'Reply in a chat',
       text: on
-        ? replyPrompt(kind, words, cut, camera, allowed)
+        ? replyPrompt(kind, words, cut, camera, allowed, sounds)
         : talkPrompt(kind, words, {
             facts: flight?.facts ?? '',
             cut,
@@ -941,6 +960,7 @@ export class Studio {
             sheets,
             before,
             allowed,
+            sounds,
             style: this.config.settings.style,
             brief: flight?.v.brief ?? '',
             format: flight?.v.format ?? null,
@@ -956,10 +976,10 @@ export class Studio {
     });
     if (!schema) return [];
     if (proposes) {
-      const got = proposalSchema.safeParse(a.data);
-      if (got.success && got.data.ops.length)
+      const got = answerSchema.safeParse(a.data);
+      if (got.success && got.data.ops.length + got.data.sounds.length)
         this.flights.addChoices(id, [{ did: 'asked', what: words.slice(0, 1000), why: '' }]);
-      this.propose(id, a.data, talk);
+      await this.propose(id, a.data, step, talk);
     } else talk.say(z.object({ say: z.string() }).parse(a.data).say);
     return setUpIn(a.data, parts);
   }
@@ -994,7 +1014,11 @@ export class Studio {
       ].join('\n\n'),
     );
     writeWhole(join(dir, 'studio', 'critique.json'), JSON.stringify(said, null, 2));
-    this.offer(id, { say: said.verdict, ops: said.findings.flatMap((f) => f.ops) }, talk);
+    this.offer(
+      id,
+      { say: said.verdict, ops: said.findings.flatMap((f) => f.ops), sounds: [] },
+      talk,
+    );
   }
 
   /** Claude's idea of the music for this cut. Nothing is composed or looked for yet. */

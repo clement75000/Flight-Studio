@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router';
-import { mayPropose, type FlightView } from '@flight-studio/core';
+import { changesIn, mayPropose, type FlightView } from '@flight-studio/core';
 import { FirstCut } from '../flight/FirstCut';
 import { useReview } from '../flight/review';
 import { isOn, useFlight, useJob } from '../shared/api';
@@ -63,7 +63,7 @@ function Open({ flight }: { flight: string }) {
   }, [place, flight]);
   const size =
     place === 'side' ? { width: clamp('side', side) } : { height: clamp('bottom', bottom) };
-  const changes = v?.proposal?.ops.length ?? 0;
+  const changes = changesIn(v?.proposal);
   const tabs: [Part, string][] = [
     ...(some
       ? [
