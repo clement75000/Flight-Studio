@@ -46,6 +46,7 @@ export async function framingSheets(
   clearShortWork(flight);
   return out;
 }
+/** Returns when its last clip begins, as the script says it. */
 export async function renderShort(
   t: Tools,
   flight: string,
@@ -53,14 +54,17 @@ export async function renderShort(
   out: string,
   o: { readonly clips: number; readonly app: boolean; readonly name: string },
   step: Step,
-): Promise<void> {
+): Promise<number | null> {
   const text = `Making “${o.name}”`;
   let done = 0;
+  let last: number | null = null;
   step.say(text, 0);
   try {
     await run(process.execPath, [script(t, 'short.mjs'), flight, file, '--out', out], {
       ...{ env: scriptEnv(t, o.app), cwd: flight, signal: step.signal },
       onLine: (l) => {
+        const at = /^at ([\d.]+) s: clip/.exec(l)?.[1];
+        if (at) last = Number(at);
         if (/^clip \d+ .* s\) (full|split)$/.test(l))
           step.say(text, Math.min(0.95, ++done / (o.clips + 1)));
       },
@@ -68,4 +72,5 @@ export async function renderShort(
   } finally {
     clearShortWork(flight);
   }
+  return last;
 }

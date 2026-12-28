@@ -4,17 +4,29 @@ import { join } from 'node:path';
 import {
   filmBytes,
   layoutShort,
+  shortEnd,
   shortProblems,
   shortSeconds,
   shortSpec,
   shortsSchema,
+  withEnd,
   type FlightView,
   type Short,
   type Shorts as All,
   type ShortsView,
   type ShortTake,
+  type ShotRange,
 } from '@flight-studio/core';
-import { framingSheets, renderShort, type Step } from '@flight-studio/media';
+import {
+  brandShort,
+  canDrawPages,
+  framingSheets,
+  readBrand,
+  renderShort,
+  type EndWords,
+  type Step,
+} from '@flight-studio/media';
+import { PLAIN, plainBrand, PRODUCT } from './bookends';
 import { readJson, writeWhole, type Config } from './config';
 import type { Flights } from './flights';
 import type { MadeVideos } from './made';
@@ -72,10 +84,31 @@ export class Shorts {
       app: existsSync(join(v.folder, 'video', t.seg, 'app.mkv')),
     }));
   }
-  private key(s: Short, stamp: string): string {
+  /** Why no logo and end screen can be drawn, in words; empty when they can. */
+  unable(): string {
+    const { skills } = this.config.have;
+    return skills && canDrawPages(skills)
+      ? ''
+      : 'Your media skills are too old for a logo and an end screen. In Claude Code, run /plugin update media@claude-skills.';
+  }
+  /** What its end screen says. A flight without the app shows no product, so it has no logo at the start either. */
+  private words(v: FlightView): { app: boolean; end: EndWords } {
+    const app = v.takes.some((t) => t.hasApp);
+    const under = 'Full flight on the channel';
+    if (app)
+      return {
+        app,
+        end: { name: 'Remote Cockpit', ...PRODUCT, button: 'Free on flightsim.to', under },
+      };
+    const { title = '', sub = '' } = v.cut?.outro ?? {};
+    const tagline = [title, sub].filter(Boolean);
+    return { app, end: { name: PLAIN.name, tagline, button: under, under: '', small: '' } };
+  }
+  private key(s: Short, stamp: string, end: ShotRange | null, v: FlightView): string {
     const { id: _id, name: _name, caption: _caption, tags: _tags, why: _why, music, clips } = s;
+    const branding = end ? [end, this.words(v)] : null;
     return createHash('sha256')
-      .update(JSON.stringify([clips, music ? stamp : '']))
+      .update(JSON.stringify([clips, music ? stamp : '', ...(branding ? [branding] : [])]))
       .digest('hex')
       .slice(0, 16);
   }
@@ -86,10 +119,15 @@ export class Shorts {
     const stamp = this.sound.stamp(id);
     return {
       shorts,
-      views: shorts.list.map((s) => ({
-        ...{ id: s.id, seconds: shortSeconds(s, takes), problems: shortProblems(s, takes) },
-        ...this.made.view(id, s.id, fileOf(s.id), this.key(s, stamp)),
-      })),
+      views: shorts.list.map((s) => {
+        const end = shortEnd(s, takes, v.cut);
+        const seconds = shortSeconds(withEnd(s, end), takes);
+        return {
+          ...{ id: s.id, seconds, problems: shortProblems(s, takes, seconds) },
+          ...this.made.view(id, s.id, fileOf(s.id), this.key(s, stamp, end, v)),
+        };
+      }),
+      noBranding: this.unable(),
       apps: takes.filter((t) => t.app).map((t) => t.seg),
       music: stamp !== '',
     };
@@ -115,34 +153,54 @@ export class Shorts {
       await this.one(v, s, step);
     }
   }
+  /** Lays the logo and the end screen over a Short whose last clip is the shot of that screen. */
+  private async brand(v: FlightView, picture: string, endsAt: number, step: Step): Promise<void> {
+    const { app, end } = this.words(v);
+    const { skills } = this.config.tools;
+    const folder = app
+      ? join(skills, 'studio', 'products', 'remote-cockpit')
+      : join(v.folder, 'studio', 'bookends', 'brand');
+    if (!app) plainBrand(folder);
+    await brandShort(
+      this.config.tools,
+      picture,
+      readBrand(folder),
+      { mark: app ? end.name : '', end, endsAt },
+      step,
+    );
+  }
   private async one(v: FlightView, s: Short, step: Step): Promise<void> {
     const takes = this.takes(v);
-    const stop = shortProblems(s, takes).find((p) => p.stops);
+    const end = shortEnd(s, takes, v.cut);
+    const whole = withEnd(s, end);
+    const seconds = shortSeconds(whole, takes);
+    const stop = shortProblems(s, takes, seconds).find((p) => p.stops);
     if (stop)
       throw new Refused(
         409,
         `“${s.name}”${stop.clip === null ? '' : `, shot ${stop.clip + 1}`}: ${stop.text}`,
       );
-    const seconds = shortSeconds(s, takes);
+    if (end && this.unable()) throw new Refused(409, this.unable());
     const need = { sure: 0, guess: 4 * filmBytes(seconds), known: true };
     const { free, state } = await roomFor(this.config, need);
     if (state === 'no') throw noRoom(this.config, 'make this Short', need, free);
     const laid = s.music ? this.sound.plan(v.id) : null;
-    const key = this.key(s, laid?.stamp ?? '');
+    const key = this.key(s, laid?.stamp ?? '', end, v);
     const file = this.path(v.id, 'short.json');
-    writeWhole(file, JSON.stringify(shortSpec(s), null, 2));
+    writeWhole(file, JSON.stringify(shortSpec(whole), null, 2));
     const picture = this.path(v.id, 'short-render.mp4');
     const app = s.clips.some((c) => c.layout === 'split');
     const t = this.config.tools;
-    await renderShort(
+    const last = await renderShort(
       t,
       v.folder,
       file,
       picture,
-      { clips: s.clips.length, app, name: s.name },
+      { clips: whole.clips.length, app, name: s.name },
       step,
     );
-    const placed = layoutShort(s, takes);
+    const placed = layoutShort(whole, takes);
+    if (end) await this.brand(v, picture, last ?? placed.at(-1)?.from ?? 0, step);
     await this.made.finish(v, { name: s.id, file: fileOf(s.id), key, picture, placed, laid }, step);
   }
 }

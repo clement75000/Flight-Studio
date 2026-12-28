@@ -35,6 +35,7 @@ describe('what may be removed', () => {
       'studio/mix-voice.mp4': 'leftovers',
       'studio/mix-words.mp4': 'leftovers',
       'studio/short-render.mp4': 'leftovers',
+      'studio/short-branded.mp4': 'leftovers',
       'studio/sheets/_short-3-2.jpg': 'sheets',
       'studio/sheets/_chart-gcts-star-2.jpg': 'sheets',
       'edit/short/grid-00.png': 'work',
@@ -53,6 +54,8 @@ describe('what may be removed', () => {
       'segments/_outro.game.mp4': 'leftovers',
       'studio/bookends/segments/take-1.game.mp4': 'leftovers',
       'studio/bookends/package/bookends/title.mov': 'work',
+      'studio/bookends/highlight/segments/take-1.mp4': 'leftovers',
+      'studio/bookends/highlight/package/bookends/title.mov': 'work',
       'studio/bookends/package/bookends/outro.mov': 'work',
     };
     for (const [path, kind] of Object.entries(again))
@@ -65,6 +68,7 @@ describe('what may be removed', () => {
       'segments/outro.game.mp4',
       'package/bookends/title.mov',
       'studio/bookends/title.png',
+      'studio/bookends/highlight/title.png',
       'video/01-take/game.mkv',
       'video/01-take/game-fixed.mkv',
       'video/01-take/game.wav',

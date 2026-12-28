@@ -140,13 +140,13 @@ const wants = ({ style, format, brief }: Wishes): string =>
     .join('');
 
 /** What the opening and the end screen need. Without a `route` there is no map, so no opening either. */
-export function screensText(route: Route | null): string {
+export function screensText(route: Route | null, short = false): string {
   const way = route
-    ? `"opening": 4 or 5 of the most spectacular exteriors of the whole flight, 2.5 to 4 s each, 12 to 17 s together. The most striking one first. Each shows something else (a flyby, the aircraft from above, a low pass, the runway, the light), with movement, and with the whole aircraft in the picture. They may come from anywhere in the flight, and the film may show the same footage again. After them comes a page with the intro's title and sub over a map, on which the aircraft flies the route${route.from.code && route.to.code ? ` from ${route.from.code} to ${route.to.code}` : ''}. So the title is the departure and the destination as "Madeira – Tenerife", at most 40 letters, and the sub is two to four short facts of the flight with " · " between them.`
+    ? `"opening": ${short ? '2 or 3 of the most spectacular exteriors of the whole flight, 2 to 3 s each, 5 to 8 s together' : '4 or 5 of the most spectacular exteriors of the whole flight, 2.5 to 4 s each, 12 to 17 s together'}. The most striking one first. Each shows something else (a flyby, the aircraft from above, a low pass, the runway, the light), with movement, and with the whole aircraft in the picture. They may come from anywhere in the flight, and the film may show the same footage again. After them comes, for 8 s, a page with the intro's title and sub over a map, on which the aircraft flies the route${route.from.code && route.to.code ? ` from ${route.from.code} to ${route.to.code}` : ''}. So the title is the departure and the destination as "Madeira – Tenerife", at most 40 letters, and the sub is two to four short facts of the flight with " · " between them.`
     : `"opening": an empty list. The route of this flight is not known, so it has no map.`;
   return `The film opens and closes on screens that the studio makes from shots you choose.
 ${way}
-"ending": 1 to 3 calm exteriors of 5 to 9 s, 12 to 18 s together, the last one the calmest. They play in a frame, with the outro's title and sub beside it.
+"ending": ${short ? '1 or 2 calm exteriors of 5 to 9 s, 8 to 10 s together' : '1 to 3 calm exteriors of 5 to 9 s, 12 to 18 s together, the last one the calmest'}. They play in a frame, with the outro's title and sub beside it.
 Every one of these shots stays within one camera: no CAMERA CHANGE between "in" and "out", and at least 0.2 s away from one. No menu, no cursor, no frozen picture. "intro" and "outro" are still one strong shot each: they are shown only where the screens can't be made. A LOCKED shot needs a clip of its own: neither the screens nor the intro and the outro count for it.`;
 }
 
@@ -314,6 +314,8 @@ ${cutText(cut, camera)}`;
 export function highlightPrompt(
   words: string,
   { facts, cut, camera, style, brief, sheets }: Around,
+  /** The opening and the end screen; null when this PC can't make them. */
+  screens: { readonly route: Route | null } | null = null,
 ): string {
   return `You are the editor of a flight film made in Microsoft Flight Simulator. The film is cut. Now make its highlight: a film of its own of 60 to ${HIGHLIGHT.most} seconds, for people who will never watch the long one.
 
@@ -326,7 +328,7 @@ How it is made:
 
 ${RULES}
 Two of these rules are different here. Rule 4 does not count: a LOCKED shot may be cut to its best seconds. The lengths in rule 2 are the ones above.
-
+${screens ? `\n${screensText(screens.route, true)}\nThe highlight has these screens unless the pilot asks for none: then both lists are empty. They count in its length, so with them the clips between last 40 to 80 s together. What is said here of the intro's title counts, not what is said above.\n` : ''}
 ${facts}
 
 THE FILM IT BELONGS TO:
@@ -354,7 +356,7 @@ ${words ? `THE PILOT ASKS: ${JSON.stringify(words)}\n\n` : ''}${there.length ? `
 Make three, unless the pilot asks for another number or the flight has fewer stories. Rules:
 1. Each tells one story in 25 to 60 seconds: a question, a turn, a payoff. Never a list of highlights. It stands alone: the viewer has not seen the film.
 2. The first two shots last 1.5 to 2.4 s each: the two most dramatic exteriors that fit the story, different from each other, both with movement. They may come from later in the flight. The first shot carries the question, as "title" and "sub". Everything after them is in the order it happened.
-3. Every other shot lasts 4 to 6 s and shows movement. The last is a calm exterior.
+3. The studio adds the end screen after your last shot, and the logo to the first one when the app was filmed: make neither yourself, and keep your shots under 55 s together. Every other shot lasts 4 to 6 s and shows movement. The last is a calm exterior.
 4. The aircraft is the star, seen from outside and whole. At most ONE shot, or one unbroken run of shots, is from inside (the cockpit, or the pilot's app): 4 to 9 s, where it matters most, and not among the first three shots. Set "inside" for the cockpit.
 5. "layout" is "full": the game fills the screen. ${apps.length ? `"split" shows the game above the pilot's app, only in the takes ${apps.join(', ')}, and counts as inside.` : 'There is no footage of the app: never "split".'}
 6. A shot stays within one camera: no camera change between "in" and "out", and at least 1 s long. Times are seconds of the take's video.

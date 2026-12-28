@@ -54,7 +54,11 @@ it('makes the videos that are asked for, and knows when one is old', async () =>
   let v = await view();
   expect(v.views.map((x) => x.file)).toEqual(['shorts/short-1.mp4', 'shorts/short-2.mp4', null]);
   expect(v.views[0]!.current).toBe(true);
-  expect(await duration(s.config.tools, join(dir, 'shorts/short-1.mp4'))).toBeCloseTo(6, 0);
+  // Three shots of two seconds, and the end screen.
+  expect(await duration(s.config.tools, join(dir, 'shorts/short-1.mp4'))).toBeGreaterThan(8);
+  expect(readdirSync(join(dir, 'studio')).filter((n) => /short-(render|branded)/.test(n))).toEqual(
+    [],
+  );
   // The words to post it with are not in the picture.
   await change('1', { caption: 'Another', name: 'Another' });
   expect((await view()).views[0]!.current).toBe(true);
@@ -69,6 +73,17 @@ it('makes the videos that are asked for, and knows when one is old', async () =>
     clips: { subject: number[] }[];
   };
   expect(spec.clips[0]!.subject).toEqual([WHOLE.left, WHOLE.top, WHOLE.right, WHOLE.bottom]);
+}, 60_000);
+
+it('has an end screen as long as it is wanted', async () => {
+  const before = (await view()).views[1]!;
+  expect(before.current).toBe(true);
+  await change('2', { branding: false });
+  const now = (await view()).views[1]!;
+  expect(now.current).toBe(false);
+  expect(now.seconds).toBeLessThan(before.seconds - 1);
+  expect((await make('2')).error).toBe('');
+  expect(await duration(s.config.tools, join(dir, 'shorts/short-2.mp4'))).toBeCloseTo(6, 0);
 }, 60_000);
 
 it('has the music of the film, when it wants it', async () => {

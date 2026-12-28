@@ -106,6 +106,7 @@ function Listed({ v, saved }: { v: FlightView; saved: ShortsView }) {
               view={saved.views.find((x) => x.id === s.id)}
               apps={saved.apps}
               music={saved.music}
+              noBranding={saved.noBranding}
               busy={busy}
               alone={wait.length < 2}
               change={(to) => {

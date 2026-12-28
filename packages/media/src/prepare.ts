@@ -72,7 +72,7 @@ export async function quickLength(t: Pick<Tools, 'ffprobe'>, file: string): Prom
   return Number.isFinite(s) && s > 0 ? s : null;
 }
 
-const encode = (t: Tools, q: number) =>
+export const encode = (t: Tools, q: number) =>
   t.encoder === 'h264_nvenc'
     ? ['-c:v', 'h264_nvenc', '-preset', 'p4', '-cq', String(q)]
     : ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(q)];

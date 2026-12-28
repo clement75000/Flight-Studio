@@ -37,6 +37,8 @@ export function highlightLength(cut: Cut, v: FlightView): string {
 export interface HighlightView {
   readonly highlight: Highlight | null;
   readonly problems: readonly Problem[];
+  /** Pictures of its title page and its end screen, as a flight has those of its film. */
+  readonly screens: FlightView['screens'];
   /** The finished video, inside the flight's folder. */
   readonly file: string | null;
   readonly at: number;

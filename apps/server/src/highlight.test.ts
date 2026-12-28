@@ -1,8 +1,15 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import type { Highlight, HighlightView, Job } from '@flight-studio/core';
+import {
+  endingOf,
+  openerOf,
+  type Cut,
+  type Highlight,
+  type HighlightView,
+  type Job,
+} from '@flight-studio/core';
 import { duration } from '@flight-studio/media';
 import { TestServer, until } from './testing';
 
@@ -60,12 +67,47 @@ it('is a cut of its own: the film and its cut stay as they are', async () => {
   expect(left.filter((n) => !['render.log', 'rendered.json'].includes(n))).toEqual([]);
 }, 60_000);
 
+it('opens on the map and closes on an end screen of its own, beside those of the film', async () => {
+  const at = (n: number, lat: number, onGround: boolean) =>
+    JSON.stringify({
+      ...{ at: n * 1000, lat, lon: -16, alt: 0, agl: 0, ias: 0, gs: 0, vs: 0, heading: 0 },
+      ...{ pitch: 0, bank: 0, onGround, brake: true, engines: 2, autopilot: false, gear: true },
+      flaps: 0,
+    });
+  mkdirSync(join(dir, 'logs'), { recursive: true });
+  writeFileSync(
+    join(dir, 'logs/Evening.telemetry.jsonl'),
+    [at(0, 32.7, true), at(5, 30, false), at(10, 28, true)].join('\n'),
+  );
+  const film = (await s.view(id)).screens;
+  expect((await s.run(id, 'highlight', 'The branding screens')).error).toBe('');
+  const { highlight, screens } = await view();
+  const { cut } = highlight!;
+  expect(openerOf(cut)).toMatchObject({ from: { lat: 32.7 }, to: { lat: 28 } });
+  expect(endingOf(cut)).not.toBeNull();
+  expect(screens.title).toMatch(/^studio\/bookends\/highlight\/title\.png\?/);
+  expect((await s.call('GET', `/media/${id}/${screens.end!}`)).type).toContain('image/png');
+  expect((await s.view(id)).screens).toEqual(film);
+  expect((await make()).error).toBe('');
+  const engine = JSON.parse(readFileSync(join(dir, 'studio/engine.json'), 'utf8')) as Cut;
+  expect(engine.intro).toMatchObject({ seg: '_opener', drawn: true });
+  expect(readdirSync(join(dir, 'segments')).filter((n) => n.startsWith('_'))).toEqual([]);
+  // Other words need another picture, and only that is drawn.
+  await save({ ...highlight!, cut: { ...cut, outro: { ...cut.outro, title: 'Good night' } } });
+  expect((await view()).screens.end).toBeNull();
+  const before = s.jobs.ended(id);
+  await s.call('POST', url('pages'));
+  await until(() => s.jobs.ended(id) > before);
+  expect((await view()).screens.end).not.toBeNull();
+  expect((await s.view(id)).screens).toEqual(film);
+}, 60_000);
+
 it('knows when the video is old, and refuses what can’t be made', async () => {
   const h = (await view()).highlight!;
   const cut = { ...h.cut, clips: h.cut.clips.slice(1) };
   expect((await save({ ...h, cut })).status).toBe(200);
   expect(await view()).toMatchObject({ current: false, file: 'shorts/highlight.mp4' });
-  await save({ ...h, cut: { ...cut, outro: { ...cut.outro, out: 90 } } });
+  await save({ ...h, cut: { ...cut, clips: cut.clips.map((c) => ({ ...c, out: 90 })) } });
   expect((await make()).error).toContain('past the end');
   // An old page can't put its changes on a new highlight.
   expect((await save({ ...h, story: 'Another' })).status).toBe(409);

@@ -7,6 +7,7 @@ export * from './health';
 export * from './prepare';
 export * from './music';
 export * from './voice';
+export * from './short-pages';
 export * from './shorts';
 export * from './charts';
 export * from './bookends';
