@@ -338,6 +338,15 @@ test('from the first start to the publish kit', async ({ page }) => {
   await page.getByLabel('Place in the film').fill('9');
   await expect(page.locator('.frame .title-page')).toBeVisible();
   await shot(page, '06c-map');
+  // Other words: the map is drawn again by itself.
+  const map = page.locator('.frame .title-page img');
+  const old = (await map.getAttribute('src'))!;
+  await page.getByLabel('Line under it').fill('World tour');
+  await page.getByLabel('Line under it').press('Enter');
+  await expect(map).toBeHidden();
+  await shot(page, '06c-map-old');
+  await expect(map).toBeVisible();
+  expect(await map.getAttribute('src')).not.toBe(old);
   await page.getByRole('button', { name: 'Remove shot 1' }).click();
   await expect(shots).toHaveCount(1);
   await page.getByRole('button', { name: 'Use one plain shot' }).click();

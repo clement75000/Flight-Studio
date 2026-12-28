@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { endingOf, filmSeconds, openerOf, type Cut } from '@flight-studio/core';
 import { duration } from '@flight-studio/media';
-import { TestServer } from './testing';
+import { TestServer, until } from './testing';
 
 const s = new TestServer();
 let id = '';
@@ -126,6 +126,31 @@ it('forgets the picture of a page that says something else now', async () => {
   expect(screens.title).toBeNull();
   expect(screens.end).not.toBeNull();
 });
+
+it('draws the pages again for other words, without Claude, and only then', async () => {
+  const draw = async () => {
+    const before = s.jobs.ended(id);
+    expect((await s.call('POST', `/api/flights/${id}/pages`)).status).toBe(200);
+    await until(() => s.jobs.ended(id) > before);
+    return s.jobs.list.findLast((j) => j.kind === 'pages')!;
+  };
+  const { cut, screens, spent } = await s.view(id);
+  expect(screens.title).toBeNull();
+  process.env['FAKE_NO_EDGE'] = '1';
+  expect((await draw()).state).toBe('failed');
+  expect((await s.view(id)).screens.title).toBeNull();
+  delete process.env['FAKE_NO_EDGE'];
+  expect((await draw()).error).toBe('');
+  const now = await s.view(id);
+  expect(now.screens.title).toMatch(/^studio\/bookends\/title\.png\?/);
+  expect(now.screens.title).not.toBe(screens.title);
+  expect(now.cut).toEqual(cut);
+  expect(now.spent.requests).toBe(spent.requests);
+  // Nothing is old: the script isn't run.
+  process.env['FAKE_NO_EDGE'] = '1';
+  expect((await draw()).error).toBe('');
+  expect(left()).toEqual([]);
+}, 60_000);
 
 it('chooses the shots for a cut that is there, and changes nothing else of it', async () => {
   const { cut } = await s.view(id);
