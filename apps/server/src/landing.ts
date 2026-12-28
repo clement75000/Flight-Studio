@@ -1,4 +1,4 @@
-import { landingSteps, type LandingStep, type Recording } from '@flight-studio/core';
+import { landingSteps, type Job, type LandingStep, type Recording } from '@flight-studio/core';
 import type { Step } from '@flight-studio/media';
 import { FIRST_WORDS } from './chat-routes';
 import type { Chats } from './chats';
@@ -128,6 +128,64 @@ export class Landing {
       id,
       'charts',
       (s) => chats.turn(id, chat, s, (t) => studio.findCharts(id, s, t, false)),
+      chat,
+    );
+  }
+  /**
+   * Sounds the user added and said where they are from go into the film without a question (ADR 0015): Claude chooses
+   * where they play. Once for each file; after that it is the button on the page.
+   */
+  async placeSounds(id: string): Promise<void> {
+    const { flights, jobs, studio } = this.p;
+    if (!flights.revision(id) || !studio.effects.unplaced(id).length) return;
+    if (await this.held()) return;
+    try {
+      // One that is running takes in what was added meanwhile.
+      jobs.check(id, 'effects');
+      if (studio.effects.begin(id)) this.place(id, '', false);
+    } catch {
+      /* the user was faster */
+    }
+  }
+  place(id: string, words: string, again: boolean): Job {
+    const { jobs, chats, studio } = this.p;
+    jobs.check(id, 'effects');
+    const text = again
+      ? 'Place my sounds in the film again.'
+      : 'Place the sounds I added in the film.';
+    const chat = chats.open(id, 'effects', 'Your sounds', words ? `${text}\n\n${words}` : text);
+    return jobs.add(
+      id,
+      'effects',
+      (s) => chats.turn(id, chat, s, (t) => studio.place(id, words, again, s, t)),
+      chat,
+    );
+  }
+  /**
+   * Several pieces of music go into the film without a question too (ADR 0012): Claude chooses which one carries which
+   * part of the story. Again only when there is another track, or by the button on the page.
+   */
+  async fitMusic(id: string): Promise<void> {
+    const { flights, jobs, studio } = this.p;
+    if (!flights.revision(id) || !studio.sound.waiting(id).length) return;
+    if (studio.sound.missing() || (await this.held())) return;
+    try {
+      // One that is running takes in what was added meanwhile.
+      jobs.check(id, 'music');
+      if (studio.sound.begin(id)) this.fit(id, '');
+    } catch {
+      /* the user was faster */
+    }
+  }
+  fit(id: string, words: string): Job {
+    const { jobs, chats, studio } = this.p;
+    jobs.check(id, 'music');
+    const text = 'Fit my music to the film.';
+    const chat = chats.open(id, 'music', 'Your music', words ? `${text}\n\n${words}` : text);
+    return jobs.add(
+      id,
+      'music',
+      (s) => chats.turn(id, chat, s, (t) => studio.fitMusic(id, words, s, t)),
       chat,
     );
   }

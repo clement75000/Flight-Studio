@@ -6,12 +6,12 @@ import { TabPanel, Tabs, useTab } from '../shared/Tabs';
 import { errorText, SetUp, Trouble } from '../shared/ui';
 import { useView } from './FlightFrame';
 import { DoKey } from './KitKeys';
-import { AddOwn, Compose, Search, Suggest } from './MusicFrom';
+import { AddOwn, Compose, Fitting, Search, Suggest } from './MusicFrom';
 import { tooShort } from './music';
 import { MusicList } from './MusicList';
 import { useDraft } from './draft';
 import { EffectList } from './EffectList';
-import { Ideas } from './EffectsFrom';
+import { Added, Ideas, Placing } from './EffectsFrom';
 import { Script } from './Script';
 import { Quotes, Speak, Write } from './ScriptFrom';
 import { Icon } from '../shared/Icon';
@@ -71,7 +71,8 @@ function Music({ v }: { v: FlightView }) {
     refetchOnWindowFocus: 'always',
   });
   const ask = useDo(v.id);
-  const busy = isOn(useJob(v.id)) || ask.isPending;
+  const job = useJob(v.id);
+  const busy = isOn(job) || ask.isPending;
   if (blocks(error, data)) return <Trouble>{errorText(error)}</Trouble>;
   if (!data) return null;
   return (
@@ -83,9 +84,13 @@ function Music({ v }: { v: FlightView }) {
             fix={data.missing}
           />
         )}
-        <MusicList v={v} sound={data} />
+        <MusicList v={v} sound={data} busy={busy} fitting={isOn(job) && job?.kind === 'music'} />
       </div>
       <aside className="cards">
+        <AddOwn id={v.id} kind="own" />
+        {data.use.length > 1 && (
+          <Fitting id={v.id} waiting={data.waiting.length > 0} busy={busy || data.missing !== ''} />
+        )}
         <Suggest
           brief={data.brief}
           busy={busy}
@@ -94,7 +99,6 @@ function Music({ v }: { v: FlightView }) {
             ask.mutate({ kind: 'music', text });
           }}
         />
-        <AddOwn id={v.id} kind="own" />
         <Search
           key={data.brief?.search.join() ?? ''}
           id={v.id}
@@ -119,8 +123,14 @@ function Heard({ v }: { v: FlightView }) {
   return data ? <Effected key={v.id} v={v} saved={data} /> : null;
 }
 function Effected({ v, saved }: { v: FlightView; saved: EffectsView }) {
-  const busy = isOn(useJob(v.id));
+  const job = useJob(v.id);
+  const busy = isOn(job);
   const edit = useDraft(v.id, 'effects', saved.effects);
+  const { list, terms, left } = edit.value;
+  const ours = saved.files.filter((f) => Object.hasOwn(terms, f.name));
+  const waiting = ours.some(
+    (f) => !Object.hasOwn(left, f.name) && !list.some((e) => e.file === f.name),
+  );
   return (
     <div className="two aside">
       <div className="stack">
@@ -130,11 +140,14 @@ function Effected({ v, saved }: { v: FlightView; saved: EffectsView }) {
             fix={saved.missing}
           />
         )}
-        <EffectList v={v} saved={saved} edit={edit} />
+        <EffectList v={v} saved={saved} edit={edit} placing={busy && job?.kind === 'effects'} />
       </div>
       <aside className="cards">
+        {ours.length > 0 && <Placing id={v.id} waiting={waiting} busy={busy} />}
         <Ideas id={v.id} again={edit.value.list.length > 0} busy={busy} />
-        <AddOwn id={v.id} kind="effects" />
+        <AddOwn id={v.id} kind="effects">
+          <Added id={v.id} files={saved.files} busy={busy} />
+        </AddOwn>
       </aside>
     </div>
   );

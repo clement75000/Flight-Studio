@@ -73,6 +73,13 @@ const commands = {
       save(join(dir, 'meta.json'), { id: String(i + 1), ...t, landing, credit, duration: 8 });
     }
   },
+  'library.py analyse': () => {
+    if (!existsSync(rest[0])) quit(`no file ${rest[0]}`);
+    console.log('100.0 bpm, 60.0 s, 25 bars, -14.0 LUFS');
+    console.log(
+      `  bars: ${Array.from({ length: 25 }, (_, n) => `${n}: ${(n * 2.4).toFixed(2)}`).join(', ')}`,
+    );
+  },
   'library.py approve': () => {
     if (!existsSync(join(rest[0], 'meta.json')))
       quit(

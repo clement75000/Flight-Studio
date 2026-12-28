@@ -3,6 +3,15 @@
 A film can have music. The app says what to look for, and the user brings it: a file of their own, a free recording it
 found, or a piece composed on this PC. Making and mixing is the `music` skill's work; the app calls its scripts.
 
+- **A film has as many tracks as the user brings.** One is fitted to the whole film. With several, Claude chooses which one
+  carries which part of the story, and the user is not asked where: ticking them, or saying whose they are, is the ask. It
+  goes by what can be measured (tempo, phrases, how the loudness goes) and by the cut, and may leave one out, with the
+  reason. It runs by itself once for each new track, with the limits of [0010](0010-after-landing.md), and after another
+  first cut; a key on the page does it again, with the user's words. Until then, or without Claude, the tracks take turns.
+- **Several tracks are joined as the skill advises**: each is one uncut stretch that goes out under the next, and only the last
+  keeps its own ending. The skill fits each to its part, and the app lays them one after the other. A track that is too
+  short, with nothing to repeat, makes room for the next. The plan (`studio/music-plan.json`) names clips, so it moves with
+  the cut. A Short and the highlight have the one track that is heard at their place in the film.
 - **Nothing is laid on a film that the user did not choose.** The choice on the Sound page is what the skill calls
   approval, so a whole track is composed or fitted only after it. No music is a choice too, and the one a film starts with.
 - **Everything to choose from is in the flight's `music/` folder**: `samples/`, `library/` and `own/`, the first two laid out
@@ -16,7 +25,7 @@ found, or a piece composed on this PC. Making and mixing is the `music` skill's 
   [0008](0008-what-may-be-deleted.md). A film without music keeps no second copy.
 - **A render keeps to the music and the narration it started with.** Another choice meanwhile leaves the film behind, and it is pointed
   out as such.
-- A track that is too short, with no stretch the skill can repeat, ends in silence. The pages say where.
+- The last track, when it is too short and has no stretch the skill can repeat, ends in silence. The pages say where.
 - `studio/rendered.json` says what the film was made of, so a film older than its music is pointed out like one older than
   its cut.
 

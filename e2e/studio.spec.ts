@@ -128,6 +128,8 @@ async function openPhone(page: Page): Promise<[Page, string]> {
 }
 
 test('from the first start to the publish kit', async ({ page }) => {
+  // The whole way through the app, one step after the other.
+  test.setTimeout(200_000);
   const errors: string[] = [];
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text());
@@ -385,6 +387,8 @@ test('from the first start to the publish kit', async ({ page }) => {
 
   // Raw footage, added to the film.
   await page.getByRole('button', { name: 'Whole flight' }).click();
+  // The picture may be at that second already, and then nothing would change.
+  await page.getByLabel('Look through the whole flight').fill('0');
   await page.getByLabel('Look through the whole flight').fill('1');
   await shot(page, '08a-whole-flight');
   await page.getByRole('button', { name: 'Add this clip' }).click();
@@ -404,28 +408,57 @@ test('from the first start to the publish kit', async ({ page }) => {
   await expect(page.getByText('Something light and acoustic.')).toBeVisible();
   await expect(page.getByLabel('Search for')).toHaveValue('calm acoustic guitar');
   await page.getByRole('button', { name: 'Search', exact: true }).click();
-  const found = page.getByRole('radio', { name: /^Slow river/ });
+  const found = page.getByRole('checkbox', { name: /^Slow river/ });
   await expect(found).toBeVisible();
   await expect(page.getByRole('button', { name: 'Compose samples' })).toBeEnabled();
   await page.getByRole('button', { name: 'Compose samples' }).click();
-  await expect(page.getByRole('radio', { name: /^Guitar and cello/ })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: /^Guitar and cello/ })).toBeVisible();
   await page.getByLabel('Music files').setInputFiles({
     name: 'My song.wav',
     mimeType: 'audio/wav',
     buffer: wav(),
   });
-  const mine = page.getByRole('radio', { name: /^My song/ });
-  await mine.check();
+  const mine = page.getByRole('checkbox', { name: /^My song/ });
+  await expect(mine).toBeDisabled();
   await page.getByRole('radio', { name: /^Free, with a credit/ }).check();
   const use = page.getByRole('button', { name: 'Use this music' });
   await expect(use).toBeDisabled();
   await page.getByLabel('The credit it asks for').fill('My song by Ana Lima');
   await shot(page, '08b-music-credit');
   await use.click();
+  await expect(mine).toBeChecked();
   await expect(page.getByRole('radio', { name: /^Under the flight/ })).toBeChecked();
+  const plays = page
+    .getByRole('list', { name: 'How the music follows the flight' })
+    .getByRole('listitem');
+  await expect(plays).toHaveCount(1);
+  // More of them: one answer for all, and nobody is asked where they play.
+  await page.getByLabel('Music files').setInputFiles(
+    ['Second song.wav', 'Third song.wav'].map((name) => ({
+      ...{ name, mimeType: 'audio/wav', buffer: wav() },
+    })),
+  );
+  await expect(page.getByText('Where are these 2 files from?')).toBeVisible();
+  await page
+    .getByRole('radio', { name: /^I made it/ })
+    .first()
+    .check();
+  await shot(page, '08b-music-several');
+  await page.getByRole('button', { name: 'Use these files' }).click();
+  await expect(plays).toHaveCount(2);
+  await expect(page.getByText('Not in the film: Two pieces tell this story.')).toBeVisible();
   await expect(page.getByText('The film does not have your last changes yet.')).toBeVisible();
   await shot(page, '08c-music');
   await inThemes(page, '08c-music');
+  // A file added by mistake can go again. The chosen one stays.
+  await page
+    .getByLabel('Music files')
+    .setInputFiles({ name: 'Wrong song.wav', mimeType: 'audio/wav', buffer: wav() });
+  const wrong = page.getByRole('checkbox', { name: /^Wrong song/ });
+  await expect(wrong).toBeVisible();
+  await page.getByRole('button', { name: 'Remove Wrong song' }).click();
+  await expect(wrong).toHaveCount(0);
+  await expect(mine).toBeChecked();
 
   // Effects: Claude says what is missing, the user brings the file and says whose it is.
   await page.getByRole('tab', { name: 'Effects' }).click();
@@ -438,13 +471,27 @@ test('from the first start to the publish kit', async ({ page }) => {
   await page
     .getByLabel('Sound files')
     .setInputFiles({ name: 'surf.wav', mimeType: 'audio/wav', buffer: wav() });
-  await waves.getByLabel('Its sound').selectOption('surf.wav');
-  await expect(waves.getByText('Not in the film yet')).toBeVisible();
-  await waves.getByText('I made it').click();
-  await waves.getByRole('button', { name: 'Use this sound' }).click();
+  const surf = page
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('heading', { name: 'surf.wav' }) });
+  await expect(surf.getByText('Not in the film yet')).toBeVisible();
+  await surf.getByText('I made it').click();
+  await surf.getByRole('button', { name: 'Use this sound' }).click();
+  // Nobody is asked where it plays: Claude places it, and the idea it answers is done.
   await expect(waves.getByText('In the film', { exact: true })).toBeVisible();
+  await expect(waves.getByText(/^Quietly, under: /)).toBeVisible();
+  await expect(waves.getByText('ocean waves')).toHaveCount(0);
   await waves.getByLabel('How loud').selectOption('Louder');
   await inThemes(page, '08c-effects-chosen');
+  await page
+    .getByLabel('Sound files')
+    .setInputFiles({ name: 'wrong.wav', mimeType: 'audio/wav', buffer: wav() });
+  const added = page.getByRole('list', { name: 'Sounds you added' }).getByRole('listitem');
+  await expect(added).toHaveCount(2);
+  await shot(page, '08c-effects-added');
+  await page.getByRole('button', { name: 'Remove the file wrong.wav' }).click();
+  await expect(added).toHaveCount(1);
+  await expect(waves.getByText('In the film', { exact: true })).toBeVisible();
   // Narration: Claude writes, the user changes, and only their button gives it a voice.
   await page.getByRole('tab', { name: 'Narration' }).click();
   await page.getByRole('button', { name: 'Write a script' }).click();

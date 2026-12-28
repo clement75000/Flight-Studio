@@ -129,7 +129,7 @@ export async function removeFiles(root: string, files: readonly FileOf[]): Promi
   return left;
 }
 
-/** What flights take on the disk, and the two ways to take less: ADR 0008. */
+/** What flights take on the disk, and the ways to take less: ADR 0008. */
 export class Storage {
   private readonly known = new Map<string, { ended: number; at: number; sizes: Sizes }>();
   private readonly reading = new Map<string, Promise<Sizes>>();
@@ -401,6 +401,20 @@ export class Storage {
         );
       await rm(going, { recursive: true, force: true });
       return { kept: false };
+    });
+  }
+
+  /** Moves one file that the user added to the Recycle Bin. What the bin can't keep stays where it is. */
+  removeOne(id: string, file: string): Promise<void> {
+    return this.alone(id, async () => {
+      const { size } = await stat(file);
+      if ((await this.bin.send(file, size)) !== 'failed') return;
+      throw new Refused(
+        409,
+        (await this.bin.look(file, size)) === 'ready'
+          ? 'Windows could not move this file to the Recycle Bin. It may be open in another program. Close it and try again.'
+          : 'The Recycle Bin can’t keep this file, so it was not removed. To delete it for good, delete it in the flight’s folder.',
+      );
     });
   }
 

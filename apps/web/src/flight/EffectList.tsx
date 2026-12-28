@@ -2,7 +2,7 @@ import type { Effect, EffectState, EffectsView, Effects, FlightView } from '@fli
 import { media } from '../shared/api';
 import { errorText, Key, Trouble } from '../shared/ui';
 import type { Draft } from './draft';
-import { Place, Seconds } from './Place';
+import { nameIn } from './names';
 import { WhoseIsIt } from './WhoseIsIt';
 import { Words } from './Words';
 
@@ -11,203 +11,222 @@ const LOUD = [
   { gain: 0, name: 'As mixed' },
   { gain: 6, name: 'Louder' },
 ];
-const STATE: Record<EffectState, string> = {
+const STATE: Record<Exclude<EffectState, 'idea'>, string> = {
   playing: 'In the film',
-  idea: 'An idea: it needs a sound',
+  some: 'In the film, except where its clip has changed',
   terms: 'Not in the film yet: say where the sound is from',
   gone: 'Not in the film: its file is no longer in the folder',
-  clip: 'Not in the film: its clip is gone, or ends before it begins',
+  clip: 'Not in the film: its clips have changed. Have your sounds placed again.',
 };
 
-/** The effects, each with the sound the user gave it. Without one it is only an idea. */
+/** Where Claude laid it, in words. */
+function where(v: FlightView, e: Effect): string {
+  if (e.role === 'film') return 'Quietly, under the whole film';
+  const { cut } = v;
+  if (!cut) return '';
+  const on = [...new Set(e.places.map((p) => nameIn(v, cut, p.clip)))].join(', ');
+  if (e.role === 'background') return `Quietly, under: ${on}`;
+  const times = e.places.length;
+  return `${times === 1 ? 'Once' : `${times} times`}, in: ${on}`;
+}
+
+/** The user's sounds and where they play, and what is still to be found. Nothing here asks where: Claude chooses. */
 export function EffectList({
   v,
   saved,
   edit,
+  placing,
 }: {
   v: FlightView;
   saved: EffectsView;
   edit: Draft<Effects>;
+  /** Claude is at work on the sounds. */
+  placing: boolean;
 }) {
   const { value, change, error } = edit;
-  const set = (id: string, to: Partial<Effect>) => {
-    change({ list: value.list.map((e) => (e.id === id ? { ...e, ...to } : e)) });
+  const { list, terms, left } = value;
+  const used = list.filter((e) => e.file !== null);
+  const ideas = list.filter((e) => e.file === null);
+  const loose = saved.files.filter((f) => !used.some((e) => e.file === f.name));
+  const say = (file: string) => (t: Effects['terms'][string]) => {
+    change({ terms: { ...terms, [file]: t } });
   };
-  const add = () => {
-    const last = Math.max(0, ...value.list.map((e) => Number(e.id.slice(1))));
-    const at = { clip: v.cut?.clips[0]?.id ?? 'intro', after: 0, from: 0, seconds: null, gain: 0 };
-    const id = `e${last + 1}`;
-    const name = `Sound ${last + 1}`;
-    change({
-      list: [...value.list, { id, name, role: 'once', why: '', search: [], file: null, ...at }],
-    });
-  };
+  const termsOf = (file: string) => (Object.hasOwn(terms, file) ? terms[file] : undefined);
+  const without = (file: string) =>
+    Object.fromEntries(Object.entries(left).filter(([name]) => name !== file));
   return (
     <section className="stack" aria-labelledby="effects">
       <h2 id="effects">Sounds in the film</h2>
       {error && <Trouble>Your last change is not saved. {errorText(error)}</Trouble>}
-      {value.list.length === 0 && (
+      {used.length + loose.length === 0 && (
         <p className="quiet">
-          None. The film has the sound of the flight. Ask Claude what is missing, or add your own.
+          None. The film has the sound of the flight. Add sounds, and they are cut and placed for
+          you, or ask Claude what is missing.
         </p>
       )}
-      <ul className="script" aria-label="Sound effects">
-        {value.list.map((e) => (
-          <Row
-            key={e.id}
-            v={v}
-            e={e}
-            state={saved.states[e.id]}
-            files={saved.files}
-            terms={
-              e.file !== null && Object.hasOwn(value.terms, e.file)
-                ? value.terms[e.file]
-                : undefined
-            }
-            set={(to) => {
-              set(e.id, to);
-            }}
-            say={(terms) => {
-              if (e.file !== null) change({ terms: { ...value.terms, [e.file]: terms } });
-            }}
-            remove={() => {
-              change({ list: value.list.filter((x) => x.id !== e.id) });
-            }}
-          />
+      <ul className="script" aria-label="Your sounds">
+        {loose.map((f) => (
+          <li key={f.name} className="panel">
+            <h3 className="wrap">{f.name}</h3>
+            <p className="quiet">
+              {!termsOf(f.name)
+                ? STATE.terms
+                : Object.hasOwn(left, f.name)
+                  ? `Not in the film: ${left[f.name] ?? ''}`
+                  : placing
+                    ? 'Claude is finding its place in the film'
+                    : 'Not placed in the film yet'}
+            </p>
+            <Listen
+              v={v}
+              file={f}
+              name={f.name}
+              terms={termsOf(f.name)}
+              say={say(f.name)}
+              id={f.name}
+            />
+            {Object.hasOwn(left, f.name) && (
+              <div className="row">
+                <Key
+                  icon="plus"
+                  aria-label={`Use ${f.name} in the film`}
+                  onClick={() => {
+                    change({ left: without(f.name) });
+                  }}
+                >
+                  Use it in the film
+                </Key>
+              </div>
+            )}
+          </li>
         ))}
+        {used.map((e) => {
+          const name = e.file ?? '';
+          const file = saved.files.find((f) => f.name === name);
+          const state = saved.states[e.id];
+          return (
+            <li key={e.id} className="panel">
+              <div className="row">
+                <h3 className="grow wrap">{e.name}</h3>
+                <Key
+                  icon="close"
+                  look="quiet"
+                  aria-label={`Leave out ${e.name}`}
+                  title="Takes it out of the film. The file stays."
+                  onClick={() => {
+                    change({
+                      list: list.filter((x) => x.id !== e.id),
+                      ...(file ? { left: { ...left, [name]: 'You left it out.' } } : {}),
+                    });
+                  }}
+                >
+                  Leave out
+                </Key>
+              </div>
+              {e.why && <p>{e.why}</p>}
+              {state && state !== 'idea' && <p className="quiet">{STATE[state]}</p>}
+              <p className="quiet">{where(v, e)}</p>
+              {file && (
+                <>
+                  <Listen
+                    v={v}
+                    file={file}
+                    name={e.name}
+                    terms={termsOf(name)}
+                    say={say(name)}
+                    id={e.id}
+                  />
+                  <label className="field">
+                    <span>How loud</span>
+                    <select
+                      value={e.gain}
+                      onChange={(x) => {
+                        const gain = Number(x.target.value);
+                        change({ list: list.map((o) => (o.id === e.id ? { ...o, gain } : o)) });
+                      }}
+                    >
+                      {!LOUD.some((l) => l.gain === e.gain) && (
+                        <option value={e.gain}>As Claude set it</option>
+                      )}
+                      {LOUD.map((l) => (
+                        <option key={l.gain} value={l.gain}>
+                          {l.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </>
+              )}
+            </li>
+          );
+        })}
       </ul>
-      <Key icon="plus" onClick={add} disabled={value.list.length >= 30}>
-        Add a sound
-      </Key>
+      {ideas.length > 0 && (
+        <>
+          <h2 id="wanted">Sounds to look for</h2>
+          <p>
+            Search with these words on the site you use, then add the file. It is cut and placed for
+            you.
+          </p>
+          <ul className="script" aria-labelledby="wanted">
+            {ideas.map((e) => (
+              <li key={e.id} className="panel">
+                <div className="row">
+                  <h3 className="grow wrap">{e.name}</h3>
+                  <Key
+                    icon="trash"
+                    look="quiet"
+                    aria-label={`Remove ${e.name}`}
+                    onClick={() => {
+                      change({ list: list.filter((x) => x.id !== e.id) });
+                    }}
+                  >
+                    Remove
+                  </Key>
+                </div>
+                {e.why && <p>{e.why}</p>}
+                {e.search.length > 0 && <Words words={e.search} />}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </section>
   );
 }
 
-function Row({
+function Listen({
   v,
-  e,
-  state,
-  files,
+  file,
+  name,
   terms,
-  set,
   say,
-  remove,
+  id,
 }: {
   v: FlightView;
-  e: Effect;
-  state: EffectState | undefined;
-  files: EffectsView['files'];
+  file: EffectsView['files'][number];
+  name: string;
   terms: Effects['terms'][string] | undefined;
-  set: (to: Partial<Effect>) => void;
   say: (t: Effects['terms'][string]) => void;
-  remove: () => void;
+  id: string;
 }) {
-  const file = files.find((f) => f.name === e.file);
   return (
-    <li className="panel">
-      <div className="row">
-        <h3 className="grow wrap">{e.name}</h3>
-        <Key icon="trash" look="quiet" aria-label={`Remove ${e.name}`} onClick={remove}>
-          Remove
-        </Key>
-      </div>
-      {e.why && <p>{e.why}</p>}
-      {state && <p className="quiet">{STATE[state]}</p>}
-      {e.file === null && e.search.length > 0 && (
-        <>
-          <p>
-            <strong>Search for it with these words</strong> on the site you use, then add the file:
-          </p>
-          <Words words={e.search} />
-        </>
-      )}
-      <label className="field">
-        <span>Its sound</span>
-        <select
-          value={e.file ?? ''}
-          onChange={(x) => {
-            set({ file: x.target.value || null });
-          }}
-        >
-          <option value="">{files.length ? 'None yet' : 'None yet: add a file first'}</option>
-          {e.file !== null && !file && <option value={e.file}>{e.file} (gone)</option>}
-          {files.map((f) => (
-            <option key={f.name} value={f.name}>
-              {f.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {file && (
-        <>
-          <audio
-            controls
-            preload="none"
-            aria-label={`Listen to ${e.name}`}
-            src={media(v.id, file.file, Math.round(file.at))}
-          />
-          <WhoseIsIt
-            key={file.name}
-            id={e.id}
-            what="sound"
-            now={{ licence: terms?.licence ?? null, credit: terms?.credit ?? '' }}
-            open={!terms}
-            busy={false}
-            save={say}
-          />
-          <div className="script-place">
-            <label className="field grow">
-              <span>How it plays</span>
-              <select
-                value={e.role}
-                onChange={(x) => {
-                  set({ role: x.target.value === 'background' ? 'background' : 'once' });
-                }}
-              >
-                <option value="once">Once</option>
-                <option value="background">Quietly, under the clip</option>
-              </select>
-            </label>
-            <label className="field">
-              <span>How loud</span>
-              <select
-                value={e.gain}
-                onChange={(x) => {
-                  set({ gain: Number(x.target.value) });
-                }}
-              >
-                {LOUD.map((l) => (
-                  <option key={l.gain} value={l.gain}>
-                    {l.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <div className="script-place">
-            <Place v={v} clip={e.clip} after={e.after} set={set} />
-          </div>
-          <div className="script-place">
-            <Seconds
-              label="Skip at its start"
-              value={e.from}
-              max={3600}
-              set={(from) => {
-                set({ from: from ?? 0 });
-              }}
-            />
-            <Seconds
-              label="Lasts, in seconds"
-              value={e.seconds}
-              max={600}
-              empty={e.role === 'once' ? 'All of it' : 'The clip'}
-              set={(seconds) => {
-                set({ seconds });
-              }}
-            />
-          </div>
-        </>
-      )}
-    </li>
+    <>
+      <audio
+        controls
+        preload="none"
+        aria-label={`Listen to ${name}`}
+        src={media(v.id, file.file, Math.round(file.at))}
+      />
+      <WhoseIsIt
+        key={terms ? 'said' : 'asked'}
+        id={id}
+        what="sound"
+        now={{ licence: terms?.licence ?? null, credit: terms?.credit ?? '' }}
+        open={!terms}
+        busy={false}
+        save={say}
+      />
+    </>
   );
 }

@@ -5,9 +5,9 @@ import { z } from 'zod';
 import type { BinState } from '@flight-studio/core';
 
 export interface Bin {
-  /** Whether a folder of this size would go to the Recycle Bin. Changes nothing. */
+  /** Whether a folder or a file of this size would go to the Recycle Bin. Changes nothing. */
   look(folder: string, bytes: number): Promise<BinState>;
-  /** Moves the folder there. `failed` leaves it where it is; `gone` is said when Windows didn't keep it. */
+  /** Moves it there. `failed` leaves it where it is; `gone` is said when Windows didn't keep it. */
   send(folder: string, bytes: number): Promise<'kept' | 'gone' | 'failed'>;
 }
 

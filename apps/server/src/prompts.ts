@@ -15,13 +15,18 @@ import {
   type Check,
   type Choice,
   type Cut,
+  type Effects,
   type FlightView,
+  type Heard,
+  type HeardTrack,
+  type MusicPlan,
   type Route,
   type Format,
   type Move,
   type Phase,
   type SetupId,
   type ShotPlan,
+  type Track,
 } from '@flight-studio/core';
 
 const RULES = `Rules of the cut. The edit engine refuses a cut that breaks the first five.
@@ -343,18 +348,64 @@ For each, answer with "picture" (its name as given here) and "box": the smallest
 /** Which sounds a cut could use. */
 export function effectsPrompt(
   words: string,
-  has: readonly { name: string; clip: string }[],
+  has: readonly {
+    readonly name: string;
+    readonly role: string;
+    readonly places: readonly { readonly clip: string }[];
+  }[],
   { facts, cut, camera, style, format, brief }: Around,
 ): string {
   return `You are the sound designer of a flight film made in Microsoft Flight Simulator. The film has the simulator's own sound: engine, wind on the airframe, cockpit, landing gear. Say which sounds it lacks. The pilot looks for each with your words, on a site they use, and adds the file. You can't hear any of it.
 
-${words ? `THE PILOT ASKS: ${JSON.stringify(words)}\n\n` : ''}${has.length ? `SOUNDS IT HAS ALREADY, not to ask for again: ${JSON.stringify(has.map(({ name, clip }) => ({ name, clip })))}\n\n` : ''}${wants({ style, format, brief })}Rules:
+${words ? `THE PILOT ASKS: ${JSON.stringify(words)}\n\n` : ''}${has.length ? `SOUNDS IT HAS ALREADY, not to ask for again: ${JSON.stringify(has.map(({ name, role, places }) => ({ name, role, clips: places.map((p) => p.clip) })))}\n\n` : ''}${wants({ style, format, brief })}Rules:
 1. Two to five effects, each for a reason the viewer would feel: a place that sounds empty from outside (sea, birds, town, rain), a cut or a title that needs weight. Fewer is better, and none is an answer too.
 2. Nothing the simulator already plays, no music, no voices, no alarms: a warning that did not sound would tell a lie about the flight.
-3. "role": "once" for a short accent, "background" for a sound that lies under its whole clip.
-4. "clip": the clip it belongs to (its id below, or "intro" or "outro"); "after": seconds into it, less than it lasts.
+3. "role": "once" for a short accent, "background" for a sound that lies under its whole clip, "film" for one that is true under every clip, from the first to the last. The mix cuts and repeats a background to its length.
+4. "places": each time it plays, one for every clip that needs it, as the same sound serves again: the sea under both views of the coast. "clip": the clip it belongs to (its id below, or "intro" or "outro"); "after": seconds into it, less than it lasts. For "film", one place: "intro", 0.
 5. "search": one to three searches in English for a library of sound effects, the best first, one to three words each: "ocean waves", "low whoosh".
 6. "name": two or three words. "why": one short plain sentence for the pilot. "say": one or two about the whole idea.
+
+${facts}
+
+${cutText(cut, camera)}`;
+}
+
+/** Where the user's sounds play, and which piece of each. */
+export function placingPrompt(
+  words: string,
+  files: readonly ({ readonly name: string } & Heard)[],
+  now: Effects,
+  { facts, cut, camera, style, format, brief }: Around,
+): string {
+  const names = new Set(files.map((f) => f.name));
+  const s1 = (n: number) => Math.round(n * 10) / 10;
+  const sounds = files.map(({ name, seconds, heard }) => ({
+    file: name,
+    seconds: s1(seconds),
+    heard: heard.slice(0, 40).map(([a, b]) => [s1(a), s1(b)]),
+  }));
+  const ideas = now.list
+    .filter((e) => e.file === null)
+    .map(({ id, name, why, role, places, search }) => ({ id, name, why, role, places, search }));
+  const playing = now.list
+    .filter((e) => e.file !== null)
+    .map(({ file, name, role, places, gain }) => ({ file, name, role, places, gain }));
+  const others = playing.filter((e) => !names.has(e.file ?? ''));
+  const before = playing.filter((e) => names.has(e.file ?? ''));
+  return `You are the sound designer of a flight film made in Microsoft Flight Simulator. The pilot brought sound files for it. Decide where each plays, which piece of it, how often and how loud. The pilot is not asked: they hear the film. The film already has the simulator's own sound: engine, wind on the airframe, cockpit, landing gear.
+
+THE FILES. You can't hear them: go by the name, the length in seconds, and "heard", the stretches in which there is sound. Short stretches with silence between them are separate takes of one sound:
+${JSON.stringify(sounds)}
+
+${ideas.length ? `WHAT WAS LOOKED FOR, and where it was meant to play: ${JSON.stringify(ideas)}\n\n` : ''}${others.length ? `OTHER SOUNDS IN THE FILM, which stay: ${JSON.stringify(others)}\n\n` : ''}${before.length ? `WHERE THESE FILES PLAY NOW, which yours replaces: ${JSON.stringify(before)}\n\n` : ''}${words ? `THE PILOT ASKS: ${JSON.stringify(words)}\n\n` : ''}${wants({ style, format, brief })}Rules:
+1. One entry in "sounds" for each file, "file" exactly as above. "idea": the id of what was looked for that it answers, or null.
+2. "role": "once" for an accent in front, "background" for a sound that lies low under a clip, "film" for one that is true under every clip. A background is repeated or cut to its length by the mix, and goes on without a join over clips that follow each other.
+3. "places": every time it plays. Spread it over all the clips where the viewer would expect it, not only the first: the sea under each view of the coast. An accent is weaker each time: once, or a few times far apart.
+4. "clip": a clip's id below, or "intro" or "outro". "after": seconds into it, less than it lasts. For "film", one place: "intro", 0.
+5. "from" and "seconds": the piece of the file. Begin at the start of a stretch that is heard. For an accent take one take, and another take for each place when there are several; cut a long sound to what the picture needs. For a background "seconds" is null: to the end of its clip.
+6. "gain": 0, unless there is a reason, from -12 to 12 dB.
+7. Two sounds never fight for one moment, and none covers a voice. A sound that would tell a lie about the flight, such as an alarm that did not sound, or that fits nowhere, has no places, and "why" says so.
+8. "name": two or three words. "why": one short plain sentence for the pilot. "say": one or two about the whole.
 
 ${facts}
 
@@ -401,6 +452,41 @@ ${words ? `THE PILOT ASKS: ${JSON.stringify(words)}\n\n` : ''}${wants({ style, f
     )}. The first eight sound like real instruments: choose others only when the pilot asks for that sound.
 4. "energy": where the music changes, by the clip it changes on (the clip ids below, or "intro" and "outro"): 0 a held chord, 1 light, 2 full, 3 everything. Follow the story: low where people speak or the picture is calm, 3 only at its one or two big moments. At most eight.
 5. "hits": up to five clips that deserve an accent on their first frame. Few is better.
+
+${facts}
+
+${cutText(cut, camera)}`;
+}
+
+/** Which of the user's tracks carries which part of the story. */
+export function scorePrompt(
+  words: string,
+  tracks: readonly { readonly track: Track; readonly heard: HeardTrack }[],
+  now: MusicPlan | null,
+  { facts, cut, camera, style, format, brief }: Around,
+): string {
+  const list = tracks.map(({ track: { id, kind, title, by }, heard }) => ({
+    ...{ track: id, title, ...(by ? { by } : {}) },
+    ...(kind === 'composed'
+      ? { composed: 'for any length: "from" is 0, and it follows the story by itself' }
+      : { seconds: Math.round(heard.seconds) }),
+    ...{ bpm: heard.bpm, every: heard.every, energy: heard.energy },
+  }));
+  return `You score a flight film made in Microsoft Flight Simulator with the music the pilot brought. Decide which track carries which part of the film, so that the music keeps the pace of the pictures and tells the story of the flight with them: where it opens, builds, holds its breath, and comes home. The pilot is not asked: they hear the film. A script then cuts each track to its part and lets it go out under the next one.
+
+THE TRACKS. You can't hear them: go by the title, the length in seconds, the tempo ("bpm", can be wrong for free-flowing music), and "energy": how loud each stretch of "every" seconds is, in dB below its loudest one, so a slow rise is a build-up and numbers near 0 are its climax:
+${list.map((t) => JSON.stringify(t)).join('\n')}
+
+${now?.parts.length ? `HOW THEY PLAY NOW, which yours replaces: ${JSON.stringify(now.parts)}\n\n` : ''}${words ? `THE PILOT ASKS: ${JSON.stringify(words)}\n\n` : ''}${wants({ style, format, brief })}Rules:
+1. "parts", in the order of the film: each begins with a clip ("clip": its id below, or "intro" or "outro") and lasts until the next part begins. The first begins with "intro".
+2. Change the music where the story turns: a new phase, the first sight of the destination, the start of the approach. Not at every clip: a part lasts 30 seconds or more, unless the film is short. A track may come back later in the film.
+3. Match the pace: a calm track under long, quiet shots; a faster or fuller one where the clips are short or something is at stake.
+4. "from": seconds into the track where its part begins, so that its climax meets the moment that deserves it. 0 is its own beginning, which suits most parts. It is moved to the nearest phrase. The last part always ends with the end of its track.
+5. A part is best no longer than what is left of its track after "from": a track that is too short has a stretch repeated.
+6. "track" null leaves the flight alone for a part. Use it at most once, where silence says more: a touchdown, an engine start. Most films need none.
+7. "gain": 0, or down to -12 dB for a part that should step back. Where somebody speaks the music is lowered by itself.
+8. Use the tracks that serve the story. One that does not fit goes in "left" with "why", one short plain sentence; so do those there is no room for.
+9. "why" of a part: one short plain sentence for the pilot. "say": one or two about the whole.
 
 ${facts}
 
