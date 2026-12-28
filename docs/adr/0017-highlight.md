@@ -13,7 +13,8 @@ The flight in one or two minutes, for the places where nobody watches the whole 
   shots. Its pages say other words than the film's, so they are kept apart, in `studio/bookends/highlight`. Without them
   it has one plain shot at each end, which is one press away.
 - **It has the film’s music in front**, as a Short does ([0016](0016-shorts.md)), from the phrase where the track is
-  strongest, and neither effects nor narration.
+  strongest, and neither effects nor narration. Its preview plays the same track from the same place beside the footage.
+  A track that is too short, or composed, is only repeated there: it is made to fit with the video.
 
 It is in `studio/highlight.json`, the video is `shorts/highlight.mp4`. The studio skill writes a `highlight.mp4` beside the
 film: that one is the user's, and is never replaced.

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { checkCut, clipSchema, edlSchema, type Cut, type Problem } from './edl';
 import { cameraOf, filmSeconds } from './film';
 import type { FlightView } from './api';
+import type { Tune } from './sound';
 
 /** The short film of a flight: a cut of its own beside the film's (ADR 0017). */
 
@@ -48,4 +49,6 @@ export interface HighlightView {
   readonly credit: string;
   /** The film has music that it can use. */
   readonly music: boolean;
+  /** What its preview plays of that music; null when there is none, or nobody has measured it yet. */
+  readonly tune: Tune | null;
 }

@@ -102,6 +102,26 @@ it('opens on the map and closes on an end screen of its own, beside those of the
   expect((await s.view(id)).screens).toEqual(film);
 }, 60_000);
 
+it('has the music of the film in its preview, once that is measured', async () => {
+  expect((await view()).tune).toBeNull();
+  mkdirSync(join(dir, 'music', 'own'), { recursive: true });
+  execFileSync(s.config.tools.ffmpeg, [
+    ...['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=300:duration=40'],
+    join(dir, 'music', 'own', 'My song.wav'),
+  ]);
+  const track = 'own/My song.wav';
+  await s.call('PUT', url('sound'), {
+    on: { [track]: true },
+    terms: { [track]: { licence: 'own' } },
+  });
+  expect(await view()).toMatchObject({ music: true, tune: null });
+  expect((await s.run(id, 'highlight', 'With music')).error).toBe('');
+  const { tune } = await view();
+  expect(tune).toMatchObject({ file: 'music/own/My song.wav', heard: { bpm: 100 } });
+  expect(tune!.heard!.seconds).toBeCloseTo(40, 0);
+  expect((await s.call('GET', `/media/${id}/music/own/My%20song.wav`)).type).toContain('audio/wav');
+}, 60_000);
+
 it('knows when the video is old, and refuses what can’t be made', async () => {
   const h = (await view()).highlight!;
   const cut = { ...h.cut, clips: h.cut.clips.slice(1) };

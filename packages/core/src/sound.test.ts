@@ -11,6 +11,7 @@ import {
   strongest,
   termsSchema,
   trackFor,
+  tuneAt,
   type MusicPlan,
 } from './sound';
 
@@ -164,6 +165,20 @@ describe('several tracks in one film', () => {
     expect(strongest({ ...heard, energy }, 40)).toBe(15);
     expect(strongest({ ...heard, energy }, 58)).toBe(0);
     expect(strongest({ ...heard, energy: [0, 0, -9, -9, -9, -9] }, 20)).toBe(0);
+  });
+  it('plays in a preview from where the video has it, and again when it is too short', () => {
+    const heard = {
+      seconds: 60,
+      bpm: 100,
+      phrases: [30],
+      every: 10,
+      energy: [-9, -9, -9, 0, 0, 0],
+    };
+    const tune = { file: 'music/own/x.mp3', heard };
+    expect(tuneAt(tune, 5, 25, 60)).toEqual({ at: 35, repeats: false });
+    expect(tuneAt(tune, 70, 90, 60)).toEqual({ at: 10, repeats: true });
+    expect(tuneAt({ ...tune, heard: null }, 25, 90, 20)).toEqual({ at: 5, repeats: true });
+    expect(tuneAt({ ...tune, heard: null }, 25, 90, Number.NaN)).toEqual({ at: 25, repeats: true });
   });
   it('reads the one track of a film from before', () => {
     expect(soundSchema.parse({ music: 'own/x.mp3', level: 'lead' })).toEqual({

@@ -8,7 +8,7 @@ import {
   rmSync,
   statSync,
 } from 'node:fs';
-import { basename, extname, join, resolve, sep } from 'node:path';
+import { basename, extname, join, relative, resolve, sep } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { z } from 'zod';
@@ -28,6 +28,7 @@ import {
   scoreSpec,
   soundSchema,
   strongest,
+  type Tune,
   trackFor,
   type FlightView,
   type HeardTrack,
@@ -295,18 +296,45 @@ export class Sound {
     writeWhole(path, JSON.stringify(Object.fromEntries(out.map((o) => [o.key, o.heard]))));
     return out;
   }
-  /** Where in a track a video of so many seconds has it at its strongest. */
-  private async peak(id: string, track: Track, seconds: number, step: Step): Promise<number> {
-    const path = this.file(id, 'music-heard.json');
-    const known = heardSchema.catch({}).parse(readJson(path));
+  private known(id: string): Record<string, HeardTrack> {
+    return heardSchema.catch({}).parse(readJson(this.file(id, 'music-heard.json')));
+  }
+  /** Measures a track, unless that was done before. */
+  private async measured(id: string, track: Track, step: Step): Promise<HeardTrack> {
+    const known = this.known(id);
     const key = `${track.at} ${track.id}`;
-    let heard: HeardTrack | undefined = known[key];
-    if (!heard) {
-      step.say('Measuring the music', null);
-      heard = await hearTrack(this.config.tools, this.python(), this.whole(id, track), step);
-      writeWhole(path, JSON.stringify({ ...known, [key]: heard }));
-    }
-    return strongest(heard, seconds);
+    const before = known[key];
+    if (before) return before;
+    step.say('Measuring the music', null);
+    const heard = await hearTrack(this.config.tools, this.python(), this.whole(id, track), step);
+    writeWhole(this.file(id, 'music-heard.json'), JSON.stringify({ ...known, [key]: heard }));
+    return heard;
+  }
+  /** The track a Short or the highlight has: the one that is heard at its place in the film. */
+  private trackOf(v: FlightView, short: readonly Placed[], laid: Laid): Track | null {
+    const film = v.cut ? layout(v.cut, cameraOf(v.takes)) : [];
+    const ids = laid.tracks.map((t) => t.id);
+    const there = trackFor(musicParts(laid.plan, ids, film), film, short);
+    return laid.tracks.find((t) => t.id === there) ?? laid.tracks[0] ?? null;
+  }
+  /** What the preview of a video plays of its music. */
+  tune(v: FlightView, short: readonly Placed[]): Tune | null {
+    const laid = this.plan(v.id);
+    const track = laid && this.trackOf(v, short, laid);
+    if (!track) return null;
+    const heard = this.known(v.id)[`${track.at} ${track.id}`] ?? null;
+    if (!heard && track.kind !== 'composed') return null;
+    const file = relative(this.flights.folder(v.id), this.whole(v.id, track)).replaceAll('\\', '/');
+    return { file, heard: track.kind === 'composed' ? null : heard };
+  }
+  /** Measures what a preview is going to play. Without it the preview is silent, which is no reason to fail. */
+  async ready(v: FlightView, short: readonly Placed[], step: Step): Promise<void> {
+    const laid = this.plan(v.id);
+    const track = laid && this.trackOf(v, short, laid);
+    if (!track || track.kind === 'composed') return;
+    await this.measured(v.id, track, step).catch((e: unknown) => {
+      if (step.signal.aborted) throw e;
+    });
   }
   /** The file of the whole track: what is listened to on the page may be a part of it. */
   private whole(id: string, track: Track): string {
@@ -546,15 +574,8 @@ export class Sound {
       energy: [{ clip: short[0]?.id ?? '', level: 3 }],
       hits: [],
     };
-    // The one that is heard there in the film.
-    const film = v.cut ? layout(v.cut, cameraOf(v.takes)) : [];
-    const ids = laid.tracks.map((t) => t.id);
-    const there = trackFor(musicParts(laid.plan, ids, film), film, short);
-    const tracks = laid.tracks.filter((t) => t.id === there);
-    const only = {
-      ...{ ...laid, brief: strong, plan: null },
-      tracks: tracks.length ? tracks : laid.tracks.slice(0, 1),
-    };
+    const track = this.trackOf(v, short, laid);
+    const only = { ...laid, brief: strong, plan: null, tracks: track ? [track] : [] };
     const fitted = await this.fitted(v, short, only, picture, true, step);
     await this.mix(v, short, true, 'lead', picture, out, [], step);
     return fitted.credit;
@@ -614,7 +635,7 @@ export class Sound {
     if (tracks.length === 1 && only) {
       const one =
         whole && only.kind !== 'composed' && (await this.lasts(v, only)) > seconds
-          ? { whole: true, start: await this.peak(v.id, only, seconds, step) }
+          ? { whole: true, start: strongest(await this.measured(v.id, only, step), seconds) }
           : {};
       await this.fitOne(v, only, laid, { film, seconds, out: made, ...one }, step);
       ends = await musicEnds(this.config.tools, made);

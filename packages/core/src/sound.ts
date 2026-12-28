@@ -218,6 +218,20 @@ export function strongest(heard: HeardTrack, seconds: number): number {
   const starts = [0, ...heard.phrases.filter((p) => p + seconds <= heard.seconds)];
   return starts.reduce((best, at) => (loud(at) > loud(best) ? at : best));
 }
+/** The music of a video as its preview plays it, before there is a mix. */
+export interface Tune {
+  /** The whole track, inside the flight's folder. */
+  readonly file: string;
+  /** What was measured of it. Null for composed music: only its sample is there before the video is made. */
+  readonly heard: HeardTrack | null;
+}
+/** Where in its track the preview is, and whether the track is repeated there, as it is too short for the video. */
+export function tuneAt(tune: Tune, at: number, seconds: number, lasts: number) {
+  const { heard } = tune;
+  const whole = heard !== null && heard.seconds > seconds;
+  if (whole) return { at: strongest(heard, seconds) + at, repeats: false };
+  return { at: lasts > 0 ? at % lasts : at, repeats: true };
+}
 /** The track that is heard in the film where a Short was cut out of it, so that both belong together. */
 export function trackFor(
   parts: readonly MusicPart[],

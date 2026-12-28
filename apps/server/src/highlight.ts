@@ -67,6 +67,7 @@ export class Highlight {
       problems: highlight ? highlightProblems(highlight.cut, v) : [],
       ...this.made.view(id, NAME, FILE, highlight ? this.key(highlight, stamp) : ''),
       music: stamp !== '',
+      tune: highlight && this.sound.tune(v, layout(highlight.cut, cameraOf(v.takes))),
     };
   }
   /** Draws its title page and end screen when there is no picture of what they say. */
