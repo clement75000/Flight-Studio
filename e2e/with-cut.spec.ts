@@ -192,6 +192,7 @@ test('goes on with a cut made elsewhere', async ({ page }) => {
 
   // The picture over a clip is seen, and taken off. Undo puts it back.
   await clips.nth(2).getByRole('button').click();
+  await page.getByRole('tab', { name: /^Edit clip/ }).click();
   const over = page.getByText('The film shows it over this clip.');
   await expect(over).toBeVisible();
   await shot(page, 'chart-on');

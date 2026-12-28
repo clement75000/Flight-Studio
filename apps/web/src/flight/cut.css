@@ -1,12 +1,21 @@
 /* The cutting room: the picture, the row of the selected clip, the timeline. The timeline is as high as it is; the
-   picture takes what is left of the window. The rest about a clip opens beside the picture, in its spare width. */
+   picture takes what is left of the window. The clips by name, and all about the chosen one, are beside the picture
+   in its spare width, or under the timeline where there is one column. */
+.room,
+.timeline {
+  --sky: clamp(112px, 17dvh, 200px); /* what lies on the ground is a finger high */
+}
 .room {
-  /* In a low and wide window the picture can't use the width: what is beside it does. 510 px is about what the
-     bars and the timeline take of the height. */
+  --bars: 325px; /* what the bars and the keys take of the height, beside the timeline's own */
+  /* In a low and wide window the picture can't use the width: what is beside it does. The keys under the picture
+     need 560 px to stay on their lines. */
   --side: clamp(
     272px,
-    max(min(27cqi, 340px), 100cqi - 2 * var(--gutter) - var(--space-4) - (100dvh - 510px) * 16 / 9),
-    40cqi
+    max(
+      min(27cqi, 340px),
+      100cqi - 2 * var(--gutter) - var(--space-4) - (100dvh - var(--bars) - var(--sky)) * 16 / 9
+    ),
+    min(50cqi, 100cqi - 2 * var(--gutter) - var(--space-4) - 560px)
   );
   --keys: calc(
     2 * (var(--target) + var(--space-2))
@@ -20,6 +29,12 @@
 }
 .room > * {
   min-width: 0;
+}
+/* The bar of the flight is in the top bar. */
+@media (min-width: 1400px) {
+  .room {
+    --bars: 284px;
+  }
 }
 .flight:has(> .room) {
   gap: var(--space-2);
@@ -35,11 +50,19 @@
   gap: var(--space-2);
 }
 .room-top.open {
-  max-height: calc(
-    (100cqi - 2 * var(--gutter) - var(--space-4) - var(--side)) * 9 / 16 + var(--keys)
+  /* The picture ends at its full width. What is beside it goes on to the timeline. */
+  --full: calc(
+    (100cqi - 2 * var(--gutter) - var(--space-4) - var(--side)) * 9 / 16 + var(--target) +
+      var(--space-2)
   );
-  grid-template: 'viewer side' minmax(0, 1fr) 'row side' auto / minmax(0, 1fr) var(--side);
+  max-height: none;
+  grid-template:
+    'viewer side' minmax(0, var(--full)) 'row side' minmax(var(--target), 1fr) / minmax(0, 1fr)
+    var(--side);
   gap: var(--space-2) var(--space-4);
+}
+.room-top.open .clip-row {
+  align-self: start;
 }
 .viewer {
   grid-area: viewer;
@@ -277,16 +300,19 @@
 .transport .play {
   min-width: 92px;
 }
-.transport .edit {
-  padding-inline: var(--space-3);
-}
 /* The clip on the picture, where nothing else says its name: on a phone. */
 .now {
   display: none;
 }
+.transport .key {
+  padding-inline: var(--space-3);
+}
+
+/* As wide with each of its words, so the keys beside it stay where they are. */
 .saved {
-  min-width: 4em;
+  min-width: 4.5em;
   text-align: end;
+  white-space: nowrap;
 }
 
 /* Before and After, the two films. */
@@ -345,10 +371,124 @@
 
 .side {
   grid-area: side;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
+}
+.side.both {
+  display: grid;
+  grid-template: minmax(0, 1fr) / repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+.side-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  border-block-end: 1px solid var(--line);
+}
+.side-head .tabs {
+  flex-wrap: nowrap;
+  border: 0;
+  white-space: nowrap;
+}
+.side-head .key {
+  padding-inline: var(--space-2);
+}
+.side-part {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-block-start: var(--space-2);
+}
+.clip-fields {
+  container: fields / inline-size;
   min-height: 0;
   overflow: auto;
   scroll-padding-block-end: calc(var(--target) + var(--space-6));
+}
+
+/* Every clip by name, under its phase, which stays on top while its clips go by. */
+.clip-list {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  background: var(--well);
+  border-radius: var(--radius-m);
+}
+.clip-list h3 {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: var(--layer-raised);
+  padding: var(--space-1) var(--space-3);
+  background: var(--panel);
+  color: var(--quiet);
+  font-size: var(--text-s);
+}
+.clip-list ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+}
+.listed {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 48px;
+  padding: var(--space-1) var(--space-3);
+  border-radius: 0;
+  text-align: start;
+}
+.listed:focus-visible {
+  outline-offset: -3px;
+}
+.clip-thumb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 64px;
+  height: 36px;
+  overflow: hidden;
+  border-radius: var(--radius-s);
+  background: var(--key);
+  color: var(--quiet);
+}
+.clip-thumb .frames {
+  height: 100%;
+}
+.listed-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.listed .time {
+  color: var(--quiet);
+}
+.listed.pencil {
+  box-shadow: inset 4px 0 var(--pencil);
+}
+.listed[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 650;
+}
+.listed[aria-pressed='true'] .time {
+  color: inherit;
+}
+.listed.pencil[aria-pressed='true'] {
+  background: var(--pencil);
+  color: var(--on-pencil);
+}
+@media (hover: hover) {
+  .listed:hover:not([aria-pressed='true']) {
+    background: var(--key);
+  }
 }
 .inspector {
   gap: var(--space-3);
@@ -370,6 +510,23 @@
   flex: 1 1 auto;
   padding-inline: var(--space-2);
   white-space: nowrap;
+}
+/* In the narrowest panel the words stay, and what is around them gives way. */
+@container fields (max-width: 320px) {
+  .inspector {
+    padding-inline: var(--space-3);
+  }
+  .inspector-keys {
+    gap: var(--space-1);
+    margin-inline: calc(-1 * var(--space-3));
+    padding-inline: var(--space-3);
+  }
+  .inspector-keys .icon {
+    display: none;
+  }
+  .shots .key {
+    padding-inline: var(--space-1);
+  }
 }
 .problem {
   display: flex;
@@ -401,8 +558,12 @@
     aspect-ratio: 16 / 9;
     max-height: 60dvh;
   }
-  .side {
+  .clip-fields {
     overflow: visible;
+  }
+  /* Under the timeline, in the height that is left. */
+  .room > .clip-list {
+    min-height: 200px;
   }
   .inspector-keys {
     position: static;
@@ -410,12 +571,6 @@
   .clip-row {
     flex-wrap: wrap;
     gap: var(--space-2);
-  }
-  .clip-what {
-    flex: 1 1 100%;
-  }
-  .clip-row > .edge + .key {
-    margin-inline-start: auto;
   }
   /* What waits is in sight wherever the page is. */
   .waiting {
@@ -432,16 +587,6 @@
     border-block-start: 2px solid var(--pencil-line);
   }
 }
-/* On its side a phone has no line to spare: the key in the bar says that something waits. */
-@media (max-height: 500px) {
-  .room > .waiting {
-    display: none;
-  }
-  /* The picture and Play, both in sight. */
-  .two-up {
-    max-height: 48dvh;
-  }
-}
 /* The cut is for watching on a phone. */
 @container page (max-width: 700px) {
   .room-top,
@@ -451,6 +596,7 @@
   .clip-row,
   .side,
   .room .edit,
+  .timeline .edit,
   .shortcuts,
   .saved,
   .grip,
@@ -460,10 +606,57 @@
   .transport .play {
     min-width: 80px;
   }
+  /* The picture stays while the clips go by under it. */
+  .room:not(.low) .room-top {
+    position: sticky;
+    inset-block-start: var(--under-bar);
+    z-index: var(--layer-raised);
+    padding-block-end: var(--space-2);
+    background: var(--suite);
+  }
+  .room > .clip-list {
+    flex: none;
+    overflow: visible;
+  }
+  .clip-list h3 {
+    position: static;
+  }
   .now {
     display: block;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+}
+/* A phone on its side: the picture and its keys, with the clips beside it. */
+.room.low .room-top {
+  --picture: 54dvh;
+  flex: none;
+  min-height: 0;
+  max-height: none;
+  grid-template:
+    'viewer list' var(--picture) 'keys keys' auto 'row row' auto 'side side' auto / calc(
+      var(--picture) * 16 / 9
+    )
+    minmax(0, 1fr);
+}
+.low .viewer {
+  display: contents;
+}
+.low .two-up {
+  grid-area: viewer;
+  max-height: none;
+}
+.low .transport {
+  grid-area: keys;
+}
+.low .now {
+  display: none;
+}
+.low .clip-list {
+  grid-area: list;
+}
+/* It has no line to spare: the key in the bar says that something waits. */
+.low > .waiting {
+  display: none;
 }

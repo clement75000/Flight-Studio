@@ -73,7 +73,7 @@
 ## Design direction
 
 - **Idea.** Colour-grading rooms are painted neutral grey so the picture is judged correctly. By default the interface does the same: neutral greys, and the footage is the only colourful thing on screen.
-- **Signature element: the flight is the shape.** A flight's altitude over time is the top edge of its picture ([0024](adr/0024-shape-of-the-flight.md)). On Flights the first flight fills the page under its own climb, cruise and descent, with its name and next step in the sky before the climb. In the cutting room every clip is a slice of footage as high as the aircraft was, from one edge of the window to the other. The whole flight is its second view, where what the film leaves out is dim.
+- **Signature element: the flight is the shape.** A flight's altitude over time is the top edge of its picture ([0024](adr/0024-shape-of-the-flight.md)). On Flights the first flight fills the page under its own climb, cruise and descent, with its name and next step in the sky before the climb. In the cutting room every clip is a slice of footage as high as the aircraft was, from one edge of the window to the other. The whole flight is its second view, where what the film leaves out is dim. A long film has more clips than a timeline can name, so they are also a list, by phase.
 - **Palette.** Suite `#2B2D2F`, Panel `#383B3D`, Well `#1E2021`, Ink `#ECEDEB`, Quiet `#AEB3B4`. **Grease-pencil yellow `#F2C230`** only for Claude's proposals; **red `#E5484D`** only for recording. Contrast is tested.
 - **Themes.** Suite is the default. Night, Light and High contrast are neutral too; System follows the device. Blue hour, Cockpit, Taxiway, Dusk, Sky and Dawn are coloured: one hue and one accent each, never near yellow or red ([0020](adr/0020-coloured-themes.md)). The picture stays on black in all of them. The choice is kept per device.
 - **Layers.** The bar, the flight's own bar, the page and its panels each have their tone and an edge. Pages are a filled key in the bar, parts of a page are underlined tabs, and what filters is one sunk key with several positions.
@@ -85,14 +85,14 @@
 
 ```
 Flights  Lisbon to Madeira  Log Charts [Cut] Sound Shorts Publish     $ used
-+--------------------------------------------+-----------------------------+
-|                                            | [2 changes]  Chat  Earlier  |
-|               picture                      | [x] shorter taxi     Show   |
-|                                            | [x] a title          Show   |
-| Play 0:03   [Before|After]     Split Undo  |                             |
-| Rotation  -1s 0:42 1:10 +1s  [Edit clip]   | [Accept 2]  [Reject all]    |
-+--------------------------------------------+-----------------------------+
-| [The film|Whole flight]            Previous  Next  Zoom  Shortcuts       |
++-------------------------+------------------+-----------------------------+
+|                         | [Clips 50] Edit  | [2 changes]  Chat  Earlier  |
+|        picture          | Takeoff          | [x] shorter taxi     Show   |
+|                         | [#] Rotation 0:28| [x] a title          Show   |
+| Previous Play Next 0:03 | Climb            |                             |
+| -1s 0:42 1:10 +1s Split | [#] Wing     0:12| [Accept 2]  [Reject all]    |
++-------------------------+------------------+-----------------------------+
+| [The film|Whole flight] [Before|After]         Saved  Zoom  Shortcuts    |
 | 0:00      0:30      1:00      1:30      2:00      2:30      3:00         |
 |                       ____/~~~~~~~~~~~~~~~~\____                         |
 | [gate][taxi][takeoff ][ climb  ][ cruise ][descent ][ land ]             |
