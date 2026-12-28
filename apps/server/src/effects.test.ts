@@ -127,6 +127,41 @@ it('asks once for each file by itself, and again when the user wants it', async 
   expect(last.error).toContain('There is no sound to place');
 }, 40_000);
 
+it('proposes changes to the sounds in a conversation, and makes them once accepted', async () => {
+  const before = (await view()).effects;
+  const [first] = before.list;
+  const ask = async () => {
+    expect((await s.run(id, 'note', 'The radio covers the captain')).error).toBe('');
+    return (await s.view(id)).proposal;
+  };
+  const decide = (sounds: number[]) =>
+    s.call('POST', url('proposal/decide'), { accepted: [], sounds });
+  expect(await ask()).toMatchObject({
+    ops: [],
+    sounds: [{ was: { id: first!.id }, to: { places: [{ seconds: 1 }] } }],
+  });
+  expect((await s.view(id)).changes).toBe(1);
+  expect((await view()).effects).toEqual(before);
+  // Rejected and brought back.
+  expect((await decide([])).status).toBe(200);
+  expect((await view()).effects).toEqual(before);
+  expect((await s.call('POST', url('proposal/back'))).status).toBe(200);
+  // Left out by the user meanwhile: nothing is done, and it says why.
+  await change({ list: before.list.slice(1) });
+  const late = await s.call<{ error: string }>('POST', url('proposal/decide'), {
+    ...{ accepted: [], sounds: [0] },
+  });
+  expect(late.status).toBe(409);
+  expect((await s.view(id)).proposal).not.toBeNull();
+  await change({ list: before.list });
+  expect((await decide([0])).status).toBe(200);
+  expect((await s.view(id)).proposal).toBeNull();
+  const { list } = (await view()).effects;
+  expect(list[0]).toEqual({ ...first, places: [{ ...first!.places[0], seconds: 1 }] });
+  expect(list.slice(1)).toEqual(before.list.slice(1));
+  await change(before);
+}, 40_000);
+
 it('keeps to the effects that a render started with', async () => {
   const { effects } = await view();
   const { id: job } = (await s.call<Job>('POST', `/api/flights/${id}/do/render`)).body;

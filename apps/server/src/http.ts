@@ -440,7 +440,9 @@ export async function appRoutes(
   });
   app.post('/api/flights/:id/proposal/decide', (q) => {
     const { id } = parse(at, q.params);
-    studio.decide(id, parse(z.object({ accepted: z.array(z.number()).max(60) }), q.body).accepted);
+    const some = z.array(z.number()).max(60);
+    const b = parse(z.object({ accepted: some, sounds: some.default([]) }), q.body);
+    studio.decide(id, b.accepted, b.sounds);
     events.send(id);
     return { ok: true };
   });

@@ -1,3 +1,4 @@
+import { changesIn } from '@flight-studio/core';
 import { useFlight } from '../shared/api';
 import { useAsks, useChats, useCurrentFlight } from './data';
 import { NEXT } from './names';
@@ -15,7 +16,7 @@ function One({ flight }: { flight: string }) {
   const { data: v } = useFlight(flight, flight !== NEXT);
   const working = chats?.some((c) => c.on) ?? false;
   const asks = useAsks(flight);
-  const changes = v?.proposal?.ops.length ?? 0;
+  const changes = changesIn(v?.proposal);
   const says = asks
     ? 'Claude asks you something'
     : working

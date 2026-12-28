@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { create } from 'zustand';
 import {
   applyOps,
+  changesIn,
   reviewOps,
   seenAt,
   type Cut,
@@ -43,6 +44,7 @@ export interface Waiting {
   readonly cut: Cut;
   /** The problems each change would bring, taken alone. */
   readonly brings: readonly (readonly Problem[])[];
+  /** Left out, by number: the changes to the cut first, then those to the sounds. */
   readonly off: readonly number[];
   /** The film with the ticked changes, and with the one being looked at. */
   readonly after: Cut;
@@ -63,7 +65,7 @@ export function useReview(v: FlightView | undefined): {
 } {
   const mine = useEditor((s) => (v ? draftOf(s, v.id)?.cut?.now : undefined));
   const cut = mine ?? v?.cut ?? null;
-  const proposal = cut && v?.proposal?.ops.length ? v.proposal : null;
+  const proposal = cut && changesIn(v?.proposal) ? (v?.proposal ?? null) : null;
   const store = useStore();
   const of = useMemo(() => (proposal ? JSON.stringify(proposal) : ''), [proposal]);
   const now = store.of === of ? store : FRESH;
@@ -132,10 +134,11 @@ export function useReview(v: FlightView | undefined): {
               if (seen) change({ peek: i, side: seen.side, goal: { clip: seen.clip, into: 0 } });
             },
             decide: async (accept) => {
-              const chosen = proposal.ops.flatMap((_, i) =>
-                accept && !off.includes(i) ? [i] : [],
-              );
-              await post(`${flightUrl(v.id)}/proposal/decide`, { accepted: chosen });
+              const ticked = (list: readonly unknown[], first: number) =>
+                list.flatMap((_, i) => (accept && !off.includes(first + i) ? [i] : []));
+              const chosen = ticked(proposal.ops, 0);
+              const sounds = ticked(proposal.sounds, proposal.ops.length);
+              await post(`${flightUrl(v.id)}/proposal/decide`, { accepted: chosen, sounds });
               if (chosen.length) {
                 const editor = useEditor.getState();
                 editor.sync(v);

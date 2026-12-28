@@ -469,7 +469,7 @@ if (schema.includes('"want"') && schema.includes('"flown"')) {
     parts: [part('intro', tracks[0], 0), part('c3', tracks[1], 1)],
     left: tracks.slice(2).map((track) => ({ track, why: 'Two pieces tell this story.' })),
   });
-} else if (schema.includes('"sounds"')) {
+} else if (schema.includes('"sounds"') && !schema.includes('"ops"')) {
   // Two places for a hit, to be cut out of its file; everything else lies under the coast.
   const files = JSON.parse(/separate takes of one sound:\n(.*)\n/.exec(text)[1]);
   const ideas = JSON.parse(/meant to play: (.*)\n/.exec(text)?.[1] ?? '[]');
@@ -489,6 +489,25 @@ if (schema.includes('"want"') && schema.includes('"flown"')) {
             : [place('c3', 0)],
       };
     }),
+  });
+} else if (schema.includes('"sounds"') && /radio/i.test(words ?? '')) {
+  // The first sound of the film is cut short; one that is not there is asked for too.
+  const [first] = [...text.matchAll(/^\{"id":"(e\d+)".*$/gm)].map((m) => JSON.parse(m[0]));
+  const place = { ...first?.places[0], seconds: 1 };
+  await answer({
+    say: first ? 'The sound can end before the captain speaks.' : 'There is no sound to change.',
+    ops: [],
+    sounds: [
+      ...(first
+        ? [
+            {
+              ...{ op: 'change', sound: first.id, set: { places: [place] } },
+              why: 'The captain is heard without it.',
+            },
+          ]
+        : []),
+      { op: 'leave out', sound: 'e999', why: 'It is not there.' },
+    ],
   });
 } else if (schema.includes('"effects"')) {
   await answer({

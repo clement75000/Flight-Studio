@@ -21,6 +21,7 @@ import { z } from 'zod';
 import {
   choiceSchema,
   coverOf,
+  changesIn,
   critiqueSchema,
   cutFound,
   decided,
@@ -397,7 +398,7 @@ export class Flights {
       landing: meta.landing,
       held: stage === 'ready' ? meta.held : '',
       fresh: meta.fresh && (stage === 'cut' || stage === 'rendered'),
-      changes: this.proposal(id)?.ops.length ?? 0,
+      changes: changesIn(this.proposal(id)),
     };
   }
 

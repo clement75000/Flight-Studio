@@ -2,7 +2,9 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
+  changesIn,
   describeOp,
+  describeSound,
   STYLE_TEXT,
   type Critique,
   type FlightView,
@@ -90,12 +92,13 @@ function Changes({
   // Twice would add its clips twice.
   const [deciding, setDeciding] = useState(false);
   const reject = useClaude((s) => s.reject);
-  const count = proposal.ops.length - off.length;
+  const all = changesIn(proposal);
+  const count = all - off.length;
   const decide = (accept: boolean) => {
     setDeciding(true);
     waiting.decide(accept).then(
       () => {
-        reject(v.id, accept ? 0 : proposal.ops.length);
+        reject(v.id, accept ? 0 : all);
         decided();
       },
       (e: unknown) => {
@@ -155,6 +158,36 @@ function Changes({
             </ul>
           </div>
         ))}
+        {proposal.sounds.length > 0 && (
+          <div className="change-group">
+            <h3>Sounds</h3>
+            <ul>
+              {proposal.sounds.map((c, n) => {
+                const i = proposal.ops.length + n;
+                return (
+                  <li key={c.was.id}>
+                    <label className="tick">
+                      <input
+                        type="checkbox"
+                        checked={!off.includes(i)}
+                        onChange={(e) => {
+                          waiting.tick(i, e.target.checked);
+                        }}
+                      />
+                      <span>
+                        <strong>
+                          {describeSound(waiting.cut, c, (x) => nameIn(v, waiting.cut, x.id))}
+                        </strong>
+                        <span className="quiet">{c.why}</span>
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="quiet">You hear changes to sounds after the next render.</p>
+          </div>
+        )}
       </div>
       {error && <Trouble>{error}</Trouble>}
       <div className="row">

@@ -17,6 +17,7 @@ export * from './sound';
 export * from './narration';
 export * from './captions';
 export * from './effects';
+export * from './sound-changes';
 export * from './shorts';
 export * from './highlight';
 export * from './by-hand';

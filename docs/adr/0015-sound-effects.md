@@ -18,6 +18,10 @@ A film can have sounds the simulator does not make: the sea under an outside vie
   long as its clip, and goes on without a join over clips that follow each other. It can also lie under the whole film.
 - **The music skill cuts, repeats and mixes them**, in the same pass as the music, and sets their level. A film without
   music gets them the same way. The user can make one softer or louder.
+- **A conversation can propose changes to these sounds**, beside changes to the cut: another place, length or loudness, or
+  leaving one out. Claude is told when each plays and what the page can do, so that it never sends the user to a setting
+  that is not there. The app makes each change playable before it is proposed, and the server makes it when it is
+  accepted: Undo in the cutting room is about the cut only. A sound that was placed again since is not changed.
 - Credits are gathered from the music and from every effect that plays, for the description.
 
 The files are in the flight's `music/effects/`, through the page or by hand; the choices are in `studio/effects.json`,

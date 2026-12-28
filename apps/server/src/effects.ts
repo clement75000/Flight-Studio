@@ -8,7 +8,10 @@ import {
   effectState,
   layout,
   playsAt,
+  soundChange,
+  stillThere,
   withIdeas,
+  withSoundChanges,
   type Effect,
   type EffectFile,
   type EffectIdea,
@@ -16,12 +19,22 @@ import {
   type EffectsView,
   type Heard,
   type FlightView,
+  type Placed,
+  type SoundChange,
+  type SoundOp,
 } from '@flight-studio/core';
 import { duration, hearSound, type SoundCue } from '@flight-studio/media';
 import { readJson, writeWhole, type Config } from './config';
 import type { Flights } from './flights';
 import { Refused } from './refused';
 import type { Sound } from './sound';
+
+/** A sound in the film, as Claude is told of it in a conversation. */
+export interface Laid extends Heard {
+  readonly effect: Effect;
+  /** When it plays, in seconds of the film: from, to. Null is to the end of its file. */
+  readonly film: readonly (readonly [number, number | null])[];
+}
 
 /** Sound effects: what to look for, the user's files, and where they play in the film (ADR 0015). */
 export class Effects {
@@ -105,6 +118,57 @@ export class Effects {
         ),
       );
     return out;
+  }
+  private readonly known = new Map<string, Heard>();
+  /** Measured once for each file. */
+  private async heard(id: string, f: EffectFile, signal: AbortSignal): Promise<Heard> {
+    const key = `${id} ${f.at} ${f.name}`;
+    const had = this.known.get(key);
+    if (had) return had;
+    const got = (await this.hear(id, [f], signal)).get(f.name) ?? { seconds: 0, heard: [] };
+    if (got.heard.length) this.known.set(key, got);
+    return got;
+  }
+  /** The sounds of the film, for a conversation about it. */
+  async laid(id: string, film: readonly Placed[], signal: AbortSignal): Promise<Laid[]> {
+    const out: Laid[] = [];
+    for (const { of, ...effect } of this.ready(id))
+      out.push({
+        effect,
+        ...(await this.heard(id, of, signal)),
+        film: playsAt(effect, film).map((p) => [
+          p.at,
+          p.seconds === null ? null : p.at + p.seconds,
+        ]),
+      });
+    return out;
+  }
+  /** What Claude proposes for them, as it can be played: one change for each sound, and none that does nothing. */
+  async proposed(
+    id: string,
+    ops: readonly SoundOp[],
+    film: readonly Placed[],
+    signal: AbortSignal,
+  ): Promise<SoundChange[]> {
+    const out: SoundChange[] = [];
+    for (const { of, ...effect } of this.ready(id)) {
+      const op = ops.find((o) => o.sound === effect.id);
+      const change = op && soundChange(effect, op, film, await this.heard(id, of, signal));
+      if (change) out.push(change);
+    }
+    return out;
+  }
+  /** Makes the changes the user accepted: all of them, or none. */
+  accept(id: string, changes: readonly SoundChange[]): void {
+    if (!changes.length) return;
+    const now = this.chosen(id);
+    const gone = changes.find((c) => !stillThere(now, c));
+    if (gone)
+      throw new Refused(
+        409,
+        `“${gone.was.name}” was placed again or left out since Claude proposed this. Untick its change, or ask Claude again.`,
+      );
+    this.save(id, withSoundChanges(now, changes));
   }
   /** After a file is gone: what played it is an idea again, and another of that name is asked about again. */
   forget(id: string, name: string): void {
