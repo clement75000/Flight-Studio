@@ -247,11 +247,15 @@ export async function joinMusic(
     return `[${i}:a]${how.join(',')}[p${i}]`;
   });
   const names = pieces.map((_, i) => `[p${i}]`).join('');
+  // Silence as long as the film lies under them and gives the length. Padding the end instead made ffmpeg hang
+  // when the padding was endless, and was left out at times when it was not.
+  const under = ['-f', 'lavfi', '-t', seconds.toFixed(3), '-i', 'anullsrc=r=48000:cl=stereo'];
   await run(
     t.ffmpeg,
     [
-      ...['-v', 'error', '-y', ...pieces.flatMap((p) => ['-i', p.file]), '-filter_complex'],
-      `${lines.join(';')};${names}amix=inputs=${pieces.length}:duration=longest:normalize=0,apad,atrim=0:${seconds.toFixed(3)}[a]`,
+      ...['-v', 'error', '-y', ...pieces.flatMap((p) => ['-i', p.file]), ...under],
+      '-filter_complex',
+      `${lines.join(';')};[${pieces.length}:a]${names}amix=inputs=${pieces.length + 1}:duration=first:normalize=0[a]`,
       // Two pieces at once may go over full scale: the mix brings that down.
       ...['-map', '[a]', '-c:a', 'pcm_f32le', out],
     ],
