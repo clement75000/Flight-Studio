@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { MUSIC_STYLES, type Job, type MusicBrief } from '@flight-studio/core';
 import { flightUrl, keys, post, queries, sendFile, useOnPc } from '../shared/api';
 import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
@@ -66,9 +66,65 @@ export function Suggest({
   );
 }
 
+/** Claude has several tracks follow the story. It does so by itself for a new one; here the user can say more. */
+export function Fitting({ id, waiting, busy }: { id: string; waiting: boolean; busy: boolean }) {
+  const [text, setText] = useState('');
+  const fit = useMutation({
+    mutationFn: () => post<Job>(`${flightUrl(id)}/sound/fit`, { text }),
+    onSuccess: () => {
+      setText('');
+    },
+    onSettled: () => queries.invalidateQueries({ queryKey: keys.state }),
+  });
+  return (
+    <Panel icon="scissors" title="How it is fitted">
+      <p>
+        Claude chooses which track carries which part of the flight. It goes by their tempo and
+        loudness, and by the pace of your cut.
+      </p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          fit.mutate();
+        }}
+      >
+        <Field label="What should be different? You can leave this empty">
+          <input
+            value={text}
+            maxLength={500}
+            placeholder="Keep the big one for the landing"
+            onChange={(e) => {
+              setText(e.target.value);
+            }}
+          />
+        </Field>
+        <Key
+          icon="chat"
+          type="submit"
+          {...(waiting ? { look: 'main' as const } : {})}
+          disabled={busy || fit.isPending}
+        >
+          {waiting ? 'Fit my music' : 'Fit my music again'}
+        </Key>
+      </form>
+      {fit.error && <Trouble>{errorText(fit.error)}</Trouble>}
+      <Usual of={[{ kind: 'Fitting music' }]} />
+    </Panel>
+  );
+}
+
 const TYPES = '.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus';
 /** The user's own files: chosen here, dropped here, or put in the flight's folder by hand. */
-export function AddOwn({ id, kind }: { id: string; kind: 'own' | 'effects' }) {
+export function AddOwn({
+  id,
+  kind,
+  children,
+}: {
+  id: string;
+  kind: 'own' | 'effects';
+  /** What is there already, when no other part of the page shows it. */
+  children?: ReactNode;
+}) {
   const onPc = useOnPc();
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
@@ -104,6 +160,11 @@ export function AddOwn({ id, kind }: { id: string; kind: 'own' | 'effects' }) {
           {onPc ? 'Drop a file here, choose one, or put it in the folder.' : 'Choose a file.'} MP3,
           M4A, WAV, FLAC, OGG or OPUS.
         </p>
+        <p className="quiet">
+          {kind === 'own'
+            ? 'As many as you like, of any length: they are cut and joined to follow the flight.'
+            : 'Any length, with one take or several: the piece that fits is cut out.'}
+        </p>
         <input
           ref={input}
           type="file"
@@ -137,6 +198,7 @@ export function AddOwn({ id, kind }: { id: string; kind: 'own' | 'effects' }) {
         {add.isSuccess ? 'Added to the list' : ''}
       </p>
       {(add.error ?? open.error) && <Trouble>{errorText(add.error ?? open.error)}</Trouble>}
+      {children}
     </Panel>
   );
 }
@@ -214,8 +276,8 @@ export function Compose({
         {brief
           ? `Short samples to listen to: ${brief.styles.map((s) => MUSIC_STYLES[s].toLowerCase()).join(', ')}.`
           : 'Short samples in three styles.'}{' '}
-        The one you choose is composed for the whole film when you render. It is made on this PC and
-        costs nothing.
+        The ones you tick are composed for the film when you render. They are made on this PC and
+        cost nothing.
       </p>
       <Key
         icon="music"

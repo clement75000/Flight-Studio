@@ -458,19 +458,51 @@ if (schema.includes('"want"') && schema.includes('"flown"')) {
       one('The runway at the edge', 'The edge'),
     ],
   });
+} else if (schema.includes('"parts"') && schema.includes('"gain"')) {
+  // The first track opens the film, the second one takes over with the coast. A third has no place.
+  const tracks = [...text.matchAll(/^\{"track":("(?:[^"\\]|\\.)*")/gm)].map((m) =>
+    JSON.parse(m[1]),
+  );
+  const part = (clip, track, from) => ({ clip, track, from, gain: 0, why: 'It keeps the pace.' });
+  await answer({
+    say: 'It opens calmly, and the coast brings the second piece.',
+    parts: [part('intro', tracks[0], 0), part('c3', tracks[1], 1)],
+    left: tracks.slice(2).map((track) => ({ track, why: 'Two pieces tell this story.' })),
+  });
+} else if (schema.includes('"sounds"')) {
+  // Two places for a hit, to be cut out of its file; everything else lies under the coast.
+  const files = JSON.parse(/separate takes of one sound:\n(.*)\n/.exec(text)[1]);
+  const ideas = JSON.parse(/meant to play: (.*)\n/.exec(text)?.[1] ?? '[]');
+  await answer({
+    say: 'The coast can be heard now.',
+    sounds: files.map(({ file, heard }) => {
+      const hit = /hit/i.test(file);
+      const place = (clip, from) => ({ clip, after: 0, from, seconds: null });
+      return {
+        ...{ file, name: hit ? 'Low hit' : 'Waves', role: hit ? 'once' : 'background', gain: 0 },
+        idea: ideas.find((i) => i.name === (hit ? 'Low hit' : 'Waves'))?.id ?? null,
+        why: /alarm/i.test(file) ? 'No alarm sounded on this flight.' : 'It fits the picture.',
+        places: /alarm/i.test(file)
+          ? []
+          : hit
+            ? [place('intro', heard[0][0]), place('outro', heard.at(-1)[0]), place('gone', 0)]
+            : [place('c3', 0)],
+      };
+    }),
+  });
 } else if (schema.includes('"effects"')) {
   await answer({
     say: 'Only the coast is missing.',
     effects: [
       {
-        ...{ name: 'Waves', role: 'background', clip: 'c3', after: 0 },
+        ...{ name: 'Waves', role: 'background', places: [{ clip: 'c3', after: 0 }] },
         ...{
           why: 'The sea is on the picture and can’t be heard.',
           search: ['ocean waves', 'surf'],
         },
       },
       {
-        ...{ name: 'Low hit', role: 'once', clip: 'intro', after: 1 },
+        ...{ name: 'Low hit', role: 'once', places: [{ clip: 'intro', after: 1 }] },
         ...{ why: 'It gives the title weight.', search: ['low impact'] },
       },
     ],

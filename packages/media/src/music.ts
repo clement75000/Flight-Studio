@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
-import type { ScoreSpec, Terms } from '@flight-studio/core';
+import type { Heard, HeardTrack, ScoreSpec, Terms } from '@flight-studio/core';
 import { run } from './run';
 import { duration, type Step, type Tools } from './prepare';
 
@@ -98,19 +98,65 @@ export async function composeScore(
   const approved = join(dirname(sample), 'approved.json');
   await music(t, python, 'score.py', ['compose', file, '--approved', approved, '--out', out], step);
 }
+/** Its length and tempo as the skill hears them, and how its loudness goes. */
+export async function hearTrack(
+  t: Tools,
+  python: Python,
+  file: string,
+  step: Step,
+): Promise<HeardTrack> {
+  const seconds = await duration(t, file);
+  const every = Math.max(5, Math.ceil(seconds / 40));
+  const levels: number[] = [];
+  await run(
+    t.ffmpeg,
+    [
+      ...['-hide_banner', '-nostats', '-i', file, '-vn', '-af'],
+      `aformat=sample_rates=8000:channel_layouts=mono,asetnsamples=n=${every * 8000}:p=0,astats=metadata=1:reset=1,ametadata=mode=print:key=lavfi.astats.Overall.RMS_level`,
+      ...['-f', 'null', '-'],
+    ],
+    {
+      signal: step.signal,
+      onLine: (l) => {
+        const m = /Overall\.RMS_level=(-?[\d.]+|-inf)/.exec(l);
+        if (m) levels.push(Math.max(-60, Number(m[1]) || -60));
+      },
+    },
+  );
+  const top = Math.max(-60, ...levels);
+  // Music without a beat may have no tempo: it is still music.
+  const said = await music(t, python, 'library.py', ['analyse', file], step).catch((e: unknown) => {
+    if (step.signal.aborted) throw e;
+    return '';
+  });
+  const bpm = Number(/([\d.]+) bpm/.exec(said)?.[1]);
+  const bars = [...said.matchAll(/\b(\d+): ([\d.]+)/g)].map(([, n, at]) => [Number(n), Number(at)]);
+  return {
+    ...{ seconds, every, bpm: bpm > 0 ? Math.round(bpm) : null },
+    energy: levels.map((l) => Math.round(l - top)),
+    // Most often every eight bars.
+    phrases: bars.filter(([n = 0]) => n > 0 && n % 8 === 0).map(([, at = 0]) => at),
+  };
+}
 /**
- * A track the user chose, cut to the length of the film. `terms` for a file of their own; `whole` plays it from
- * its start without a join, and fades out.
+ * A track the user chose, cut to the length it is needed for. `terms` for a file of their own; `whole` plays it
+ * without a join, and fades out. `start` is where in the track it begins.
  */
 export async function fitTrack(
   t: Tools,
   python: Python,
   track: string,
   out: string,
-  { seconds, terms, whole }: { seconds: number; terms: Terms | null; whole: boolean },
+  {
+    seconds,
+    terms,
+    whole,
+    start = 0,
+  }: { seconds: number; terms: Terms | null; whole: boolean; start?: number },
   step: Step,
 ): Promise<void> {
   step.say('Fitting the music to the film', null);
+  const uncut = start ? ['--end', 'fade'] : ['--phrases', '0-end'];
   if (!terms) await music(t, python, 'library.py', ['approve', track], step);
   await music(
     t,
@@ -123,7 +169,8 @@ export async function fitTrack(
       seconds.toFixed(3),
       '--out',
       out,
-      ...(whole ? ['--phrases', '0-end'] : []),
+      ...(start ? ['--start', start.toFixed(3)] : []),
+      ...(whole ? uncut : []),
       ...(terms ? ['--licence', terms.licence] : []),
       ...(terms?.credit ? ['--credit', terms.credit] : []),
     ],
@@ -137,6 +184,79 @@ export function creditOf(out: string): string {
   } catch {
     return '';
   }
+}
+
+/** So far below its loudest moment, in dB, a sound counts as silence. */
+const QUIET = 40;
+/** The length of a sound, and the stretches of it in which something is heard. */
+export async function hearSound(t: Tools, file: string, signal?: AbortSignal): Promise<Heard> {
+  const seconds = await duration(t, file);
+  const lines = async (filter: string): Promise<string> => {
+    const said: string[] = [];
+    await run(
+      t.ffmpeg,
+      ['-hide_banner', '-nostats', '-i', file, '-vn', '-af', filter, '-f', 'null', '-'],
+      { onLine: (l) => said.push(l), ...(signal ? { signal } : {}) },
+    );
+    return said.join('\n');
+  };
+  const peak = Number(/max_volume: (-?[\d.]+) dB/.exec(await lines('volumedetect'))?.[1] ?? NaN);
+  if (!Number.isFinite(peak) || peak < -70) return { seconds, heard: [] };
+  const found = await lines(`silencedetect=noise=${(peak - QUIET).toFixed(1)}dB:d=0.3`);
+  const heard: [number, number][] = [];
+  let from = 0;
+  let quiet = false;
+  for (const [, what, at] of found.matchAll(/silence_(start|end): (-?[\d.]+)/g)) {
+    const s = Math.min(seconds, Math.max(0, Number(at)));
+    quiet = what === 'start';
+    if (!quiet) from = s;
+    else if (s - from > 0.02) heard.push([from, s]);
+  }
+  if (!quiet && seconds - from > 0.02) heard.push([from, seconds]);
+  return { seconds, heard };
+}
+
+export interface MusicPiece {
+  readonly file: string;
+  /** On the film. */
+  readonly at: number;
+  /** Its own length. */
+  readonly seconds: number;
+  readonly gain: number;
+  /** Seconds it takes to come in and to go. */
+  readonly in: number;
+  readonly out: number;
+}
+/** Lays fitted pieces one after the other, each going out under the next, as one file as long as the film. */
+export async function joinMusic(
+  t: Tools,
+  pieces: readonly MusicPiece[],
+  seconds: number,
+  out: string,
+  step: Step,
+): Promise<void> {
+  step.say('Joining the music', null);
+  const lines = pieces.map((p, i) => {
+    const how = [
+      'aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo',
+      ...(p.in ? [`afade=t=in:d=${p.in}`] : []),
+      ...(p.out ? [`afade=t=out:st=${Math.max(0, p.seconds - p.out).toFixed(3)}:d=${p.out}`] : []),
+      `volume=${p.gain}dB`,
+      `adelay=${Math.round(p.at * 1000)}:all=1`,
+    ];
+    return `[${i}:a]${how.join(',')}[p${i}]`;
+  });
+  const names = pieces.map((_, i) => `[p${i}]`).join('');
+  await run(
+    t.ffmpeg,
+    [
+      ...['-v', 'error', '-y', ...pieces.flatMap((p) => ['-i', p.file]), '-filter_complex'],
+      `${lines.join(';')};${names}amix=inputs=${pieces.length}:duration=longest:normalize=0,apad,atrim=0:${seconds.toFixed(3)}[a]`,
+      // Two pieces at once may go over full scale: the mix brings that down.
+      ...['-map', '[a]', '-c:a', 'pcm_f32le', out],
+    ],
+    { signal: step.signal },
+  );
 }
 
 /** An effect where it plays on the film, as the skill's `--sfx` takes it. */

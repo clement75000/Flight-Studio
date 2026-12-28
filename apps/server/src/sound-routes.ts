@@ -18,7 +18,7 @@ import { OWN_FOLDERS } from './sound';
 
 /** What is made around a cut. The music of a film: what to choose from, the choice, and the user's own files. */
 export function soundRoutes(app: FastifyInstance, p: Parts, events: Events): void {
-  const { flights, jobs, studio } = p;
+  const { flights, jobs, landing, storage, studio } = p;
   const { sound } = studio;
   const at = z.object({ id: z.string() });
   // A file arrives as it is and goes straight to the disk.
@@ -33,15 +33,21 @@ export function soundRoutes(app: FastifyInstance, p: Parts, events: Events): voi
       id,
       parse(
         z.object({
-          music: z.string().nullable().optional(),
+          on: z.record(z.string().max(400), z.boolean()).optional(),
           level: z.enum(LEVELS).optional(),
-          terms: termsSchema.optional(),
+          terms: z.record(z.string().max(400), termsSchema).optional(),
         }),
         q.body,
       ),
     );
     events.send(id);
+    landing.fitMusic(id).catch(() => {});
     return { ok: true };
+  });
+  app.post('/api/flights/:id/sound/fit', (q) => {
+    const { id } = parse(at, q.params);
+    const { text } = parse(z.object({ text: z.string().trim().max(2000).default('') }), q.body);
+    return landing.fit(id, text);
   });
   app.post('/api/flights/:id/music', { bodyLimit: MAX_MUSIC_BYTES }, async (q) => {
     const { id } = parse(at, q.params);
@@ -56,6 +62,18 @@ export function soundRoutes(app: FastifyInstance, p: Parts, events: Events): voi
     return { id: track };
   });
   const { effects, narration, shortFilms, highlights } = studio;
+  app.delete('/api/flights/:id/music', async (q) => {
+    const { id } = parse(at, q.params);
+    const { file } = parse(z.object({ file: z.string().min(1).max(400) }), q.query);
+    try {
+      await storage.removeOne(id, sound.ownFile(id, file));
+      if (file.startsWith('effects/')) effects.forget(id, file.slice('effects/'.length));
+      else sound.forget(id, file);
+    } finally {
+      events.send(id);
+    }
+    return { ok: true };
+  });
   app.get('/api/flights/:id/shorts', (q) => shortFilms.view(parse(at, q.params).id));
   app.put('/api/flights/:id/shorts', (q) => {
     const { id } = parse(at, q.params);
@@ -92,9 +110,21 @@ export function soundRoutes(app: FastifyInstance, p: Parts, events: Events): voi
   app.get('/api/flights/:id/effects', (q) => effects.view(parse(at, q.params).id));
   app.put('/api/flights/:id/effects', (q) => {
     const { id } = parse(at, q.params);
-    effects.save(id, parse(effectsSchema, q.body));
+    effects.change(id, parse(effectsSchema, q.body));
     events.send(id);
+    landing.placeSounds(id).catch(() => {});
     return { ok: true };
+  });
+  app.post('/api/flights/:id/effects/place', (q) => {
+    const { id } = parse(at, q.params);
+    const { text, again } = parse(
+      z.object({
+        text: z.string().trim().max(2000).default(''),
+        again: z.boolean().default(false),
+      }),
+      q.body,
+    );
+    return landing.place(id, text, again);
   });
   app.get('/api/flights/:id/narration', (q) => narration.view(parse(at, q.params).id));
   app.put('/api/flights/:id/narration', (q) => {

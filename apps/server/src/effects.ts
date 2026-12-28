@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
+import { z } from 'zod';
 import {
   cameraOf,
   effectsSchema,
@@ -13,9 +14,10 @@ import {
   type EffectIdea,
   type Effects as Chosen,
   type EffectsView,
+  type Heard,
   type FlightView,
 } from '@flight-studio/core';
-import { duration, type SoundCue } from '@flight-studio/media';
+import { duration, hearSound, type SoundCue } from '@flight-studio/media';
 import { readJson, writeWhole, type Config } from './config';
 import type { Flights } from './flights';
 import { Refused } from './refused';
@@ -40,9 +42,85 @@ export class Effects {
       throw new Refused(422, 'Two effects have the same name. Load the page again.');
     writeWhole(this.path(id), JSON.stringify(effects, null, 2));
   }
+  /** What the user changed on the page. A sound that they want back in the film may be placed by itself again. */
+  change(id: string, to: Chosen): void {
+    const back = Object.keys(this.chosen(id).left).filter((n) => !Object.hasOwn(to.left, n));
+    this.save(id, to);
+    const asked = this.asked(id);
+    const rest = asked.filter((a) => !back.some((n) => a.endsWith(` ${n}`)));
+    if (rest.length !== asked.length) writeWhole(this.askedPath(id), JSON.stringify(rest));
+  }
+  private askedPath(id: string): string {
+    return join(this.flights.folder(id), 'studio', 'effects-asked.json');
+  }
+  private asked(id: string): string[] {
+    return z
+      .array(z.string())
+      .catch([])
+      .parse(readJson(this.askedPath(id)));
+  }
   bring(id: string, ideas: readonly EffectIdea[]): void {
     const now = this.chosen(id);
     this.save(id, { ...now, list: withIdeas(now.list, ideas) });
+  }
+  /** Files the user said may be used, that play nowhere yet and were not left out. */
+  unplaced(id: string): EffectFile[] {
+    const { list, terms, left } = this.chosen(id);
+    return this.files(id).filter(
+      (f) =>
+        Object.hasOwn(terms, f.name) &&
+        !Object.hasOwn(left, f.name) &&
+        !list.some((e) => e.file === f.name),
+    );
+  }
+  /** Whether Claude is to be asked by itself: once for each file, so that a failure is not paid for again. */
+  begin(id: string): boolean {
+    const before = this.asked(id);
+    const now = this.unplaced(id).map((f) => `${f.at} ${f.name}`);
+    if (now.every((n) => before.includes(n))) return false;
+    writeWhole(this.askedPath(id), JSON.stringify([...new Set([...before, ...now])]));
+    return true;
+  }
+  /** Every file that may be used, to be placed anew. What was left out stays out until the user wants it back. */
+  all(id: string): EffectFile[] {
+    const { terms, left } = this.chosen(id);
+    return this.files(id).filter(
+      (f) => Object.hasOwn(terms, f.name) && !Object.hasOwn(left, f.name),
+    );
+  }
+  async hear(
+    id: string,
+    files: readonly EffectFile[],
+    signal: AbortSignal,
+  ): Promise<Map<string, Heard>> {
+    const out = new Map<string, Heard>();
+    for (const f of files)
+      out.set(
+        f.name,
+        await hearSound(this.config.tools, join(this.flights.folder(id), f.file), signal).catch(
+          (e: unknown) => {
+            if (signal.aborted) throw e;
+            return { seconds: 0, heard: [] };
+          },
+        ),
+      );
+    return out;
+  }
+  /** After a file is gone: what played it is an idea again, and another of that name is asked about again. */
+  forget(id: string, name: string): void {
+    const { list, terms, left } = this.chosen(id);
+    const others = <T>(of: Readonly<Record<string, T>>) =>
+      Object.fromEntries(Object.entries(of).filter(([n]) => n !== name));
+    if (!Object.hasOwn(terms, name) && !list.some((e) => e.file === name)) return;
+    this.save(id, {
+      list: list.map((e) =>
+        e.file === name
+          ? { ...e, file: null, places: e.places.map((p) => ({ ...p, from: 0, seconds: null })) }
+          : e,
+      ),
+      terms: others(terms),
+      left: others(left),
+    });
   }
   private files(id: string): EffectFile[] {
     const home = join(this.flights.folder(id), 'music', 'effects');
@@ -82,8 +160,9 @@ export class Effects {
   stamp(id: string): string {
     const { terms } = this.chosen(id);
     const what = this.ready(id).map((e) => [
-      ...[e.of.name, e.of.at, terms[e.of.name], e.role, e.clip],
-      ...[e.after, e.from, e.seconds, e.gain],
+      ...[e.of.name, e.of.at, terms[e.of.name], e.role],
+      ...e.places.flatMap((p) => [p.clip, p.after, p.from, p.seconds]),
+      e.gain,
     ]);
     if (!what.length) return '';
     return createHash('sha256').update(JSON.stringify(what)).digest('hex').slice(0, 16);
@@ -96,18 +175,20 @@ export class Effects {
     const { terms } = this.chosen(v.id);
     const playing = this.ready(v.id).flatMap((e) => {
       const on = playsAt(e, film);
-      return on ? [{ e, on }] : [];
+      return on.length ? [{ e, on }] : [];
     });
     return {
       stamp,
       cues: playing
-        .map(({ e, on }) => ({
-          id: e.name,
-          file: join(v.folder, e.of.file),
-          role: e.role === 'background' ? ('ambience' as const) : ('accent' as const),
-          ...{ at: on.at, from: e.from, gain: e.gain },
-          ...(on.seconds === null ? {} : { for: on.seconds }),
-        }))
+        .flatMap(({ e, on }) =>
+          on.map((p) => ({
+            id: e.name,
+            file: join(v.folder, e.of.file),
+            role: e.role === 'once' ? ('accent' as const) : ('ambience' as const),
+            ...{ at: p.at, from: p.from, gain: e.gain },
+            ...(p.seconds === null ? {} : { for: p.seconds }),
+          })),
+        )
         .sort((a, b) => a.at - b.at),
       credits: [
         ...new Set(

@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { layout } from './film';
 import { withIds } from './edl';
-import { joined, onFilm, scoreSpec, termsSchema } from './sound';
+import {
+  joined,
+  keepScore,
+  musicParts,
+  onFilm,
+  scoreSpec,
+  soundSchema,
+  termsSchema,
+  trackFor,
+  type MusicPlan,
+} from './sound';
 
 const cut = withIds({
   intro: { seg: 'a', in: 50, out: 56, title: 'North' },
@@ -77,4 +87,79 @@ describe('the score of a film', () => {
 it('wants the credit a licence asks for', () => {
   expect(termsSchema.safeParse({ licence: 'cc-by', credit: ' ' }).success).toBe(false);
   expect(termsSchema.safeParse({ licence: 'own' }).success).toBe(true);
+});
+
+describe('several tracks in one film', () => {
+  const from = (id: string) => film.find((p) => p.id === id)!.from;
+  const part = (clip: string, track: string | null, at = 0) => ({
+    ...{ clip, track, from: at, gain: 0, why: '' },
+  });
+  const plan = (...parts: MusicPlan['parts']): MusicPlan => ({
+    asked: ['a', 'b'],
+    parts,
+    left: {},
+  });
+  const heard = (p: MusicPlan | null, use = ['a', 'b']) =>
+    musicParts(p, use, film).map((x) => [x.track, x.at, x.to]);
+
+  it('changes the music where the plan says, from the first second to the last', () => {
+    expect(heard(plan(part('c1', 'a'), part('c3', 'b')))).toEqual([
+      ['a', 0, from('c3')],
+      ['b', from('c3'), seconds],
+    ]);
+    // A clip or a track that is gone, the same one twice, and one that would be over at once.
+    expect(heard(plan(part('intro', 'a'), part('c9', 'b')))).toEqual([['a', 0, seconds]]);
+    expect(heard(plan(part('intro', 'x'), part('c2', 'b')))).toEqual([['b', 0, seconds]]);
+    expect(heard(plan(part('intro', 'a'), part('c2', 'a')))).toEqual([['a', 0, seconds]]);
+    expect(heard(plan(part('intro', 'a'), part('outro', 'b')))).toHaveLength(1);
+    expect(heard(plan(part('intro', 'a'), part('c2', null), part('c3', 'b')))).toHaveLength(3);
+  });
+  it('has one track throughout, and lets several take turns when nobody chose', () => {
+    expect(heard(plan(part('c3', 'b')), ['a'])).toEqual([['a', 0, seconds]]);
+    expect(heard(null, [])).toEqual([]);
+    const long = film.map((p) => ({ ...p, from: p.from * 3, to: p.to * 3 }));
+    const turns = musicParts(null, ['a', 'b', 'c'], long);
+    expect(turns.map((p) => p.track)).toEqual(['a', 'b', 'c']);
+    expect(turns[0]!.at).toBe(0);
+    for (const p of turns) expect(long.some((c) => c.from === p.at)).toBe(true);
+    expect(turns.at(-1)!.to).toBe(seconds * 3);
+    // Too short a film for all of them.
+    expect(musicParts(null, ['a', 'b', 'c', 'd'], film).length).toBeLessThan(3);
+  });
+  it('starts on a phrase, and has a reason for each track that is not heard', () => {
+    const one = { seconds: 60, bpm: 90, phrases: [20, 40], every: 5, energy: [0] };
+    const kept = keepScore(
+      {
+        parts: [part('intro', 'a', 27), part('c1', 'x'), part('c2', 'a', 90)],
+        left: [{ track: 'b', why: 'Too loud.' }],
+      },
+      new Map([
+        ['a', one],
+        ['b', one],
+        ['c', one],
+      ]),
+    );
+    expect(kept.parts.map((p) => [p.track, p.from])).toEqual([
+      ['a', 20],
+      ['a', 0],
+    ]);
+    expect(kept.asked).toEqual(['a', 'b', 'c']);
+    expect(kept.left).toEqual({
+      ...{ b: 'Too loud.', c: 'Claude found no place for it in this film.' },
+    });
+  });
+  it('gives a Short the music of its place in the film', () => {
+    const parts = musicParts(plan(part('intro', 'a'), part('c3', 'b')), ['a', 'b'], film);
+    const short = film.filter((p) => p.id === 'c3');
+    expect(trackFor(parts, film, short)).toBe('b');
+    expect(trackFor(parts, film, film.slice(1, 2))).toBe('a');
+    expect(trackFor([], film, short)).toBeNull();
+  });
+  it('reads the one track of a film from before', () => {
+    expect(soundSchema.parse({ music: 'own/x.mp3', level: 'lead' })).toEqual({
+      ...{ use: ['own/x.mp3'], level: 'lead', terms: {} },
+    });
+    expect(soundSchema.parse({ music: null }).use).toEqual([]);
+    expect(soundSchema.parse({}).use).toEqual([]);
+  });
 });

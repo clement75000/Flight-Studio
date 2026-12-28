@@ -80,7 +80,10 @@ it('has the music of the film, when it wants it', async () => {
   mkdirSync(join(dir, 'music', 'own'), { recursive: true });
   copyFileSync(song, join(dir, 'music', 'own', 'song.wav'));
   const terms = { licence: 'cc-by', credit: 'Song by Ana, CC BY 4.0' };
-  await s.call('PUT', url('sound'), { music: 'own/song.wav', terms });
+  await s.call('PUT', url('sound'), {
+    on: { 'own/song.wav': true },
+    terms: { 'own/song.wav': terms },
+  });
   await change('2', { music: false });
   const v = await view();
   expect(v.music).toBe(true);

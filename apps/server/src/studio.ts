@@ -32,6 +32,11 @@ import {
   shotTrouble,
   MOST_SHOTS,
   effectIdeasSchema,
+  layout,
+  placingSchema,
+  scoreSchema,
+  withPlaced,
+  type Placing,
   highlightLength,
   HIGHLIGHT,
   filmSeconds,
@@ -101,6 +106,8 @@ import {
   openerPrompt,
   flightFacts,
   effectsPrompt,
+  placingPrompt,
+  scorePrompt,
   framingPrompt,
   highlightPrompt,
   shortsAgainPrompt,
@@ -474,6 +481,15 @@ export class Studio {
     this.flights.setMeta(id, { story, held: '', fresh: false });
     for (const f of ['proposal.json', 'rejected.json', 'critique.json'])
       rmSync(join(dir, 'studio', f), { force: true });
+    // The music followed the cut before this one.
+    this.sound.dropPlan(id);
+    if (this.sound.waiting(id).length && !this.sound.missing())
+      try {
+        await this.fitMusic(id, '', step, talk);
+      } catch (e) {
+        // The cut is made. The tracks take turns until the user has them fitted on the Sound page.
+        if (step.signal.aborted) throw e;
+      }
   }
   /** What a cut can open and close on; null when this PC can't make it. */
   private screensFor(id: string): { route: Route | null } | null {
@@ -996,6 +1012,34 @@ export class Studio {
       ].join('\n\n'),
     );
     this.sound.keepBrief(id, got.data);
+    // Tracks that were added meanwhile.
+    if (this.sound.waiting(id).length) await this.fitMusic(id, '', step, talk);
+  }
+  /**
+   * Fits several tracks to the cut: Claude chooses which one carries which part of the story, and where in it that
+   * begins. The music skill cuts them to those lengths at the render.
+   */
+  async fitMusic(id: string, words: string, step: Step, talk: Talk): Promise<void> {
+    let said = words.slice(0, 2000);
+    do {
+      const { dir, around } = this.withCut(id);
+      const tracks = await this.sound.hear(id, step);
+      if (tracks.length < 2)
+        throw new Refused(409, 'One piece of music is fitted to the whole film. Add another one.');
+      const a = await ask(this.config, dir, {
+        ...{ flight: id, kind: 'music', may: 'none', step, talk },
+        what: 'Fitting music',
+        text: scorePrompt(said, tracks, this.sound.musicPlan(id), around),
+        schema: scoreSchema,
+      });
+      const got = scoreSchema.safeParse(a.data);
+      if (!got.success)
+        throw new Error('Claude answered in a form the studio can’t use. Try again.');
+      this.sound.keepPlan(id, got.data, new Map(tracks.map((t) => [t.track.id, t.heard])));
+      talk.say(got.data.say);
+      said = '';
+      // Another one was added while Claude was thinking.
+    } while (this.sound.waiting(id).length);
   }
 
   /** Claude's ideas for Shorts, then where the aircraft is in each of their shots. Nothing is rendered. */
@@ -1127,6 +1171,47 @@ export class Studio {
         .filter(Boolean)
         .join('\n\n'),
     );
+    // Sounds that were added meanwhile.
+    if (this.effects.unplaced(id).length) await this.place(id, '', false, step, talk);
+  }
+  /**
+   * Lays the user's sounds on the cut: Claude chooses where, and which piece of each, and the music skill cuts, repeats
+   * and mixes them at the render. `again` for all of them, else for those that have no place yet.
+   */
+  async place(id: string, words: string, again: boolean, step: Step, talk: Talk): Promise<void> {
+    let files = again ? this.effects.all(id) : this.effects.unplaced(id);
+    if (!files.length)
+      throw new Refused(409, 'There is no sound to place. Add one, and say where it is from.');
+    let said = words.slice(0, 2000);
+    while (files.length) {
+      const { dir, cut, around } = this.withCut(id);
+      step.say('Measuring the sounds', null);
+      const heard = await this.effects.hear(id, files, step.signal);
+      const known = files.flatMap((f) => {
+        const h = heard.get(f.name);
+        return h?.heard.length ? [{ name: f.name, ...h }] : [];
+      });
+      let sounds: Placing[] = [];
+      if (known.length) {
+        const a = await ask(this.config, dir, {
+          ...{ flight: id, kind: 'effects', may: 'none', step, talk },
+          what: 'Placing sounds',
+          text: placingPrompt(said, known, this.effects.chosen(id), around),
+          schema: placingSchema,
+        });
+        const got = placingSchema.safeParse(a.data);
+        if (!got.success)
+          throw new Error('Claude answered in a form the studio can’t use. Try again.');
+        sounds = got.data.sounds;
+        talk.say(got.data.say);
+      }
+      const film = layout(cut, around.camera);
+      const names = files.map((f) => f.name);
+      this.effects.save(id, withPlaced(this.effects.chosen(id), names, sounds, film, heard));
+      // Another one was added while Claude was thinking.
+      files = this.effects.unplaced(id).filter((f) => !names.includes(f.name));
+      said = '';
+    }
   }
 
   /** Claude writes what a voice says over the film. Nobody speaks it yet. */
