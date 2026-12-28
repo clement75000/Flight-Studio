@@ -44,7 +44,9 @@ import {
   filmSeconds,
   framesSchema,
   shortIdeasSchema,
+  shortEnd,
   shortProblems,
+  shortSeconds,
   type Short,
   musicBriefSchema,
   scriptSchema,
@@ -62,6 +64,7 @@ import {
   withIds,
   type ChatKind,
   type Check,
+  withEnd,
   type Cut,
   type Format,
   type FlightView,
@@ -238,6 +241,7 @@ export class Studio {
   readonly charts: Charts;
   readonly covers: Covers;
   readonly bookends: Bookends;
+  private readonly highlightEnds: Bookends;
   constructor(
     private readonly config: Config,
     private readonly flights: Flights,
@@ -253,7 +257,8 @@ export class Studio {
     this.narration = new Narration(config, flights);
     const made = new MadeVideos(flights, this.sound);
     this.shortFilms = new Shorts(config, flights, this.sound, made);
-    this.highlights = new Highlight(config, flights, this.sound, made);
+    this.highlightEnds = new Bookends(config, flights, 'highlight');
+    this.highlights = new Highlight(config, flights, this.sound, made, this.highlightEnds);
     flights.laidOn = (id) =>
       together(this.sound.stamp(id), this.effects.stamp(id), this.narration.stamp(id));
   }
@@ -570,9 +575,10 @@ export class Studio {
   async pages(id: string, step: Step): Promise<void> {
     for (let n = 0; n < TRIES; n++) {
       const { v } = this.ready(id);
-      if (!v.cut || !this.bookends.old(v, v.cut)) return;
+      if (!v.cut || !this.bookends.old(v, v.cut)) break;
       await this.bookends.draw(v, v.cut, step);
     }
+    for (let n = 0; n < TRIES; n++) await this.highlights.pages(id, step);
   }
   /** Makes the pictures of the two pages. Says which shots lag: a render can't mend those, another shot can. */
   private async drawScreens(
@@ -580,9 +586,10 @@ export class Studio {
     cut: Cut,
     step: Step,
     talk: Talk,
+    bookends = this.bookends,
   ): Promise<{ drawn: boolean; trouble: string }> {
     try {
-      const { laggy } = await this.bookends.draw(v, cut, step);
+      const { laggy } = await bookends.draw(v, cut, step);
       const trouble = laggy.map(({ of, shot }) => {
         const s: ShotRange | undefined = shotsOf(cut, of === 'opener' ? 'intro' : 'outro')[shot];
         return `${of === 'opener' ? 'Opening' : 'Ending'}, shot ${shot + 1}${s ? ` (${s.seg} ${s.in}-${s.out})` : ''}: the simulator held its picture, so it looks as if it lags. Take another shot, or another part of it.`;
@@ -597,9 +604,11 @@ export class Studio {
   /** A short film beside the film, with a cut of its own. It takes the place of the one before. */
   async highlight(id: string, words: string, step: Step, talk: Talk): Promise<void> {
     const { v, around } = this.withCut(id);
-    const text = highlightPrompt(words.slice(0, 2000), around);
+    const screens = this.screensFor(id);
+    const text = highlightPrompt(words.slice(0, 2000), around, screens);
     const ways = {
-      ...{ kind: 'highlight' as const, what: 'Highlight', best: [] },
+      ...{ kind: 'highlight' as const, what: 'Highlight', best: [], screens },
+      pages: this.highlightEnds,
       drop: v.best.map((b) => b.id),
       // One that is too short may be all the footage gives.
       wrong: (cut: Cut) =>
@@ -629,6 +638,8 @@ export class Studio {
       readonly wrong: (cut: Cut) => string;
       /** The film opens and closes on screens of its own. */
       readonly screens?: { readonly route: Route | null } | null;
+      /** Who draws those. */
+      readonly pages?: Bookends;
     },
     step: Step,
     talk: Talk,
@@ -690,7 +701,7 @@ export class Studio {
           }
         }
         if (!problems && (hasScreen(cut.intro, 'intro') || hasScreen(cut.outro, 'outro'))) {
-          const { drawn, trouble } = await this.drawScreens(v, cut, step, talk);
+          const { drawn, trouble } = await this.drawScreens(v, cut, step, talk, ways.pages);
           // Without them the film has its plain shots: a page that can't be drawn must not cost the cut.
           if (!drawn) cut = { ...cut, intro: plain.intro, outro: plain.outro };
           // Shots that lag are better than no cut.
@@ -1106,6 +1117,7 @@ export class Studio {
         const ideas = answer.data.shorts.map((s) => ({
           ...s,
           music: true,
+          branding: this.shortFilms.unable() === '',
           clips: s.clips.map((c) => ({ ...c, box: null })),
         }));
         talk.say(
@@ -1113,7 +1125,11 @@ export class Studio {
         );
         const problems = ideas.map((s) => ({
           s,
-          list: shortProblems({ ...s, id: '0' }, takes),
+          list: shortProblems(
+            { ...s, id: '0' },
+            takes,
+            shortSeconds(withEnd({ ...s, id: '0' }, shortEnd(s, takes, around.cut)), takes),
+          ),
         }));
         stopped = problems.some((p) => p.list.some((x) => x.stops));
         // What can be made is kept, even if a caption is still too long after the last try.

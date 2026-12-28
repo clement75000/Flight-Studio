@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  asFilmed,
   cameraOf,
   filmBytes,
   filmSeconds,
@@ -13,6 +14,7 @@ import {
   type HighlightView,
 } from '@flight-studio/core';
 import { renderCut, type Step } from '@flight-studio/media';
+import type { Bookends } from './bookends';
 import { readJson, writeWhole, type Config } from './config';
 import type { Flights } from './flights';
 import type { MadeVideos } from './made';
@@ -31,6 +33,7 @@ export class Highlight {
     private readonly flights: Flights,
     private readonly sound: Sound,
     private readonly made: MadeVideos,
+    private readonly bookends: Bookends,
   ) {}
   private path(id: string, name: string): string {
     return join(this.flights.folder(id), 'studio', name);
@@ -60,10 +63,19 @@ export class Highlight {
     const stamp = this.sound.stamp(id);
     return {
       highlight,
+      screens: this.bookends.stills(v.folder, v, highlight?.cut ?? null),
       problems: highlight ? highlightProblems(highlight.cut, v) : [],
       ...this.made.view(id, NAME, FILE, highlight ? this.key(highlight, stamp) : ''),
       music: stamp !== '',
     };
+  }
+  /** Draws its title page and end screen when there is no picture of what they say. */
+  async pages(id: string, step: Step): Promise<void> {
+    const cut = this.get(id)?.cut;
+    if (!cut) return;
+    const v = this.flights.view(id);
+    const screens = this.bookends.stills(v.folder, v, cut);
+    if (this.bookends.old({ takes: v.takes, screens }, cut)) await this.bookends.draw(v, cut, step);
   }
   /** `engineCut` writes the file that the edit engine reads. */
   async render(id: string, engineCut: (dir: string, cut: Cut) => string, step: Step) {
@@ -81,18 +93,23 @@ export class Highlight {
     const laid = h.music ? this.sound.plan(id) : null;
     const key = this.key(h, laid?.stamp ?? '');
     const picture = this.path(id, 'render.mp4');
-    step.say('The edit engine checks the cut', null);
     // The shots set up for the film may be cut here: the engine has to be told.
     const cut = { ...h.cut, dropShots: v.best.map((b) => b.id) };
-    await renderCut(
-      this.config.tools,
-      v.folder,
-      engineCut(v.folder, cut),
-      picture,
-      cut.clips.length + 2,
-      v.takes.some((t) => t.hasApp),
-      step,
-    );
+    try {
+      const ends = await this.bookends.build(v, cut, step);
+      step.say('The edit engine checks the cut', null);
+      await renderCut(
+        this.config.tools,
+        v.folder,
+        engineCut(v.folder, asFilmed(cut, ends)),
+        picture,
+        cut.clips.length + 2,
+        v.takes.some((t) => t.hasApp),
+        step,
+      );
+    } finally {
+      this.bookends.clear(v.folder);
+    }
     rmSync(this.path(id, 'render.chapters.txt'), { force: true });
     const placed = layout(h.cut, camera);
     await this.made.finish(v, { name: NAME, file: FILE, key, picture, placed, laid }, step);

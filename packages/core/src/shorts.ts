@@ -1,5 +1,8 @@
 import { z } from 'zod';
+import { shotsOf, type ShotRange } from './bookends';
+import type { Cut } from './edl';
 import type { Placed } from './film';
+import { isDrawn } from './foreign';
 
 /** Vertical Shorts: a story of its own from the footage, with the aircraft whole in the frame (ADR 0016). */
 
@@ -48,6 +51,8 @@ export const shortSchema = z.object({
   why: z.string().max(1000),
   /** The music of the film, when it has any. */
   music: z.boolean(),
+  /** The product's logo on the first shot, and an end screen. Shorts from before there was one have none. */
+  branding: z.boolean().default(false),
   clips: z.array(z.object({ ...shot, box: boxSchema.nullable() })).max(20),
 });
 export type Short = z.infer<typeof shortSchema>;
@@ -88,7 +93,7 @@ export interface ShortTake {
 }
 const JOIN = 0.3;
 /** What is shown of a clip: the script keeps only its longest shot, as a camera change would jump. */
-export function shownOf(c: ShortClip, camera: readonly number[]): { in: number; out: number } {
+export function shownOf(c: ShotRange, camera: readonly number[]): { in: number; out: number } {
   const edges = [c.in, ...camera.filter((t) => t > c.in + 0.02 && t < c.out - 0.02), c.out];
   let best = { in: c.in, out: edges[1] ?? c.out };
   for (let i = 1; i < edges.length - 1; i++) {
@@ -113,6 +118,46 @@ export function layoutShort(s: Short, takes: readonly ShortTake[]): Placed[] {
 }
 export const shortSeconds = (s: Short, takes: readonly ShortTake[]): number =>
   layoutShort(s, takes).at(-1)?.to ?? 0;
+
+/** The end screen: how long it lasts, and how long the logo stays on the first shot. */
+export const SHORT_END = 4;
+export const SHORT_MARK = 1.6;
+/**
+ * What moves in the frame of the end screen: the calm shot the film ends on, else the last one of the Short that is
+ * from outside. Null when it has no end screen.
+ */
+export function shortEnd(
+  s: Omit<Short, 'id'>,
+  takes: readonly ShortTake[],
+  film: Cut | null,
+): ShotRange | null {
+  if (!s.branding) return null;
+  const outside = s.clips.filter((c) => c.layout === 'full' && !c.inside);
+  const plain = film && !isDrawn(film.outro) ? [film.outro] : [];
+  const ends = film && shotsOf(film, 'outro').length ? shotsOf(film, 'outro') : plain;
+  const from = [...ends.toReversed(), ...outside.toReversed(), ...s.clips.toReversed()];
+  const usable = from.flatMap((c): ShotRange[] => {
+    const take = takes.find((t) => t.seg === c.seg);
+    if (!take || c.out > take.seconds + 0.05) return [];
+    const shown = shownOf(c, take.camera);
+    return [{ seg: c.seg, in: shown.in, out: Math.min(shown.out, shown.in + SHORT_END) }];
+  });
+  return usable.find((x) => x.out - x.in >= 2) ?? usable.find((x) => x.out - x.in >= 1) ?? null;
+}
+/** The Short with the shot of its end screen as its last clip. `short.mjs` shows it across the middle. */
+export const withEnd = <T extends Omit<Short, 'id'>>(s: T, end: ShotRange | null): T =>
+  end
+    ? {
+        ...s,
+        clips: [
+          ...s.clips,
+          {
+            ...{ seg: end.seg, in: end.in, out: end.out, layout: 'full', inside: false },
+            ...{ title: '', sub: '', text: '', box: WHOLE },
+          },
+        ],
+      }
+    : s;
 
 /** Lines of at most `width` letters. */
 export function rowsOf(text: string, width: number): string[] {
@@ -142,7 +187,12 @@ export interface ShortProblem {
   /** It can't be made like this. The others only make it weaker. */
   readonly stops: boolean;
 }
-export function shortProblems(s: Short, takes: readonly ShortTake[]): ShortProblem[] {
+export function shortProblems(
+  s: Short,
+  takes: readonly ShortTake[],
+  /** With its end screen. */
+  seconds = shortSeconds(s, takes),
+): ShortProblem[] {
   const out: ShortProblem[] = [];
   const say = (clip: number | null, stops: boolean, text: string) =>
     out.push({ clip, stops, text });
@@ -170,12 +220,21 @@ export function shortProblems(s: Short, takes: readonly ShortTake[]): ShortProbl
   const [first] = s.clips;
   if (first && first.out - first.in > 2.5)
     say(0, false, 'The first shot is longer than 2.5 seconds: viewers decide in three.');
-  const seconds = shortSeconds(s, takes);
   if (seconds > 180) say(null, true, 'It is longer than 3 minutes, the most a Short may last.');
   else if (seconds > 60) say(null, false, 'It is longer than a minute. Most work best below that.');
   return out;
 }
 const NAMES = { title: 'title', sub: 'second line', text: 'caption' } as const;
+
+const colour = z.string().regex(/^0x[0-9a-f]{6}$/i);
+/** The `brand.json` of a product, as the skill writes it: what the end screen takes from it. */
+export const brandSchema = z.object({
+  logo: z.string().regex(/^[\w.-]+$/),
+  accent: colour,
+  frame: colour,
+  button: colour.optional(),
+  sea: z.tuple([colour, colour]).optional(),
+});
 
 /** The file the skill's `short.mjs` reads. */
 export function shortSpec(s: Short) {
@@ -213,6 +272,8 @@ export interface ShortsView {
   readonly views: readonly ShortView[];
   /** Takes whose app can be shown under the game. */
   readonly apps: readonly string[];
+  /** Why no logo and end screen can be drawn on this PC, in words; empty when they can. */
+  readonly noBranding: string;
   /** The film has music that a Short can use. */
   readonly music: boolean;
 }

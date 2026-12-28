@@ -12,6 +12,11 @@ A Short is a story of its own, 25 to 60 seconds, from all the footage of a fligh
   the whole picture as a band over a blurred one. The user can move both ends of the aircraft.
 - **New ideas are added, never put in place of what is there.** Making a video is the user's button. Deleting a Short
   asks first, as its video goes too, and is a request of its own: a page with an old list can't delete by saving it.
+- **It closes on an end screen, and the app's logo is on its first shot** when the app was filmed. There is no map: a Short
+  has three seconds to catch somebody. The skill's `bookends.mjs` draws only wide pages, so the app draws these two itself
+  (`media/short-pages.ts`), with the skill's `graphic.mjs`, and lays them over the finished Short. What moves in the frame is
+  the calm shot the film ends on, as one more clip of `short.mjs`. New Shorts have it; a tick takes it away. Older ones don't,
+  until it is ticked.
 - **The music is the film's** ([0012](0012-music.md)), in front and in one piece. Effects and narration belong to the clips
   of the cut, so a Short has none.
 

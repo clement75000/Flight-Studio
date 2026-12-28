@@ -32,7 +32,7 @@ export function readBuilt(log: string): Built {
 }
 
 /** What `graphic.mjs` says when the browser did not keep up. The same page comes out well the next time. */
-const BUSY = /frames still bad|gave up after \d+ relaunches/;
+export const BUSY = /frames still bad|gave up after \d+ relaunches/;
 
 /**
  * Makes the opening and the end screen that `spec` describes, in the folder `project`: its `segments` holds the

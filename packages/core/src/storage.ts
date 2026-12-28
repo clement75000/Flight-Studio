@@ -52,7 +52,7 @@ export function kindOfFile(path: string): SizeKind {
 export const AGAIN = ['copies', 'previews', 'sheets', 'work', 'leftovers'] as const;
 export type Again = (typeof AGAIN)[number];
 const LEFTOVER =
-  /^studio\/((preview|render)\.mp4|cover\.part\.jpg|mix(-voice|-words)?\.mp4(\.(mix|vox|silence)\.wav|\.(effects|cues|captions)\.json)?|short-render\.mp4|[\w.-]+\.join\.mkv|bookends\/segments\/[\w.-]+\.mp4)$|^segments\/_(opener|outro)\.(game\.)?mp4(\.cuts\.json)?$/;
+  /^studio\/((preview|render)\.mp4|cover\.part\.jpg|mix(-voice|-words)?\.mp4(\.(mix|vox|silence)\.wav|\.(effects|cues|captions)\.json)?|short-(render|branded)\.mp4|[\w.-]+\.join\.mkv|bookends\/(highlight\/)?segments\/[\w.-]+\.mp4)$|^segments\/_(opener|outro)\.(game\.)?mp4(\.cuts\.json)?$/;
 const PART = /^(studio\/source\/[\w.-]+|video\/[\w.-]+\/(game|game-fixed|app)\.\w+)\.part$/;
 /** The contact sheets of a cut. No take's name can start like this. */
 export const FILM_SHEET = '_film-';
@@ -95,6 +95,7 @@ export function madeAgain(path: string, takes: ReadonlySet<string>): Again | nul
         ? 'work'
         : null;
     case 'studio/bookends/package/bookends':
+    case 'studio/bookends/highlight/package/bookends':
       // The moving pages, as the skill's `bookends.mjs` names them. The pictures of them stay: they are small.
       return /^(title|outro)\.mov(\.key|\.txt|\.part\d\.mov)?$/.test(name) ? 'work' : null;
     case 'studio/music':

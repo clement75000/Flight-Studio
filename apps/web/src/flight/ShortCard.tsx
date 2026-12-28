@@ -16,6 +16,7 @@ export function ShortCard({
   view,
   apps,
   music,
+  noBranding,
   busy,
   alone,
   change,
@@ -27,6 +28,8 @@ export function ShortCard({
   view: ShortView | undefined;
   apps: readonly string[];
   music: boolean;
+  /** Why there can be no end screen; empty when there can. */
+  noBranding: string;
   busy: boolean;
   /** No key above the list makes this one too, so its own stands out. */
   alone: boolean;
@@ -178,6 +181,22 @@ export function ShortCard({
             <Words words={[s.name, ...(post ? [post] : [])]} />
           </div>
         </details>
+        <label className="tick">
+          <input
+            type="checkbox"
+            checked={s.branding}
+            disabled={noBranding !== '' && !s.branding}
+            onChange={(e) => {
+              change({ branding: e.target.checked });
+            }}
+          />
+          <span>
+            {v.takes.some((t) => t.hasApp)
+              ? 'With the app’s logo at the start and an end screen'
+              : 'With an end screen'}
+          </span>
+        </label>
+        {noBranding && <p className="quiet">{noBranding}</p>}
         {music && (
           <label className="tick">
             <input

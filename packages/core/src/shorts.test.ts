@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   layoutShort,
   rowsOf,
+  shortEnd,
   shortProblems,
   shortSeconds,
   shortSpec,
   shownOf,
   windowOf,
+  withEnd,
   type Short,
   type ShortClip,
 } from './shorts';
@@ -17,7 +19,7 @@ const clip = (x: Partial<ShortClip>): ShortClip => ({
   ...x,
 });
 const short = (...clips: ShortClip[]): Short => ({
-  ...{ id: '1', name: 'A turn', caption: '', tags: [], why: '', music: true },
+  ...{ id: '1', name: 'A turn', caption: '', tags: [], why: '', music: true, branding: false },
   clips,
 });
 const takes = [{ seg: 'a', seconds: 100, camera: [23], app: false }];
@@ -46,6 +48,31 @@ describe('time', () => {
     const s = short(clip({}), clip({ in: 20, out: 28 }));
     expect(shortSeconds(s, takes)).toBeCloseTo(6.7);
     expect(layoutShort(s, takes)[1]!.parts[0]).toMatchObject({ in: 23, from: 1.7 });
+  });
+});
+
+describe('the end screen', () => {
+  const outro = { seg: 'a', in: 50, out: 60, title: 'Home' };
+  const film = { intro: outro, clips: [], outro };
+  const s = { ...short(clip({}), clip({ in: 20, out: 28 })), branding: true };
+  it('shows the calm shot the film ends on, else the last one from outside', () => {
+    expect(shortEnd(s, takes, film)).toEqual({ seg: 'a', in: 50, out: 54 });
+    const screen = { shots: [{ seg: 'a', in: 70, out: 73 }] };
+    expect(shortEnd(s, takes, { ...film, outro: { ...outro, screen } })?.in).toBe(70);
+    // Never across a camera change, and never a page that is drawn already.
+    expect(shortEnd(s, takes, null)).toEqual({ seg: 'a', in: 23, out: 27 });
+    expect(shortEnd(s, takes, { ...film, outro: { ...outro, drawn: true } })?.in).toBe(23);
+    const cockpit = clip({ in: 40, out: 45, inside: true });
+    expect(shortEnd({ ...s, clips: [...s.clips, cockpit] }, takes, null)?.in).toBe(23);
+  });
+  it('is one more shot, only when it is wanted', () => {
+    const whole = withEnd(s, shortEnd(s, takes, film));
+    expect(shortSeconds(whole, takes)).toBeCloseTo(6.7 + 3.7);
+    expect(shortSpec(whole).clips.at(-1)).toEqual({
+      ...{ seg: 'a', in: 50, out: 54, layout: 'full', subject: [0, 0, 1920, 1080] },
+    });
+    expect(shortEnd({ ...s, branding: false }, takes, film)).toBeNull();
+    expect(withEnd(s, null)).toBe(s);
   });
 });
 

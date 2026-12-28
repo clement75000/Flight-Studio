@@ -9,6 +9,9 @@ The flight in one or two minutes, for the places where nobody watches the whole 
   for ten clips. It plays with the cutting room's player.
 - **There is one.** Another takes its place, with the user's changes, and the page says so before. The video stays until a new
   one is made.
+- **It opens on the map and closes on an end screen**, as the film does ([0025](0025-opening-and-end-screen.md)), with fewer
+  shots. Its pages say other words than the film's, so they are kept apart, in `studio/bookends/highlight`. Without them
+  it has one plain shot at each end, which is one press away.
 - **It has the film's music in front**, as a Short does ([0016](0016-shorts.md)), and neither effects nor narration.
 
 It is in `studio/highlight.json`, the video is `shorts/highlight.mp4`. The studio skill writes a `highlight.mp4` beside the
