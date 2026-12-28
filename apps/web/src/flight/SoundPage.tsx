@@ -91,8 +91,10 @@ function Music({ v }: { v: FlightView }) {
         {data.use.length > 1 && (
           <Fitting id={v.id} waiting={data.waiting.length > 0} busy={busy || data.missing !== ''} />
         )}
+        {/* The next step is open: an idea, then looking for it. With music there, the rest waits under its name. */}
         <Suggest
           brief={data.brief}
+          open={!data.brief || data.tracks.length === 0}
           busy={busy}
           error={ask.error}
           ask={(text) => {
@@ -103,6 +105,7 @@ function Music({ v }: { v: FlightView }) {
           key={data.brief?.search.join() ?? ''}
           id={v.id}
           words={data.brief?.search ?? []}
+          open={data.brief !== null && data.tracks.length === 0}
           busy={busy || data.missing !== ''}
         />
         <Compose id={v.id} brief={data.brief} busy={busy || data.missing !== ''} />

@@ -10,6 +10,7 @@ import {
   type Voice,
 } from '@flight-studio/core';
 import { flightUrl, keys, post, queries, useDo } from '../shared/api';
+import { Fold } from '../shared/Fold';
 import { clock } from '../shared/format';
 import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
 import { Usual } from '../usage/Usual';
@@ -20,7 +21,7 @@ export function Write({ id, n, busy }: { id: string; n: NarrationView; busy: boo
   const ask = useDo(id);
   const again = n.script.lines.length > 0;
   return (
-    <Panel icon="pen" title="A script by Claude">
+    <Fold panel as="h2" icon="pen" title="A script by Claude" open={!again}>
       <p>
         {again
           ? 'Claude can write another one. Yours stays until you take the new one.'
@@ -53,7 +54,7 @@ export function Write({ id, n, busy }: { id: string; n: NarrationView; busy: boo
       </form>
       {ask.error && <Trouble>{errorText(ask.error)}</Trouble>}
       <Usual of={[{ kind: 'Narration' }]} />
-    </Panel>
+    </Fold>
   );
 }
 
@@ -148,18 +149,20 @@ export function OnPicture({ n, edit }: { n: NarrationView; edit: Draft<Narration
         </span>
       </label>
       {n.quotes.length > 0 && (
-        <>
-          <h3 id="quotes">Spoken in the flight</h3>
+        <Fold
+          title="Spoken in the flight"
+          says={`${value.quotes.length || 'none'} of ${n.quotes.length} shown`}
+        >
           <p className="quiet">
             Choose what to show. These words were written down by a program: listen, and correct
             them first.
           </p>
-          <ul className="quotes" aria-labelledby="quotes">
+          <ul className="quotes" aria-label="Spoken in the flight">
             {n.quotes.map((q) => (
               <Quote key={`${q.seg} ${q.t0}`} edit={edit} q={q} />
             ))}
           </ul>
-        </>
+        </Fold>
       )}
     </Panel>
   );

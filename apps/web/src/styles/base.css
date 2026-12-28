@@ -112,12 +112,39 @@ input[type='radio'] {
 input[type='range'] {
   margin: 0;
 }
+/* What folds has an arrow, so that it doesn't look like a link: it points at its words, and down once open. */
 summary {
   min-height: var(--target);
   display: flex;
   align-items: center;
+  gap: var(--space-3);
   cursor: pointer;
-  text-decoration: underline;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::before {
+  content: '';
+  flex: none;
+  width: 0.5em;
+  height: 0.5em;
+  margin-inline: 0.15em;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  rotate: 45deg;
+}
+details[open] > summary::before {
+  rotate: 135deg;
+}
+@media (hover: hover) {
+  summary:hover {
+    text-decoration: underline;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  summary::before {
+    transition: rotate 0.2s;
+  }
 }
 
 table {

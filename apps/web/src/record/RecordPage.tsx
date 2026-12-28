@@ -14,6 +14,7 @@ import {
 import { call, keys, post, queries, useAppState, useFlight } from '../shared/api';
 import { LANDING } from '../settings/landing';
 import { Choice } from '../shared/Choice';
+import { Fold } from '../shared/Fold';
 import { FormatPick, useFormats } from '../shared/FormatPick';
 import { Checks, errorText, Field, Fine, Key, Panel, Trouble, Working } from '../shared/ui';
 import { Usual } from '../usage/Usual';
@@ -269,6 +270,7 @@ function WhenYouLand() {
   const landing = useAppState().data?.settings.landing;
   // Shown from the press on, until the server's own answer is here.
   const [picked, setPicked] = useState<LandingChoice | null>(null);
+  const now = picked ?? landing;
   const save = useMutation({
     mutationFn: (to: LandingChoice) => call('PUT', '/api/settings', { landing: to }),
     onSettled: async () => {
@@ -278,17 +280,19 @@ function WhenYouLand() {
   });
   return (
     <Panel>
-      <Choice
-        className="one"
-        legend="When you land"
-        name="landing"
-        options={LANDING}
-        value={picked ?? landing}
-        choose={(to) => {
-          setPicked(to);
-          save.mutate(to);
-        }}
-      />
+      <Fold as="h2" title="When you land" says={LANDING.find((x) => x.id === now)?.name ?? ''}>
+        <Choice
+          className="one"
+          legend={<span className="only-spoken">When you land</span>}
+          name="landing"
+          options={LANDING}
+          value={now}
+          choose={(to) => {
+            setPicked(to);
+            save.mutate(to);
+          }}
+        />
+      </Fold>
       {save.error && <Trouble>{errorText(save.error)}</Trouble>}
       <Usual
         of={[

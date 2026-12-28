@@ -25,6 +25,7 @@ import {
   useDo,
   useJob,
 } from '../shared/api';
+import { Fold } from '../shared/Fold';
 import { clock, size } from '../shared/format';
 import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
 import { Usual } from '../usage/Usual';
@@ -298,33 +299,35 @@ function Clip({
           {children}
         </div>
         {c.why && <p>{c.why}</p>}
-        <TextField
-          label="Title on the picture"
-          value={c.title ?? ''}
-          max={80}
-          needed={needed}
-          set={(title) => {
-            set({ title });
-          }}
-        />
-        <div className="script-place">
-          <Seconds
-            label="Starts at, in seconds"
-            value={c.in}
-            max={Math.max(0, c.out - 1)}
-            set={(s) => {
-              set({ in: s ?? 0 });
+        <Fold as="h4" title="Title and times" says={c.title || 'No title'}>
+          <TextField
+            label="Title on the picture"
+            value={c.title ?? ''}
+            max={80}
+            needed={needed}
+            set={(title) => {
+              set({ title });
             }}
           />
-          <Seconds
-            label="Ends at, in seconds"
-            value={c.out}
-            max={v.takes.find((t) => t.seg === c.seg)?.seconds ?? c.out}
-            set={(s) => {
-              if (s !== null) set({ out: s });
-            }}
-          />
-        </div>
+          <div className="script-place">
+            <Seconds
+              label="Starts at, in seconds"
+              value={c.in}
+              max={Math.max(0, c.out - 1)}
+              set={(s) => {
+                set({ in: s ?? 0 });
+              }}
+            />
+            <Seconds
+              label="Ends at, in seconds"
+              value={c.out}
+              max={v.takes.find((t) => t.seg === c.seg)?.seconds ?? c.out}
+              set={(s) => {
+                if (s !== null) set({ out: s });
+              }}
+            />
+          </div>
+        </Fold>
       </div>
     </li>
   );

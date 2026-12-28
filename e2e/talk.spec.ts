@@ -291,6 +291,7 @@ test('asks before Claude reads the files of the flight', async ({ page }) => {
   // Off: it isn't asked for any more.
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/settings#may');
+  await page.getByRole('heading', { name: 'Read the files of the flight' }).click();
   const files = page.getByRole('group', { name: 'Read the files of the flight' });
   await expect(files.getByRole('radio', { name: /^Ask me/ })).toBeChecked();
   await shot(page, 'may');
@@ -298,5 +299,6 @@ test('asks before Claude reads the files of the flight', async ({ page }) => {
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.locator('.foot-bar').getByText('Settings saved')).toBeVisible();
   await page.reload();
-  await expect(files.getByRole('radio', { name: /^Off/ })).toBeChecked();
+  const line = page.locator('.fold > summary').filter({ hasText: 'Read the files of the flight' });
+  await expect(line).toContainText('Off');
 });

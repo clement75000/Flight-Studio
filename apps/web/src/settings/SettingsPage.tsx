@@ -122,6 +122,9 @@ function Form({ state }: { state: AppState }) {
             ':is(input, select, textarea):invalid',
           );
           const on = tabs.find((t) => bad?.closest(`#part-${t.id}`))?.id;
+          // One that is folded away is shown first: the browser can't point at what is hidden.
+          for (let f = bad?.closest('details'); f; f = f.parentElement?.closest('details'))
+            f.open = true;
           if (!bad) {
             if (changed) save.mutate(mine);
           } else if (!on || on === open) bad.reportValidity();
