@@ -13,6 +13,7 @@ import { clock } from '../shared/format';
 import { errorText, Key, Trouble } from '../shared/ui';
 import { nameIn } from './names';
 import type { Draft } from './draft';
+import { Listen } from './Listen';
 import { Place } from './Place';
 
 /** The lines a voice speaks, each with the clip it moves with. They are the user's to change. */
@@ -90,7 +91,7 @@ function Row({
     setText(line.text);
   }
   return (
-    <li className="panel">
+    <li className="panel line">
       <label className="field">
         <span>
           Line {number}
@@ -114,8 +115,17 @@ function Row({
           }}
         />
       </label>
-      <div className="script-place">
-        <Place v={v} clip={line.clip} after={line.after} set={set} />
+      <div className="line-place">
+        <div className="script-place">
+          <Place v={v} clip={line.clip} after={line.after} set={set} />
+        </div>
+        <div className="line-keys">
+          {on?.file && <Listen what={`line ${number}`} src={media(v.id, on.file)} />}
+          {on && !on.file && line.text && <span className="quiet">No voice yet</span>}
+          <Key icon="trash" look="quiet" aria-label={`Remove line ${number}`} onClick={remove}>
+            Remove
+          </Key>
+        </div>
       </div>
       {on?.at === null && (
         <Trouble>Its clip is no longer in the cut, so this line is not in the film.</Trouble>
@@ -124,20 +134,6 @@ function Row({
       {on?.late && !on.over && (
         <p className="quiet">It waits for the line before it, so it starts later than you asked.</p>
       )}
-      <div className="row">
-        {on?.file && (
-          <audio
-            controls
-            preload="none"
-            aria-label={`Listen to line ${number}`}
-            src={media(v.id, on.file)}
-          />
-        )}
-        {on && !on.file && line.text && <span className="quiet grow">No voice yet</span>}
-        <Key icon="trash" look="quiet" aria-label={`Remove line ${number}`} onClick={remove}>
-          Remove
-        </Key>
-      </div>
     </li>
   );
 }
