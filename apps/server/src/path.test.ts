@@ -184,3 +184,21 @@ it('shows only films, pictures and texts from inside a flight', async () => {
     expect((await s.call('GET', `/media/${f!.id}/${p}`)).status, p).toBe(404);
   expect((await s.call('GET', '/api/flights/..')).status).toBe(404);
 });
+
+it('plays a long video in pieces, so that waiting players leave the browser connections for the rest', async () => {
+  const id = s.flights.create('To play');
+  const size = 3 * 1024 * 1024;
+  writeFileSync(join(s.flights.folder(id), 'final.mp4'), Buffer.alloc(size));
+  const ask = async (range: string, more = '') => {
+    const url = `/media/${id}/final.mp4${more}`;
+    const r = await s.app.inject({ method: 'GET', url, headers: { ...s.headers, range } });
+    return [r.statusCode, r.headers['content-range']];
+  };
+  expect(await ask('bytes=0-')).toEqual([206, `bytes 0-262143/${size}`]);
+  // The last piece is what is left.
+  expect(await ask(`bytes=${size - 10}-`)).toEqual([206, `bytes ${size - 10}-${size - 1}/${size}`]);
+  // One that says where it ends gets all of it, and so does a download that goes on.
+  expect(await ask('bytes=5-2000000')).toEqual([206, `bytes 5-2000000/${size}`]);
+  expect(await ask('bytes=5-', '?download')).toEqual([206, `bytes 5-${size - 1}/${size}`]);
+  expect((await ask(`bytes=${size}-`))[0]).toBe(416);
+});
