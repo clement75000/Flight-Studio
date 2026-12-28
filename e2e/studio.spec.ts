@@ -498,20 +498,28 @@ test('from the first start to the publish kit', async ({ page }) => {
   await surf.getByText('I made it').click();
   await surf.getByRole('button', { name: 'Use this sound' }).click();
   // Nobody is asked where it plays: Claude places it, and the idea it answers is done.
-  await expect(waves.getByText('In the film', { exact: true })).toBeVisible();
-  await expect(waves.getByText(/^Quietly, under: /)).toBeVisible();
+  const playing = page
+    .getByRole('list', { name: 'In the film', exact: true })
+    .getByRole('heading', { name: 'Waves' });
+  await expect(playing).toBeVisible();
+  await expect(waves.getByText(/^Quietly, under: .* \(0:\d\d/)).toBeVisible();
+  // It is listened to from its row, though its player is folded away.
+  await waves.getByRole('button', { name: 'Listen to Waves' }).click();
+  await expect
+    .poll(() => waves.locator('audio').evaluate((a: HTMLAudioElement) => a.played.length))
+    .toBeGreaterThan(0);
   await expect(waves.getByText('ocean waves')).toHaveCount(0);
   await waves.getByLabel('How loud').selectOption('Louder');
   await inThemes(page, '08c-effects-chosen');
   await page
     .getByLabel('Sound files')
     .setInputFiles({ name: 'wrong.wav', mimeType: 'audio/wav', buffer: wav() });
-  const added = page.getByRole('list', { name: 'Sounds you added' }).getByRole('listitem');
-  await expect(added).toHaveCount(2);
+  const added = page.getByRole('heading', { name: 'wrong.wav' });
+  await expect(added).toBeVisible();
   await shot(page, '08c-effects-added');
   await page.getByRole('button', { name: 'Remove the file wrong.wav' }).click();
-  await expect(added).toHaveCount(1);
-  await expect(waves.getByText('In the film', { exact: true })).toBeVisible();
+  await expect(added).toHaveCount(0);
+  await expect(playing).toBeVisible();
   // A sound can be changed from the conversation too, and only once that is accepted.
   await page.getByRole('button', { name: /^Chat/ }).click();
   await page.locator('#claude-say').fill('The radio covers the captain');

@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState } from 'react';
 import { MUSIC_STYLES, type Job, type MusicBrief } from '@flight-studio/core';
 import { flightUrl, keys, post, queries, sendFile, useOnPc } from '../shared/api';
 import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
@@ -115,16 +115,7 @@ export function Fitting({ id, waiting, busy }: { id: string; waiting: boolean; b
 
 const TYPES = '.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus';
 /** The user's own files: chosen here, dropped here, or put in the flight's folder by hand. */
-export function AddOwn({
-  id,
-  kind,
-  children,
-}: {
-  id: string;
-  kind: 'own' | 'effects';
-  /** What is there already, when no other part of the page shows it. */
-  children?: ReactNode;
-}) {
+export function AddOwn({ id, kind }: { id: string; kind: 'own' | 'effects' }) {
   const onPc = useOnPc();
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
@@ -140,7 +131,11 @@ export function AddOwn({
     if (files?.length) add.mutate([...files]);
   };
   return (
-    <Panel icon="folder" title={kind === 'own' ? 'Your own music' : 'Your sounds'}>
+    <Panel
+      id={kind === 'own' ? 'your-music' : 'your-sounds'}
+      icon="folder"
+      title={kind === 'own' ? 'Your own music' : 'Your sounds'}
+    >
       <div
         className={`drop stack ${over ? 'over' : ''}`}
         onDragOver={(e) => {
@@ -198,7 +193,6 @@ export function AddOwn({
         {add.isSuccess ? 'Added to the list' : ''}
       </p>
       {(add.error ?? open.error) && <Trouble>{errorText(add.error ?? open.error)}</Trouble>}
-      {children}
     </Panel>
   );
 }

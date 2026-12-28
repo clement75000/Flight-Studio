@@ -11,7 +11,7 @@ import { tooShort } from './music';
 import { MusicList } from './MusicList';
 import { useDraft } from './draft';
 import { EffectList } from './EffectList';
-import { Added, Ideas, Placing } from './EffectsFrom';
+import { Ideas, Placing } from './EffectsFrom';
 import { Script } from './Script';
 import { Quotes, Speak, Write } from './ScriptFrom';
 import { Icon } from '../shared/Icon';
@@ -131,8 +131,10 @@ function Effected({ v, saved }: { v: FlightView; saved: EffectsView }) {
   const waiting = ours.some(
     (f) => !Object.hasOwn(left, f.name) && !list.some((e) => e.file === f.name),
   );
+  /** Nothing to show beside the ways to begin, so they take the page. */
+  const none = saved.files.length + list.length === 0;
   return (
-    <div className="two aside">
+    <div className={none ? 'stack' : 'two aside'}>
       <div className="stack">
         {saved.missing && (
           <Missing
@@ -140,14 +142,12 @@ function Effected({ v, saved }: { v: FlightView; saved: EffectsView }) {
             fix={saved.missing}
           />
         )}
-        <EffectList v={v} saved={saved} edit={edit} placing={busy && job?.kind === 'effects'} />
+        <EffectList {...{ v, saved, edit, busy }} placing={busy && job?.kind === 'effects'} />
       </div>
-      <aside className="cards">
+      <aside className={`cards ${none ? 'forms' : ''}`}>
+        <AddOwn id={v.id} kind="effects" />
         {ours.length > 0 && <Placing id={v.id} waiting={waiting} busy={busy} />}
-        <Ideas id={v.id} again={edit.value.list.length > 0} busy={busy} />
-        <AddOwn id={v.id} kind="effects">
-          <Added id={v.id} files={saved.files} busy={busy} />
-        </AddOwn>
+        <Ideas id={v.id} again={list.length > 0} busy={busy} />
       </aside>
     </div>
   );
