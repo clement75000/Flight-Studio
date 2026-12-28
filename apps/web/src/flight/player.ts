@@ -110,9 +110,9 @@ export function mixAt(
  * Plays the cut from the takes' preview copies, without rendering. Two video elements take turns:
  * the hidden one waits at the start of the next stretch, and runs already while the film dissolves into it. They
  * change places in the middle, so the preview lasts as long as the film. A title page has no footage: a clock
- * counts its time.
+ * counts its time. `volume` is how loud the footage is, from 0 to 1.
  */
-export function useCutPlayer(v: FlightView, cut: Cut): Player {
+export function useCutPlayer(v: FlightView, cut: Cut, volume = 1): Player {
   const { id, takes } = v;
   const placed = useMemo(() => layout(cut, cameraOf(takes)), [cut, takes]);
   const pieces = useMemo(() => piecesOf(placed), [placed]);
@@ -127,6 +127,10 @@ export function useCutPlayer(v: FlightView, cut: Cut): Player {
   useEffect(() => {
     live.current = { ...live.current, where, pieces, front };
   });
+
+  useEffect(() => {
+    for (const el of els.current) if (el) el.volume = volume;
+  }, [volume]);
 
   const cue = (n: 0 | 1, seg: string, at: number, rate: number) => {
     const v = els.current[n];

@@ -616,6 +616,7 @@ export class Studio {
     };
     const { story, cut } = await this.askCut(v, text, ways, step, talk);
     this.highlights.put(id, { story, music: true, cut });
+    await this.sound.ready(v, layout(cut, cameraOf(v.takes)), step);
   }
   renderHighlight(id: string, step: Step): Promise<void> {
     return this.highlights.render(id, (dir, cut) => this.engineCut(dir, cut), step);

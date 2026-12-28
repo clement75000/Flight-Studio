@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import {
   hasScreen,
@@ -9,6 +9,7 @@ import {
   removeClip,
   screenSeconds,
   shotsOf,
+  tuneAt,
   type Bookend,
   type Cut,
   type FlightView,
@@ -39,6 +40,7 @@ import { Still } from './Framed';
 import { useDrawnPages } from './pages';
 import { Seconds } from './Place';
 import { useCutPlayer } from './player';
+import { PreviewMusic, UNDER_MUSIC } from './PreviewMusic';
 import { FileKey } from './PostList';
 import { Screen } from './Screen';
 import { TextField } from './TextField';
@@ -86,7 +88,9 @@ export function HighlightPart({ v }: { v: FlightView }) {
 function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Highlight }) {
   const edit = useDraft<Highlight>(v.id, 'highlight', now);
   const { cut, music } = edit.value;
-  const p = useCutPlayer(v, cut);
+  const tune = music ? saved.tune : null;
+  const picture = useRef<HTMLDivElement>(null);
+  const p = useCutPlayer(v, cut, tune ? UNDER_MUSIC : 1);
   // The pages of the highlight, not those of the film.
   const own = { ...v, cut: now.cut, screens: saved.screens };
   useDrawnPages(own);
@@ -104,8 +108,9 @@ function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Hig
     <>
       {edit.error && <Trouble>Your last change is not saved. {errorText(edit.error)}</Trouble>}
       <p>{now.story}</p>
-      <div className="highlight-screen">
+      <div className="highlight-screen" ref={picture}>
         <Screen v={own} cut={cut} p={p} said="" />
+        {tune && <PreviewMusic id={v.id} tune={tune} p={p} />}
       </div>
       <div className="row">
         <Key
@@ -140,7 +145,13 @@ function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Hig
           : saved.current
             ? 'The video is up to date'
             : 'Something changed since the video was made'}
-        . This plays the previews{saved.music && music && ', without the music'}.
+        . This plays the previews
+        {tune
+          ? tuneAt(tune, 0, p.seconds, 0).repeats
+            ? ' with the music repeated. The video has it made to fit'
+            : ' with the music'
+          : saved.music && music && ', and the music once the video has been made'}
+        .
       </p>
       {make.error && <Trouble>{errorText(make.error)}</Trouble>}
       {(saved.problems.length > 0 || length) && (
@@ -187,7 +198,10 @@ function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Hig
         set={set}
         show={(id) => {
           const at = p.placed.find((x) => x.id === id);
-          if (at) p.show({ kind: 'film', at: at.from });
+          if (!at) return;
+          p.show({ kind: 'film', at: at.from });
+          // The clips are under the picture, which is often out of sight by then.
+          picture.current?.scrollIntoView({ block: 'nearest' });
         }}
       />
     </>
