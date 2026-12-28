@@ -14,6 +14,7 @@ export const NAMES: Record<ChatKind, string> = {
   shorts: 'Shorts',
   highlight: 'Highlight',
   charts: 'Charts',
+  opener: 'Opening',
 };
 /** Before a flight there is only the talk about its shot plan. */
 export const NEXT = 'next';

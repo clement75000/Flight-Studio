@@ -1,4 +1,4 @@
-import { statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, globSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { data, door } from './data.ts';
@@ -320,6 +320,38 @@ test('from the first start to the publish kit', async ({ page }) => {
   const at = Number(await page.getByLabel('Place in the film').inputValue());
   expect(at).toBeGreaterThan(1.7);
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
+
+  // The film opens on several shots and a map, and closes on a page: chosen with the first cut, shown before a render.
+  // The mock flight never lands, so it has no route until its recording says so.
+  const log = globSync(join(data, 'flights/*/logs/*.telemetry.jsonl'))[0]!;
+  const last = JSON.parse(readFileSync(log, 'utf8').trimEnd().split('\n').at(-1)!) as object;
+  appendFileSync(log, `${JSON.stringify({ ...last, lat: 38.8, lon: -9.1, onGround: true })}\n`);
+  await page.getByRole('button', { name: /^Opening/ }).click();
+  await page.getByRole('button', { name: 'Add an opening and an end screen' }).click();
+  const shots = page.getByRole('list', { name: 'Shots of the opening' }).getByRole('listitem');
+  await expect(shots).toHaveCount(2);
+  await expect(page.locator('.frame .strip')).toBeHidden();
+  await page.getByRole('button', { name: 'Show shot 2' }).click();
+  await shot(page, '06b-opening');
+  await page.getByLabel('Place in the film').fill('9');
+  await expect(page.locator('.frame .title-page')).toBeVisible();
+  await shot(page, '06c-map');
+  await page.getByRole('button', { name: 'Remove shot 1' }).click();
+  await expect(shots).toHaveCount(1);
+  await page.getByRole('button', { name: 'Use one plain shot' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Add an opening and an end screen' }),
+  ).toBeVisible();
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await expect(shots).toHaveCount(2);
+  await page.getByRole('button', { name: /^Rotation/ }).click();
+  await expect(page.locator('.frame .strip')).toBeVisible();
+  await expect(page.locator('.frame .strip i')).toHaveCount(3);
+  for (const bar of await page.locator('.frame .strip i').all()) await expect(bar).toBeVisible();
+  await shot(page, '06d-strip');
+  await page.getByRole('button', { name: /^Ending/ }).click();
+  await shot(page, '06e-end');
 
   // A note, as a new conversation. The answer changes nothing until it is accepted, one change at a time.
   await page.getByRole('button', { name: 'Earlier', exact: true }).click();

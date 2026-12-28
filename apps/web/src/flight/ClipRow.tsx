@@ -1,9 +1,17 @@
 import { useState } from 'react';
-import { clipSeconds, type Cut, type FlightView, type Problem } from '@flight-studio/core';
+import {
+  clipSeconds,
+  screenSeconds,
+  shotsOf,
+  type Cut,
+  type FlightView,
+  type Problem,
+} from '@flight-studio/core';
 import { clock, readClock } from '../shared/format';
 import { Key } from '../shared/ui';
 import { useEditor } from './editor';
 import type { Edits } from './edits';
+import { shotsIn } from './Ends';
 import { nameIn } from './names';
 import { clipOf } from './ruler';
 
@@ -25,6 +33,7 @@ export function ClipRow({
   const id = clipOf(cut, selected) ? selected : 'intro';
   const c = clipOf(cut, id) ?? cut.intro;
   const end = id === 'intro' || id === 'outro';
+  const many = end && shotsOf(cut, id).length > 0;
   const wrong = problems.some((x) => x.clip === (end ? null : id));
   return (
     <div className="clip-row" role="group" aria-label="The selected clip">
@@ -38,19 +47,32 @@ export function ClipRow({
         {!more && <strong>{nameIn(v, cut, id)}</strong>}
         <span className="quiet time">
           <span className="only-spoken">Lasts </span>
-          {clock(clipSeconds(c), true)}
+          {clock(many ? screenSeconds(cut, id) : clipSeconds(c), true)}
         </span>
+        {many && <span className="quiet">{shotsIn(cut, id)}</span>}
       </p>
-      <Edge
-        key={`in ${id}`}
-        name="Footage from"
-        label="Footage from"
-        value={c.in}
-        side="in"
-        id={id}
-        e={e}
-      />
-      <Edge key={`out ${id}`} name="Footage to" label="to" value={c.out} side="out" id={id} e={e} />
+      {!many && (
+        <Edge
+          key={`in ${id}`}
+          name="Footage from"
+          label="Footage from"
+          value={c.in}
+          side="in"
+          id={id}
+          e={e}
+        />
+      )}
+      {!many && (
+        <Edge
+          key={`out ${id}`}
+          name="Footage to"
+          label="to"
+          value={c.out}
+          side="out"
+          id={id}
+          e={e}
+        />
+      )}
       <Key
         icon="pen"
         aria-expanded={more}

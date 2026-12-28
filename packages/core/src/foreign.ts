@@ -1,9 +1,8 @@
 import { z } from 'zod';
+import { endingSchema, SEGMENT, shotsOf } from './bookends';
 import { edlSchema, withIds, type Cut } from './edl';
 import { filmSeconds, type CameraChanges } from './film';
 
-/** A take's or segment's name: part of file names, so never a path. */
-export const SEGMENT = /^[A-Za-z0-9][\w.-]{0,100}$/;
 export const MAX_CUT_BYTES = 2 << 20;
 const MAX_CLIPS = 1000;
 
@@ -64,6 +63,7 @@ const END: Known = {
   titleAt: [z.enum(['top', 'middle', 'bottom']), 'place of the title'],
   recap: [z.boolean(), 'list of phases'],
   drawn: [z.boolean(), 'mark that its title is in the picture'],
+  screen: [endingSchema, 'shots for a screen of its own'],
 };
 const TOP: Known = {
   logo: [z.boolean(), 'logo'],
@@ -239,6 +239,8 @@ export function segmentsOf(cut: Cut): Map<string, number> {
   const out = new Map<string, number>();
   for (const s of [
     ...parts(cut).map((c) => c['seg']),
+    ...shotsOf(cut, 'intro').map((s) => s.seg),
+    ...shotsOf(cut, 'outro').map((s) => s.seg),
     ...bedsOf(cut).map(([, b]) => b['seg']),
     cut['ambient'],
   ])
@@ -293,8 +295,8 @@ export function withoutMissing(
 export const isDrawn = (c: Loose): boolean => c['drawn'] === true;
 
 /**
- * The cut as the edit engine gets it. The engine doesn't know `drawn`: it would write the title again, and
- * keep only the longest shot of a sequence that has several. So it gets a blank title, and is told that the
+ * The cut as the edit engine gets it. An engine from before `drawn` would write the title again, and keep
+ * only the longest shot of a sequence that has several. So it gets a blank title, and is told that the
  * camera changes it finds there are none.
  */
 export function forEngine(cut: Cut, cameraChanges: (seg: string) => readonly number[]): Cut {

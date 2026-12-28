@@ -33,6 +33,7 @@ const COSTS: Partial<Record<JobKind, string>> = {
   effects: 'Sound effects',
   shorts: 'Shorts',
   highlight: 'Highlight',
+  opener: 'Opening',
   charts: 'Charts',
   publish: 'Publish kit',
   style: 'House style',
@@ -222,6 +223,7 @@ function Failure({ job, v }: { job: Job; v: FlightView }) {
       'voice',
       'shorts',
       'highlight',
+      'opener',
       'short',
       'charts',
     ].includes(job.kind) && !(footage && there);

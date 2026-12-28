@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { asFilmed, screenPieces, SHOT_JOIN } from './bookends';
 import type { Bookend, Clip, Cut } from './edl';
 
 /** When the camera changes in each take, in its seconds, as the edit engine found them. */
@@ -10,6 +11,11 @@ export interface Stretch {
   readonly to: number;
   readonly in: number;
   readonly out: number;
+  /** The take it is from. Empty on the title page of an opening, which is no footage. */
+  readonly seg: string;
+  /** How it begins: half the length of the dissolve, or of the dip to black, before it. */
+  readonly lead: number;
+  readonly black: boolean;
 }
 export interface Placed {
   readonly clip: Clip | Bookend;
@@ -90,9 +96,10 @@ export function layout(cut: Cut, camera: CameraChanges = {}): Placed[] {
     ...cut,
     cuts: z.record(z.string(), z.unknown()).catch({}).parse(cut['cuts']),
   });
-  const items = [{ ...cut.intro, id: 'intro' }, ...cut.clips, { ...cut.outro, id: 'outro' }];
+  const filmed = asFilmed(cut);
+  const items = [{ ...filmed.intro, id: 'intro' }, ...cut.clips, { ...filmed.outro, id: 'outro' }];
   const drawn = new Set(
-    [cut.intro, cut.outro].filter((c) => c['drawn'] === true).map((c) => c.seg),
+    [filmed.intro, filmed.outro].filter((c) => c['drawn'] === true).map((c) => c.seg),
   );
   const changesOf = (seg: string): number[] => {
     if (drawn.has(seg)) return [];
@@ -121,17 +128,25 @@ export function layout(cut: Cut, camera: CameraChanges = {}): Placed[] {
   });
 
   // Whole frames, as the engine counts them.
-  const planned: { shot: Shot; in: number; out: number; n: number; join: number; at: number }[] =
-    [];
+  const planned: {
+    shot: Shot;
+    in: number;
+    out: number;
+    n: number;
+    join: number;
+    black: boolean;
+    at: number;
+  }[] = [];
   for (const shot of shots) {
     const prev = planned.at(-1);
     let start = Math.max(0, Math.round(shot.in * FPS) / FPS - 0.008);
     let n = Math.max(1, Math.floor(((shot.out - start) / shot.speed) * FPS + 0.01));
     const out = start + (n * shot.speed) / FPS;
     let join = 0;
+    let black = false;
     if (prev) {
       const was = prev.shot;
-      const black = was.end || shot.end || was.phase !== shot.phase;
+      black = was.end || shot.end || was.phase !== shot.phase;
       const want = Math.round((black ? rules.phaseTransition : rules.transition) * FPS);
       join = Math.max(1, Math.min(want, Math.floor(0.4 * Math.min(prev.n, n))));
       // One that goes straight on starts earlier by the dissolve, so nothing is lost and none is seen.
@@ -147,7 +162,7 @@ export function layout(cut: Cut, camera: CameraChanges = {}): Placed[] {
         n += join;
       }
     }
-    planned.push({ shot, in: start, out, n, join, at: prev ? prev.at + prev.n - join : 0 });
+    planned.push({ shot, in: start, out, n, join, black, at: prev ? prev.at + prev.n - join : 0 });
   }
 
   const parts = planned.map((p, i) => {
@@ -155,6 +170,9 @@ export function layout(cut: Cut, camera: CameraChanges = {}): Placed[] {
     const tail = (planned[i + 1]?.join ?? 0) / 2 / FPS;
     return {
       item: p.shot.item,
+      seg: p.shot.seg,
+      lead: head,
+      black: p.black,
       from: p.at / FPS + head,
       to: (p.at + p.n) / FPS - tail,
       in: p.in + head * p.shot.speed,
@@ -162,11 +180,32 @@ export function layout(cut: Cut, camera: CameraChanges = {}): Placed[] {
     };
   });
   let at = 0;
-  return items.map((clip, i) => {
-    const own = parts.filter((p) => p.item === i).map(({ item: _item, ...p }): Stretch => p);
+  return items.map(({ id }, i) => {
+    const plain = parts.filter((p) => p.item === i).map(({ item: _item, ...p }): Stretch => p);
+    const own =
+      id === 'intro' || id === 'outro' ? plain.flatMap((p) => inScreen(cut, id, p)) : plain;
+    const clip =
+      id === 'intro' || id === 'outro' ? { ...cut[id], id } : (cut.clips[i - 1] ?? cut.intro);
     const from = own[0]?.from ?? at;
     at = own.at(-1)?.to ?? at;
-    return { clip, id: clip.id, from, to: at, parts: own };
+    return { clip, id, from, to: at, parts: own };
+  });
+}
+
+/** The shots of an opening or an end screen, where the finished segment lies on the film. */
+function inScreen(cut: Cut, end: 'intro' | 'outro', whole: Stretch): Stretch[] {
+  const pieces = screenPieces(cut, end);
+  if (!pieces.length) return [whole];
+  return pieces.flatMap((p, i): Stretch[] => {
+    const [a, b] = [Math.max(p.from, whole.in), Math.min(p.to, whole.out)];
+    if (b <= a) return [];
+    return [
+      {
+        ...{ seg: p.seg, from: whole.from + a - whole.in, to: whole.from + b - whole.in },
+        ...{ in: p.in + a - p.from, out: p.in + b - p.from },
+        ...(i ? { lead: SHOT_JOIN / 2, black: false } : { lead: whole.lead, black: whole.black }),
+      },
+    ];
   });
 }
 
@@ -175,7 +214,7 @@ export const filmSeconds = (cut: Cut, camera: CameraChanges = {}): number =>
   layout(cut, camera).at(-1)?.to ?? 0;
 
 /** The part of a clip on the screen at a moment of the film. */
-const partAt = (p: Placed, film: number): Stretch | undefined =>
+export const partAt = (p: Placed, film: number): Stretch | undefined =>
   p.parts.find((x) => film < x.to) ?? p.parts.at(-1);
 /** The moment of the take a clip shows at a moment of the film. */
 export function takeTime(p: Placed, film: number): number {
@@ -183,4 +222,9 @@ export function takeTime(p: Placed, film: number): number {
   if (!part) return p.clip.in;
   const speed = (part.out - part.in) / Math.max(1e-6, part.to - part.from);
   return part.in + (film - part.from) * speed;
+}
+/** The footage on the screen at a moment of the film. Null while a title page or nothing is. */
+export function shownAt(p: Placed, film: number): { seg: string; at: number } | null {
+  const seg = partAt(p, film)?.seg;
+  return seg ? { seg, at: takeTime(p, film) } : null;
 }

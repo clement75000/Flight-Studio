@@ -48,6 +48,8 @@ export function whatNow(job: Pick<Job, 'kind'>, v: Pick<FlightView, 'cut'>): str
     return 'You can try again on the Sound page.';
   if (['shorts', 'highlight', 'short'].includes(job.kind))
     return 'You can try again on the Shorts page.';
+  if (job.kind === 'opener')
+    return 'Your cut is as it was. You can try again under Edit clip, with the opening chosen.';
   if (job.kind === 'charts')
     return 'You can try again, or add charts yourself, on the Charts page.';
   return job.kind === 'note' ? 'Your cut is as it was. You can ask again in Claude’s panel.' : '';

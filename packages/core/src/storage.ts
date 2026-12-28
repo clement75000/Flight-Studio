@@ -40,7 +40,7 @@ export function kindOfFile(path: string): SizeKind {
   if (LEFTOVER.test(path) || PART.test(path)) return 'editing';
   if (/^(video|studio\/source)\//.test(path)) return 'recordings';
   if (
-    /^(segments|edit|studio\/takes|studio\/sheets|studio\/music)\/|^studio\/picture\.mp4$/.test(
+    /^(segments|edit|studio\/takes|studio\/sheets|studio\/music|studio\/bookends)\/|^studio\/picture\.mp4$/.test(
       path,
     )
   )
@@ -52,7 +52,7 @@ export function kindOfFile(path: string): SizeKind {
 export const AGAIN = ['copies', 'previews', 'sheets', 'work', 'leftovers'] as const;
 export type Again = (typeof AGAIN)[number];
 const LEFTOVER =
-  /^studio\/((preview|render)\.mp4|cover\.part\.jpg|mix(-voice|-words)?\.mp4(\.(mix|vox|silence)\.wav|\.(effects|cues|captions)\.json)?|short-render\.mp4|[\w.-]+\.join\.mkv)$/;
+  /^studio\/((preview|render)\.mp4|cover\.part\.jpg|mix(-voice|-words)?\.mp4(\.(mix|vox|silence)\.wav|\.(effects|cues|captions)\.json)?|short-render\.mp4|[\w.-]+\.join\.mkv|bookends\/segments\/[\w.-]+\.mp4)$|^segments\/_(opener|outro)\.(game\.)?mp4(\.cuts\.json)?$/;
 const PART = /^(studio\/source\/[\w.-]+|video\/[\w.-]+\/(game|game-fixed|app)\.\w+)\.part$/;
 /** The contact sheets of a cut. No take's name can start like this. */
 export const FILM_SHEET = '_film-';
@@ -71,6 +71,7 @@ export const preparedMarks = (take: string): string[] => [
  */
 export function madeAgain(path: string, takes: ReadonlySet<string>): Again | null {
   const [, dir = '', name = ''] = /^(.*)\/([^/]+)$/.exec(path) ?? [];
+  if (LEFTOVER.test(path)) return 'leftovers';
   const of = (endings: readonly string[]) =>
     endings.some((e) => name.endsWith(e) && takes.has(name.slice(0, -e.length)));
   switch (dir) {
@@ -93,11 +94,14 @@ export function madeAgain(path: string, takes: ReadonlySet<string>): Again | nul
       )
         ? 'work'
         : null;
+    case 'studio/bookends/package/bookends':
+      // The moving pages, as the skill's `bookends.mjs` names them. The pictures of them stay: they are small.
+      return /^(title|outro)\.mov(\.key|\.txt|\.part\d\.mov)?$/.test(name) ? 'work' : null;
     case 'studio/music':
       return name === 'music.wav' ? 'work' : null;
     case 'studio':
       // The film before its music: the next render makes it again.
-      return name === 'picture.mp4' ? 'work' : LEFTOVER.test(path) ? 'leftovers' : null;
+      return name === 'picture.mp4' ? 'work' : null;
     default:
       return PART.test(path) ? 'leftovers' : null;
   }

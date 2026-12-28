@@ -126,6 +126,7 @@ export type JobKind =
   | 'effects'
   | 'shorts'
   | 'highlight'
+  | 'opener'
   | 'short'
   | 'voice'
   | 'setup-ffmpeg'
@@ -210,6 +211,10 @@ export interface FlightView extends FlightSummary {
   readonly best: readonly BestTake[];
   readonly story: string;
   readonly cut: Cut | null;
+  /** Pictures of the title page and of the end screen, as the film will show them. Null when they are not made. */
+  readonly screens: { readonly title: string | null; readonly end: string | null };
+  /** Whether Claude can choose shots for an opening on a map; else why not, in words. */
+  readonly noOpener: string;
   readonly revision: string;
   readonly proposal: Proposal | null;
   readonly critique: Critique | null;

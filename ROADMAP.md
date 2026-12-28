@@ -84,6 +84,7 @@ autopilot was read correctly on the FlyByWire A32NX.
 - [x] Learns from the changes you accept, reject and make yourself
 - [x] Formats you can use again, such as "airline route" or "scenic hop"
 - [x] One button from landing to finished film
+- [x] An opening on a map and an end screen, and a preview that looks like the film
 
 **Done when** the first cut of a new flight needs clearly fewer notes than the same flight cut without your style.
 

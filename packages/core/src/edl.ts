@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LEAST_SHOT, shotsOf } from './bookends';
 
 const noteSchema = z.looseObject({ at: z.number(), text: z.string(), for: z.number().optional() });
 
@@ -166,6 +167,12 @@ export interface Problem {
   readonly take?: string;
 }
 
+/** The parts of the flight a film goes through, as the strip at the top of the picture counts them. */
+export function phasesOf(cut: Cut): string[] {
+  const named = z.array(z.string()).safeParse(cut['phases']);
+  return named.success ? named.data : [...new Set(cut.clips.flatMap((c) => c.phase || []))];
+}
+
 const isTaxi = (c: Clip, phase: string | undefined) =>
   c['taxi'] === true || /taxi/i.test(phase ?? '');
 
@@ -193,8 +200,19 @@ export function checkCut(
       });
     if (clipSeconds(c) < MIN_CLIP) out.push({ clip, text: `${name}: it is shorter than a second` });
   };
-  range({ ...cut.intro, speed: 1 }, null, 'Intro');
-  range({ ...cut.outro, speed: 1 }, null, 'Outro');
+  for (const [key, name] of [
+    ['intro', 'Intro'],
+    ['outro', 'Outro'],
+  ] as const) {
+    const shots = shotsOf(cut, key);
+    // One plain shot. Else it only stands in for the others, and the film doesn't show it.
+    if (!shots.length) range({ ...cut[key], speed: 1 }, null, name);
+    shots.forEach((s, i) => {
+      range(s, null, `${name}, shot ${i + 1}`);
+      if (s.out - s.in >= MIN_CLIP && s.out - s.in < LEAST_SHOT)
+        out.push({ clip: null, text: `${name}, shot ${i + 1}: it is too short for its dissolves` });
+    });
+  }
   if (cut.clips.length === 0)
     out.push({ clip: null, text: 'The cut has no clips between the intro and the outro' });
   let phase: string | undefined;
@@ -205,9 +223,12 @@ export function checkCut(
       out.push({ clip: c.id, text: 'Only taxi may be sped up. Cut the dead time out instead' });
   }
   const dropped = new Set(cut.dropShots ?? []);
+  const ends = (['intro', 'outro'] as const)
+    .filter((key) => !shotsOf(cut, key).length)
+    .map((key) => cut[key]);
   for (const b of best) {
     if (dropped.has(b.id)) continue;
-    const parts = [cut.intro, ...cut.clips, cut.outro].filter(
+    const parts = [...ends, ...cut.clips].filter(
       (c) => c.seg === b.seg && Math.min(c.out, b.t1) > Math.max(c.in, b.t0),
     );
     const fast = parts.some((c) => ((c as Partial<Clip>).speed ?? 1) !== 1);

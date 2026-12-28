@@ -5,6 +5,7 @@ import {
   filmSeconds,
   layout,
   mayPropose,
+  shotsOf,
   movesFor,
   MUSIC_STYLES,
   type Abilities,
@@ -15,6 +16,7 @@ import {
   type Choice,
   type Cut,
   type FlightView,
+  type Route,
   type Format,
   type Move,
   type Phase,
@@ -131,12 +133,44 @@ const wants = ({ style, format, brief }: Wishes): string =>
     .filter(Boolean)
     .join('');
 
+/** What the opening and the end screen need. Without a `route` there is no map, so no opening either. */
+export function screensText(route: Route | null): string {
+  const way = route
+    ? `"opening": 4 or 5 of the most spectacular exteriors of the whole flight, 2.5 to 4 s each, 12 to 17 s together. The most striking one first. Each shows something else (a flyby, the aircraft from above, a low pass, the runway, the light), with movement, and with the whole aircraft in the picture. They may come from anywhere in the flight, and the film may show the same footage again. After them comes a page with the intro's title and sub over a map, on which the aircraft flies the route${route.from.code && route.to.code ? ` from ${route.from.code} to ${route.to.code}` : ''}. So the title is the departure and the destination as "Madeira – Tenerife", at most 40 letters, and the sub is two to four short facts of the flight with " · " between them.`
+    : `"opening": an empty list. The route of this flight is not known, so it has no map.`;
+  return `The film opens and closes on screens that the studio makes from shots you choose.
+${way}
+"ending": 1 to 3 calm exteriors of 5 to 9 s, 12 to 18 s together, the last one the calmest. They play in a frame, with the outro's title and sub beside it.
+Every one of these shots stays within one camera: no CAMERA CHANGE between "in" and "out", and at least 0.2 s away from one. No menu, no cursor, no frozen picture. "intro" and "outro" are still one strong shot each: they are shown only where the screens can't be made. A LOCKED shot needs a clip of its own: neither the screens nor the intro and the outro count for it.`;
+}
+
+/** Only the two screens, for a cut that has none or whose shots the pilot wants replaced. */
+export function openerPrompt(
+  words: string,
+  route: Route | null,
+  { facts, cut, camera, style, brief, format, sheets }: Around,
+): string {
+  const had = [...shotsOf(cut, 'intro'), ...shotsOf(cut, 'outro')];
+  return `You are the editor of a flight film made in Microsoft Flight Simulator. The film is cut. Choose the shots for its opening and its end screen. Nothing else of the cut changes, and its titles stay.
+
+${words ? `THE PILOT ASKS: ${JSON.stringify(words)}\n\n` : ''}${had.length ? `THE SHOTS THERE ARE NOW, which the pilot wants replaced: ${JSON.stringify(had)}\n\n` : ''}${wants({ style, brief, format })}${sheetsText(sheets)}
+${screensText(route)}
+
+${facts}
+
+${cutText(cut, camera)}
+
+"say": one or two plain sentences for the pilot about what you chose.`;
+}
+
 export function firstCutPrompt(
   facts: string,
   sheets: readonly { seg: string; files: readonly string[]; every: number }[],
   wish: string,
   wishes: Wishes = {},
   charts: readonly ChartKind[] = [],
+  /** The opening and the end screen; null when this PC can't make them. */
+  screens: { readonly route: Route | null } | null = null,
 ): string {
   return `You are the editor of a flight film made in Microsoft Flight Simulator. The pilot has landed and wants to watch a first cut they would be proud of.
 
@@ -144,7 +178,7 @@ First look at every contact sheet with Read: ${sheets.flatMap((s) => s.files).jo
 
 Then find the story: a question at the start, something at stake, a payoff. Choose moments that serve it and leave out the rest. A short flight makes 2 to 5 minutes, a long one up to 15${wishes.format ? ', unless the format below says another length' : ''}.
 ${wish ? `\nThe pilot asks: ${wish}\n` : ''}
-${wants(wishes)}${RULES}${charts.length ? `\n12. The studio lays charts of the flight over the dimmed picture, 8 s each: ${charts.map((k) => CHART_NAMES[k]).join(', ')}. Leave each a calm clip of 9 to 12 s without a title or sub, from one camera, in its part: airport and departure charts in Taxi (or Climb), the arrival route in Descent, the approach chart in Approach, the arrival airport in Taxi in. Give those parts a phase.` : ''}
+${wants(wishes)}${RULES}${charts.length ? `\n12. The studio lays charts of the flight over the dimmed picture, 8 s each: ${charts.map((k) => CHART_NAMES[k]).join(', ')}. Leave each a calm clip of 9 to 12 s without a title or sub, from one camera, in its part: airport and departure charts in Taxi (or Climb), the arrival route in Descent, the approach chart in Approach, the arrival airport in Taxi in. Give those parts a phase.` : ''}${screens ? `\n\n${screensText(screens.route)}` : ''}
 
 ${facts}
 
@@ -160,13 +194,30 @@ const cutText = (cut: Cut, camera: CameraChanges): string => {
     const { id: _id, ...rest } = c;
     return `${id} [film ${at.get(id)?.from.toFixed(0) ?? '?'}-${at.get(id)?.to.toFixed(0) ?? '?'} s] ${JSON.stringify(rest)}`;
   };
+  const end = (id: 'intro' | 'outro') => {
+    const shots = shotsOf(cut, id);
+    if (!shots.length) return row(id, cut[id]);
+    const { title, sub } = cut[id];
+    const then =
+      id === 'intro'
+        ? 'After the shots, 8 s: a page with title and sub over a map, on which the aircraft flies the route.'
+        : 'The shots play in a frame, with title and sub written beside it.';
+    return `${row(id, { title, sub, shots })} ${then}`;
+  };
   return [
     `THE CUT (${filmSeconds(cut, camera).toFixed(0)} s)`,
-    row('intro', cut.intro),
+    end('intro'),
     ...cut.clips.map((c) => row(c.id, c)),
-    row('outro', cut.outro),
+    end('outro'),
   ].join('\n');
 };
+
+const endsText = (cut: Cut): string =>
+  `The intro and outro can be changed too, by the ids "intro" and "outro" (in, out, title, sub, within their own take), but not moved or removed.${
+    shotsOf(cut, 'intro').length || shotsOf(cut, 'outro').length
+      ? ' One that has "shots" has no in and out: give all of its "shots" again, each within one camera, to change them.'
+      : ' They are one shot each: leave out "shots".'
+  }`;
 
 /** What a request about a cut comes with. */
 export interface Around {
@@ -189,7 +240,7 @@ export function notePrompt(
 THE NOTE: ${JSON.stringify(note)}
 
 ${wants({ style, format, brief })}${sheetsText(sheets)}
-Name clips by their id (c1, c2…). "after": null puts a clip right after the intro. The intro and outro can be changed too, by the ids "intro" and "outro" (in, out, title, sub, within their own take), but not moved or removed. If the note can't be done with this footage, propose nothing and say why.
+Name clips by their id (c1, c2…). "after": null puts a clip right after the intro. ${endsText(cut)} If the note can't be done with this footage, propose nothing and say why.
 
 ${allowedText(allowed)}
 
@@ -213,7 +264,7 @@ export function criticPrompt(
 
 ${look}${sheetsText(sheets)}"clip" is the clip a finding is about, or null for the whole film. "fix" says in one short sentence what would mend it. "ops" are the changes to the cut that do exactly that: the pilot accepts or rejects each one on its own, so the smallest set, each making sense alone, with "why" saying what it gives the viewer. Leave "ops" empty when no change to this cut can mend it. Never propose the same change twice.
 
-Name clips by their id (c1, c2…). "after": null puts a clip right after the intro. The intro and outro can be changed too, by the ids "intro" and "outro", but not moved or removed.
+Name clips by their id (c1, c2…). "after": null puts a clip right after the intro. ${endsText(cut)}
 
 ${wants({ style, format, brief })}${RULES}
 
@@ -497,15 +548,17 @@ const partsText = (parts: readonly Check[], asks: boolean): string => {
     .filter(Boolean)
     .join('\n');
 };
-const PROPOSE = `"say" is your answer to the pilot, in Markdown when it helps. "ops" are changes to the cut below, only when the pilot asks for one; otherwise leave it empty. The pilot accepts or rejects each change on its own, so make the smallest set that does what they ask, each making sense alone, and "why" says what it gives them. Never say a change is made: it is proposed.
+const propose = (
+  cut: Cut,
+): string => `"say" is your answer to the pilot, in Markdown when it helps. "ops" are changes to the cut below, only when the pilot asks for one; otherwise leave it empty. The pilot accepts or rejects each change on its own, so make the smallest set that does what they ask, each making sense alone, and "why" says what it gives them. Never say a change is made: it is proposed.
 
-Name clips by their id (c1, c2…). "after": null puts a clip right after the intro. The intro and outro can be changed too, by the ids "intro" and "outro", but not moved or removed.
+Name clips by their id (c1, c2…). "after": null puts a clip right after the intro. ${endsText(cut)}
 
 ${RULES}`;
 const NO_PROPOSE =
   'You can’t change the film or the publish kit from here. When a change to the film is wanted, write the note the pilot can send to the editor in the cutting room.';
 const how = (kind: ChatKind, cut: Cut | null, allowed: Allowed) =>
-  [mayPropose(kind) && cut ? PROPOSE : `${REPLY}\n${NO_PROPOSE}`, allowedText(allowed)].join(
+  [mayPropose(kind) && cut ? propose(cut) : `${REPLY}\n${NO_PROPOSE}`, allowedText(allowed)].join(
     '\n\n',
   );
 const sheetsText = (sheets: readonly string[]) =>

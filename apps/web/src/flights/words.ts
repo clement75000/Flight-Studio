@@ -13,6 +13,7 @@ export const FAILED: Partial<Record<JobKind, string>> = {
   style: 'No house style was suggested',
   shorts: 'The Shorts were not suggested',
   highlight: 'The highlight was not suggested',
+  opener: 'No shots were chosen for the opening',
   short: 'The video was not made',
   effects: 'No sounds were suggested',
   narrate: 'No narration was written',

@@ -49,12 +49,22 @@ describe('what may be removed', () => {
       'studio/01-take.join.mkv': 'leftovers',
       'studio/source/my-flight.mp4.part': 'leftovers',
       'video/01-take/game.mkv.part': 'leftovers',
+      'segments/_opener.mp4': 'leftovers',
+      'segments/_outro.game.mp4': 'leftovers',
+      'studio/bookends/segments/take-1.game.mp4': 'leftovers',
+      'studio/bookends/package/bookends/title.mov': 'work',
+      'studio/bookends/package/bookends/outro.mov': 'work',
     };
     for (const [path, kind] of Object.entries(again))
       expect(madeAgain(path, takes), path).toBe(kind);
   });
   it('leaves everything else alone', () => {
     for (const path of [
+      // An opening made with the skill is the user's own.
+      'segments/opener.mp4',
+      'segments/outro.game.mp4',
+      'package/bookends/title.mov',
+      'studio/bookends/title.png',
       'video/01-take/game.mkv',
       'video/01-take/game-fixed.mkv',
       'video/01-take/game.wav',
