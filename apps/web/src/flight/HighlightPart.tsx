@@ -1,22 +1,14 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router';
 import {
-  hasScreen,
   highlightLength,
-  moveBy,
-  patchClip,
-  removeClip,
-  screenSeconds,
-  shotsOf,
   tuneAt,
-  type Bookend,
   type Cut,
   type FlightView,
   type Highlight,
   type HighlightView,
   type Job,
-  type ShotRange,
 } from '@flight-studio/core';
 import {
   blocks,
@@ -35,15 +27,12 @@ import { clock, size } from '../shared/format';
 import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
 import { Usual } from '../usage/Usual';
 import { useDraft } from './draft';
-import { shotsIn } from './Ends';
-import { Still } from './Framed';
+import { HighlightClips } from './HighlightClips';
 import { useDrawnPages } from './pages';
-import { Seconds } from './Place';
 import { useCutPlayer } from './player';
 import { PreviewMusic, UNDER_MUSIC } from './PreviewMusic';
 import { FileKey } from './PostList';
 import { Screen } from './Screen';
-import { TextField } from './TextField';
 import { Words } from './Words';
 import { Icon } from '../shared/Icon';
 
@@ -66,30 +55,19 @@ export function HighlightPart({ v }: { v: FlightView }) {
         </Link>
       </div>
     );
-  return (
-    <div className="two aside">
-      <section className="stack" aria-labelledby="highlight">
-        <h2 id="highlight">Highlight of this flight</h2>
-        {data.highlight ? (
-          <Made key={`${v.id} ${data.highlight.story}`} v={v} saved={data} now={data.highlight} />
-        ) : (
-          <p className="quiet">
-            None yet: the flight in one or two minutes, for where nobody watches the whole film.
-          </p>
-        )}
-      </section>
-      <aside className="cards">
-        <Ask v={v} again={data.highlight !== null} />
-      </aside>
-    </div>
-  );
+  if (!data.highlight)
+    return (
+      <div className="narrow">
+        <Ask v={v} again={false} />
+      </div>
+    );
+  return <Made key={`${v.id} ${data.highlight.story}`} v={v} saved={data} now={data.highlight} />;
 }
 
 function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Highlight }) {
   const edit = useDraft<Highlight>(v.id, 'highlight', now);
   const { cut, music } = edit.value;
   const tune = music ? saved.tune : null;
-  const picture = useRef<HTMLDivElement>(null);
   const p = useCutPlayer(v, cut, tune ? UNDER_MUSIC : 1);
   // The pages of the highlight, not those of the film.
   const own = { ...v, cut: now.cut, screens: saved.screens };
@@ -105,299 +83,117 @@ function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Hig
   };
   const length = highlightLength(cut, v);
   return (
-    <>
-      {edit.error && <Trouble>Your last change is not saved. {errorText(edit.error)}</Trouble>}
-      <p>{now.story}</p>
-      <div className="highlight-screen" ref={picture}>
-        <Screen v={own} cut={cut} p={p} said="" />
-        {tune && <PreviewMusic id={v.id} tune={tune} p={p} />}
-      </div>
-      <div className="row">
-        <Key
-          icon={p.playing ? 'pause' : 'play'}
-          onClick={() => {
-            if (p.playing) p.pause();
-            else p.play();
-          }}
-        >
-          {p.playing ? 'Pause' : 'Play'}
-        </Key>
-        <span className="grow time">
-          {clock(p.where.at)} of {clock(p.seconds)}
-        </span>
-        {!saved.current && (
-          <Key
-            icon="film"
-            look="main"
-            disabled={busy || saved.problems.length > 0}
-            onClick={() => {
-              make.mutate();
-            }}
-          >
-            {saved.file ? 'Make the video again' : 'Make the video'}
-          </Key>
-        )}
-        {saved.file && <FileKey id={v.id} path={saved.file} at={saved.at} name="the highlight" />}
-      </div>
-      <p className="quiet">
-        {saved.file === null
-          ? 'Not made yet'
-          : saved.current
-            ? 'The video is up to date'
-            : 'Something changed since the video was made'}
-        . This plays the previews
-        {tune
-          ? tuneAt(tune, 0, p.seconds, 0).repeats
-            ? ' with the music repeated. The video has it made to fit'
-            : ' with the music'
-          : saved.music && music && ', and the music once the video has been made'}
-        .
-      </p>
-      {make.error && <Trouble>{errorText(make.error)}</Trouble>}
-      {(saved.problems.length > 0 || length) && (
-        <Trouble>
-          <strong>
-            {saved.problems.length ? 'It can’t be made like this' : 'It could be stronger'}
-          </strong>
-          <ul>
-            {saved.problems.map((x) => (
-              <li key={x.text}>{x.text}.</li>
-            ))}
-            {length && <li>{length}</li>}
-          </ul>
-        </Trouble>
-      )}
-      {saved.file && (
-        <details>
-          <summary>The finished video, {size(saved.bytes)}</summary>
-          <video
-            className="screen"
-            controls
-            preload="metadata"
-            aria-label="The highlight"
-            src={media(v.id, saved.file, Math.round(saved.at))}
-          />
-          {saved.credit && <Words words={[saved.credit]} />}
-        </details>
-      )}
-      {saved.music && (
-        <label className="tick">
-          <input
-            type="checkbox"
-            checked={music}
-            onChange={(e) => {
-              edit.change({ music: e.target.checked });
-            }}
-          />
-          <span>With the music of the film</span>
-        </label>
-      )}
-      <Clips
-        v={v}
-        cut={cut}
-        set={set}
-        show={(id) => {
-          const at = p.placed.find((x) => x.id === id);
-          if (!at) return;
-          p.show({ kind: 'film', at: at.from });
-          // The clips are under the picture, which is often out of sight by then.
-          picture.current?.scrollIntoView({ block: 'nearest' });
-        }}
-      />
-    </>
-  );
-}
-
-function Clips({
-  v,
-  cut,
-  set,
-  show,
-}: {
-  v: FlightView;
-  cut: Cut;
-  set: (to: Cut) => void;
-  show: (id: string) => void;
-}) {
-  const end = (which: 'intro' | 'outro', to: Partial<Bookend>) => {
-    set({ ...cut, [which]: { ...cut[which], ...to } });
-  };
-  /** What there is to say of an opening or an ending with several shots and a page. */
-  const screen = (which: 'intro' | 'outro') =>
-    hasScreen(cut[which], which)
-      ? {
-          screen: {
-            says: shotsIn(cut, which),
-            seconds: screenSeconds(cut, which),
-            first: shotsOf(cut, which)[0],
-            plain: () => {
-              const { screen: _screen, ...plain } = cut[which];
-              set({ ...cut, [which]: plain });
-            },
-          },
-        }
-      : {};
-  return (
-    <ol className="stack" aria-label="Clips of the highlight">
-      <Clip
-        v={v}
-        name="Opening"
-        c={cut.intro}
-        needed
-        {...screen('intro')}
-        show={() => {
-          show('intro');
-        }}
-        set={(to) => {
-          end('intro', to);
-        }}
-      />
-      {cut.clips.map((c, i) => (
-        <Clip
-          key={c.id}
-          v={v}
-          name={`Clip ${i + 1}`}
-          c={c}
-          show={() => {
-            show(c.id);
-          }}
-          set={(to) => {
-            set(patchClip(cut, c.id, to));
-          }}
-        >
-          {i > 0 && (
+    <div className="highlight">
+      <section className="highlight-main" aria-label="Highlight of this flight">
+        <div className="highlight-player">
+          <div className="highlight-screen">
+            <Screen v={own} cut={cut} p={p} said="" />
+          </div>
+          <div className="row">
             <Key
-              look="quiet"
-              aria-label={`Move clip ${i + 1} earlier`}
+              icon={p.playing ? 'pause' : 'play'}
               onClick={() => {
-                set(moveBy(cut, c.id, -1));
+                if (p.playing) p.pause();
+                else p.play();
               }}
             >
-              Earlier
+              {p.playing ? 'Pause' : 'Play'}
             </Key>
-          )}
-          {cut.clips.length > 1 && (
-            <Key
-              look="quiet"
-              aria-label={`Leave out clip ${i + 1}`}
-              onClick={() => {
-                set(removeClip(cut, c.id));
-              }}
-            >
-              Leave out
-            </Key>
-          )}
-        </Clip>
-      ))}
-      <Clip
-        v={v}
-        name="Ending"
-        c={cut.outro}
-        needed
-        {...screen('outro')}
-        show={() => {
-          show('outro');
-        }}
-        set={(to) => {
-          end('outro', to);
-        }}
-      />
-    </ol>
-  );
-}
-
-function Clip({
-  v,
-  name,
-  c,
-  needed = false,
-  screen,
-  set,
-  show,
-  children,
-}: {
-  v: FlightView;
-  name: string;
-  c: {
-    seg: string;
-    in: number;
-    out: number;
-    title?: string | undefined;
-    sub?: string | undefined;
-    why?: string | undefined;
-  };
-  /** It can't be without a title. */
-  needed?: boolean;
-  /** It has several shots and a page, in place of one shot. */
-  screen?: { says: string; seconds: number; first: ShotRange | undefined; plain: () => void };
-  set: (to: { in?: number; out?: number; title?: string; sub?: string }) => void;
-  show: () => void;
-  children?: React.ReactNode;
-}) {
-  const still = screen?.first ?? c;
-  return (
-    <li className="panel highlight-clip">
-      <div className="frame-pick">
-        <Still id={v.id} seg={still.seg} at={(still.in + still.out) / 2} />
-      </div>
-      <div className="stack">
-        <div className="row">
-          <h3 className="grow">
-            {name}{' '}
-            <span className="quiet time">{clock(screen?.seconds ?? c.out - c.in, true)}</span>
-          </h3>
-          <Key look="quiet" aria-label={`Show ${name.toLowerCase()}`} onClick={show}>
-            Show
-          </Key>
-          {children}
+            <span className="time">
+              {clock(p.where.at)} of {clock(p.seconds)}
+            </span>
+          </div>
         </div>
-        {c.why && <p>{c.why}</p>}
-        {screen && <p>{screen.says}.</p>}
-        <Fold as="h4" title={screen ? 'Title' : 'Title and times'} says={c.title || 'No title'}>
-          <TextField
-            label={screen ? 'Title' : 'Title on the picture'}
-            value={c.title ?? ''}
-            max={80}
-            needed={needed}
-            set={(title) => {
-              set({ title });
-            }}
-          />
-          {screen ? (
-            <>
-              <TextField
-                label="Line under it"
-                value={c.sub ?? ''}
-                max={120}
-                set={(sub) => {
-                  set({ sub });
+        {tune && <PreviewMusic id={v.id} tune={tune} p={p} />}
+        {edit.error && <Trouble>Your last change is not saved. {errorText(edit.error)}</Trouble>}
+        {(!saved.current || saved.file) && (
+          <div className="row">
+            {!saved.current && (
+              <Key
+                icon="film"
+                look="main"
+                disabled={busy || saved.problems.length > 0}
+                onClick={() => {
+                  make.mutate();
                 }}
-              />
-              <Key onClick={screen.plain}>Use one plain shot</Key>
-            </>
-          ) : (
-            <div className="script-place">
-              <Seconds
-                label="Starts at, in seconds"
-                value={c.in}
-                max={Math.max(0, c.out - 1)}
-                set={(s) => {
-                  set({ in: s ?? 0 });
-                }}
-              />
-              <Seconds
-                label="Ends at, in seconds"
-                value={c.out}
-                max={v.takes.find((t) => t.seg === c.seg)?.seconds ?? c.out}
-                set={(s) => {
-                  if (s !== null) set({ out: s });
-                }}
-              />
-            </div>
-          )}
-        </Fold>
-      </div>
-    </li>
+              >
+                {saved.file ? 'Make the video again' : 'Make the video'}
+              </Key>
+            )}
+            {saved.file && (
+              <FileKey id={v.id} path={saved.file} at={saved.at} name="the highlight" />
+            )}
+          </div>
+        )}
+        {make.error && <Trouble>{errorText(make.error)}</Trouble>}
+        {(saved.problems.length > 0 || length) && (
+          <Trouble>
+            <strong>
+              {saved.problems.length ? 'It can’t be made like this' : 'It could be stronger'}
+            </strong>
+            <ul>
+              {saved.problems.map((x) => (
+                <li key={x.text}>{x.text}.</li>
+              ))}
+              {length && <li>{length}</li>}
+            </ul>
+          </Trouble>
+        )}
+        <p className="quiet">
+          {saved.file === null
+            ? 'Not made yet'
+            : saved.current
+              ? 'The video is up to date'
+              : 'Something changed since the video was made'}
+          . This plays the previews
+          {tune
+            ? tuneAt(tune, 0, p.seconds, 0).repeats
+              ? ' with the music repeated. The video has it made to fit'
+              : ' with the music'
+            : saved.music && music && ', and the music once the video has been made'}
+          .
+        </p>
+        {saved.music && (
+          <label className="tick">
+            <input
+              type="checkbox"
+              checked={music}
+              onChange={(e) => {
+                edit.change({ music: e.target.checked });
+              }}
+            />
+            <span>With the music of the film</span>
+          </label>
+        )}
+      </section>
+      <section className="stack" aria-labelledby="highlight">
+        <h2 id="highlight">Highlight of this flight</h2>
+        <p>{now.story}</p>
+        <HighlightClips
+          v={v}
+          cut={cut}
+          on={p.current?.id}
+          set={set}
+          show={(id) => {
+            const at = p.placed.find((x) => x.id === id);
+            if (at) p.show({ kind: 'film', at: at.from });
+          }}
+        />
+        {saved.file && (
+          <Fold panel title="The finished video" says={size(saved.bytes)}>
+            <video
+              className="screen"
+              controls
+              preload="metadata"
+              aria-label="The highlight"
+              src={media(v.id, saved.file, Math.round(saved.at))}
+            />
+            {saved.credit && <Words words={[saved.credit]} />}
+          </Fold>
+        )}
+        <Ask v={v} again />
+      </section>
+    </div>
   );
 }
 
@@ -405,8 +201,8 @@ function Ask({ v, again }: { v: FlightView; again: boolean }) {
   const [text, setText] = useState('');
   const ask = useDo(v.id);
   const busy = isOn(useJob(v.id)) || ask.isPending || !v.cut;
-  return (
-    <Panel icon="film" title={again ? 'Another highlight' : 'The best of it'}>
+  const form = (
+    <>
       <p>
         Claude cuts the strongest moments of all the footage to one or two minutes
         {v.noOpener ? '.' : ', with an opening on the map and an end screen.'}
@@ -440,6 +236,15 @@ function Ask({ v, again }: { v: FlightView; again: boolean }) {
       {ask.error && <Trouble>{errorText(ask.error)}</Trouble>}
       {v.noOpener && <p className="quiet">There is no map and no end screen. {v.noOpener}</p>}
       <Usual of={[{ kind: 'Highlight' }]} />
+    </>
+  );
+  return again ? (
+    <Fold panel icon="film" title="Another highlight" says="In place of this one">
+      {form}
+    </Fold>
+  ) : (
+    <Panel icon="film" title="The best of this flight">
+      {form}
     </Panel>
   );
 }

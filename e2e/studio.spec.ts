@@ -606,6 +606,11 @@ test('from the first start to the publish kit', async ({ page }) => {
   await expect(best.getByRole('listitem')).toHaveCount(5);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  // Pressing a clip shows it in the picture, which stays in sight, and opens its fields.
+  const lastClip = best.getByRole('button', { name: /^Clip 3/ });
+  await lastClip.click();
+  await expect(lastClip).toHaveAttribute('aria-current', 'true');
+  await expect(page.locator('.highlight-screen')).toBeInViewport();
   await best.getByRole('button', { name: 'Leave out clip 3' }).click();
   await expect(best.getByRole('listitem')).toHaveCount(4);
   await inThemes(page, '08h-highlight');
