@@ -265,6 +265,56 @@ aside.cards {
   justify-content: space-between;
   gap: var(--space-3);
 }
+/* A part under one line: its name, and at the end what is in it. The whole line is the key. */
+.fold > summary {
+  padding-block: var(--space-2);
+}
+/* What is in it goes under the name where they don't fit side by side. */
+.fold-line {
+  flex: 1 1 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  min-width: 0;
+}
+.fold-line > :is(h2, h3, h4) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 auto; /* what is in it is at the end of the line, or under the name's start */
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.fold > summary .icon {
+  color: var(--accent);
+}
+.fold-says {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fold > .stack {
+  padding-block: var(--space-2) var(--space-4);
+}
+.fold.panel {
+  display: block;
+  padding: 0;
+}
+.fold.panel > summary {
+  padding: var(--space-3) var(--space-5);
+}
+.fold.panel > .stack {
+  padding: var(--space-1) var(--space-5) var(--space-5);
+}
+/* Several under each other are one list. */
+.folds > .fold,
+.folds > li > .fold {
+  border-block-start: 1px solid var(--line);
+}
 .field {
   display: flex;
   flex-direction: column;

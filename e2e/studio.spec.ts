@@ -445,6 +445,7 @@ test('from the first start to the publish kit', async ({ page }) => {
   await page.getByRole('button', { name: 'Search', exact: true }).click();
   const found = page.getByRole('checkbox', { name: /^Slow river/ });
   await expect(found).toBeVisible();
+  await page.getByRole('heading', { name: 'Music made for this film' }).click();
   await expect(page.getByRole('button', { name: 'Compose samples' })).toBeEnabled();
   await page.getByRole('button', { name: 'Compose samples' }).click();
   await expect(page.getByRole('checkbox', { name: /^Guitar and cello/ })).toBeVisible();
@@ -573,6 +574,7 @@ test('from the first start to the publish kit', async ({ page }) => {
   await expect(short.getByText('Not made yet')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Make 3 videos' })).toBeEnabled();
   await short.getByText('3 shots').click();
+  await short.getByRole('heading', { name: 'Shot 1' }).click();
   const right = short.getByLabel('Right end of the aircraft, shot 1');
   await expect(right).toHaveValue('1100');
   await right.focus();
@@ -733,6 +735,7 @@ test('from the first start to the publish kit', async ({ page }) => {
   await tab('Formats').click();
   const kept = page.getByRole('group', { name: 'Island approach' });
   await expect(kept.getByLabel('What such a film is like')).toHaveValue(/The opening takes/);
+  await page.getByRole('heading', { name: 'Airline route' }).click();
   await page.getByRole('button', { name: 'Remove Airline route' }).click();
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.locator('.foot-bar').getByText('Settings saved')).toBeVisible();
@@ -863,6 +866,28 @@ test('the parts of Settings are tabs, by pointer, keyboard and link', async ({ p
   await expect(tab('Recording')).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('button', { name: 'Undo the changes' }).click();
   await expect(sound).toHaveValue(was);
+
+  // What is folded says what is chosen in it, and opens by keyboard.
+  await tab('Claude').click();
+  const web = page.locator('.fold').filter({ hasText: 'Look things up on the web' });
+  await expect(web.locator('summary')).toContainText('On');
+  await expect(web.getByRole('radio').first()).toBeHidden();
+  await web.locator('summary').press('Enter');
+  await web.getByRole('radio', { name: /^Ask me/ }).check();
+  await expect(web.locator('summary')).toContainText('Ask me');
+  await page.getByRole('button', { name: 'Undo the changes' }).click();
+  // A format that lacks its words can't be saved: folded away and on another tab, it is shown again.
+  await tab('Formats').click();
+  await page.getByRole('button', { name: 'Add a format' }).click();
+  const format = page.getByRole('group', { name: /^Format \d/ });
+  await expect(format.getByLabel('Name')).toBeVisible();
+  await format.locator('summary').click();
+  await expect(format.getByLabel('Name')).toBeHidden();
+  await tab('Claude').click();
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(tab('Formats')).toHaveAttribute('aria-selected', 'true');
+  await expect(format.getByLabel('Name')).toBeFocused();
+  await page.getByRole('button', { name: 'Undo the changes' }).click();
 });
 
 for (const [name, width, height] of [
@@ -974,6 +999,9 @@ test('the charts were found after landing, and are the user’s to change', asyn
 
   // Another runway: what was found for the old one goes, the user's files stay.
   const flown = page.locator('.panel').filter({ hasText: 'What was flown' });
+  // Both airports are known, so it is folded, with its answer on its line.
+  await expect(flown.getByLabel('Runway').first()).toBeHidden();
+  await flown.getByRole('heading', { name: 'What was flown' }).click();
   await flown.getByRole('group', { name: 'To' }).getByLabel('Runway').fill('99');
   await expect(flown).toContainText('A runway has a number up to 36');
   await flown.getByRole('group', { name: 'To' }).getByLabel('Runway').fill('23');

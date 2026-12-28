@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { flightUrl, keys, post, queries, useDo } from '../shared/api';
-import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
+import { Fold } from '../shared/Fold';
+import { errorText, Field, Key, Trouble } from '../shared/ui';
 import { Usual } from '../usage/Usual';
 
 /** Claude says which sounds the film lacks, and the words to look for them with. */
@@ -9,7 +10,7 @@ export function Ideas({ id, again, busy }: { id: string; again: boolean; busy: b
   const [text, setText] = useState('');
   const ask = useDo(id);
   return (
-    <Panel icon="wave" title="What is missing">
+    <Fold panel as="h2" icon="wave" title="What is missing" open={!again}>
       <p>
         Claude looks at your cut and says which sounds would help it, with words to search for.
         {again && ' New ideas replace the ones without a sound.'}
@@ -41,7 +42,7 @@ export function Ideas({ id, again, busy }: { id: string; again: boolean; busy: b
       </form>
       {ask.error && <Trouble>{errorText(ask.error)}</Trouble>}
       <Usual of={[{ kind: 'Sound effects' }]} />
-    </Panel>
+    </Fold>
   );
 }
 
@@ -58,7 +59,7 @@ export function Placing({ id, waiting, busy }: { id: string; waiting: boolean; b
     onSettled: () => queries.invalidateQueries({ queryKey: keys.state }),
   });
   return (
-    <Panel icon="scissors" title="Where they play">
+    <Fold panel as="h2" icon="scissors" title="Where they play" open={waiting}>
       <p>
         Claude chooses where each sound plays, how often, and which piece of it. The mix cuts or
         repeats it to fit.
@@ -90,6 +91,6 @@ export function Placing({ id, waiting, busy }: { id: string; waiting: boolean; b
       </form>
       {place.error && <Trouble>{errorText(place.error)}</Trouble>}
       <Usual of={[{ kind: 'Placing sounds' }]} />
-    </Panel>
+    </Fold>
   );
 }

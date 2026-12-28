@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { MUSIC_STYLES, type Job, type MusicBrief } from '@flight-studio/core';
 import { flightUrl, keys, post, queries, sendFile, useOnPc } from '../shared/api';
+import { Fold } from '../shared/Fold';
 import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
 import { Usual } from '../usage/Usual';
 import { Words } from './Words';
@@ -9,18 +10,20 @@ import { Words } from './Words';
 /** Claude's idea: what the music should be, and the words to look for it with, here or on any site. */
 export function Suggest({
   brief,
+  open,
   busy,
   error,
   ask,
 }: {
   brief: MusicBrief | null;
+  open: boolean;
   busy: boolean;
   error: unknown;
   ask: (text: string) => void;
 }) {
   const [text, setText] = useState('');
   return (
-    <Panel icon="music" title="What would fit">
+    <Fold panel as="h2" icon="music" title="What would fit" open={open}>
       {brief ? (
         <>
           <p>{brief.say}</p>
@@ -62,7 +65,7 @@ export function Suggest({
       </form>
       {error !== null && <Trouble>{errorText(error)}</Trouble>}
       <Usual of={[{ kind: 'Music' }]} />
-    </Panel>
+    </Fold>
   );
 }
 
@@ -77,7 +80,7 @@ export function Fitting({ id, waiting, busy }: { id: string; waiting: boolean; b
     onSettled: () => queries.invalidateQueries({ queryKey: keys.state }),
   });
   return (
-    <Panel icon="scissors" title="How it is fitted">
+    <Fold panel as="h2" icon="scissors" title="How it is fitted" open={waiting}>
       <p>
         Claude chooses which track carries which part of the flight. It goes by their tempo and
         loudness, and by the pace of your cut.
@@ -109,7 +112,7 @@ export function Fitting({ id, waiting, busy }: { id: string; waiting: boolean; b
       </form>
       {fit.error && <Trouble>{errorText(fit.error)}</Trouble>}
       <Usual of={[{ kind: 'Fitting music' }]} />
-    </Panel>
+    </Fold>
   );
 }
 
@@ -207,16 +210,18 @@ const useStart = (id: string, what: 'samples' | 'search') =>
 export function Search({
   id,
   words,
+  open,
   busy,
 }: {
   id: string;
   words: readonly string[];
+  open: boolean;
   busy: boolean;
 }) {
   const [text, setText] = useState(words[0] ?? '');
   const start = useStart(id, 'search');
   return (
-    <Panel icon="search" title="Free music">
+    <Fold panel as="h2" icon="search" title="Free music" open={open}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -250,7 +255,7 @@ export function Search({
         </Key>
       </form>
       {start.error && <Trouble>{errorText(start.error)}</Trouble>}
-    </Panel>
+    </Fold>
   );
 }
 
@@ -265,7 +270,7 @@ export function Compose({
 }) {
   const start = useStart(id, 'samples');
   return (
-    <Panel icon="music" title="Music made for this film">
+    <Fold panel as="h2" icon="music" title="Music made for this film">
       <p>
         {brief
           ? `Short samples to listen to: ${brief.styles.map((s) => MUSIC_STYLES[s].toLowerCase()).join(', ')}.`
@@ -283,6 +288,6 @@ export function Compose({
         Compose samples
       </Key>
       {start.error && <Trouble>{errorText(start.error)}</Trouble>}
-    </Panel>
+    </Fold>
   );
 }

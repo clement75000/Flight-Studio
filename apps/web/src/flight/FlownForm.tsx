@@ -2,7 +2,8 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { flownSchema, lacking, type ChartsView, type Flown } from '@flight-studio/core';
 import { call, flightUrl, keys, queries } from '../shared/api';
-import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
+import { Fold } from '../shared/Fold';
+import { errorText, Field, Key, Trouble } from '../shared/ui';
 import { tidy } from './charts';
 
 /** What the charts are looked for with. Claude reads it from the footage; the user has the last word. */
@@ -33,6 +34,8 @@ export function FlownForm({
   const more =
     fits.success &&
     lacking({ flown: fits.data, list: data.list.filter((c) => c.by === 'own') }).length > 0;
+  /** Without both airports there is nothing to look for: they are asked for at once. */
+  const ends = [data.flown.from.icao, data.flown.to.icao].filter(Boolean);
   const end = (which: 'from' | 'to', name: string) => {
     const set = (part: Partial<Flown['from']>) => {
       setTyped({ ...typed, [which]: { ...typed[which], ...part } });
@@ -92,7 +95,14 @@ export function FlownForm({
     </Field>
   );
   return (
-    <Panel icon="takeoff" title="What was flown">
+    <Fold
+      panel
+      as="h2"
+      icon="takeoff"
+      title="What was flown"
+      says={changed ? 'Not saved yet' : ends.join(' to ')}
+      open={ends.length < 2}
+    >
       <p className="quiet wrap">
         {data.told
           ? 'As you wrote it.'
@@ -150,6 +160,6 @@ export function FlownForm({
         )}
       </form>
       {save.error && <Trouble>It was not saved. {errorText(save.error)}</Trouble>}
-    </Panel>
+    </Fold>
   );
 }

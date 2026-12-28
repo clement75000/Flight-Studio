@@ -25,6 +25,7 @@ import {
   useDo,
   useJob,
 } from '../shared/api';
+import { Fold } from '../shared/Fold';
 import { TabPanel, Tabs, useTab } from '../shared/Tabs';
 import { errorText, Key, Trouble } from '../shared/ui';
 import { Usual } from '../usage/Usual';
@@ -169,8 +170,10 @@ function Charts({ v, data }: { v: FlightView; data: ChartsView }) {
           </TabPanel>
         ))}
         {data.passed.length > 0 && (
-          <div className="stack">
-            <h3>Files that were not used</h3>
+          <Fold
+            title="Files that were not used"
+            says={data.passed.length === 1 ? '1 file' : `${data.passed.length} files`}
+          >
             <ul className="stack">
               {data.passed.map((p) => (
                 <li key={p.file} className="wrap">
@@ -179,7 +182,7 @@ function Charts({ v, data }: { v: FlightView; data: ChartsView }) {
                 </li>
               ))}
             </ul>
-          </div>
+          </Fold>
         )}
         <p className="quiet wrap">
           You can also save charts in the folder assets/charts of this flight. Claude sees which
