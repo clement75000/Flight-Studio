@@ -10,7 +10,7 @@ import {
   type Voice,
 } from '@flight-studio/core';
 import { flightUrl, keys, post, queries, useDo } from '../shared/api';
-import { Choice } from '../shared/Choice';
+import { Fold } from '../shared/Fold';
 import { clock } from '../shared/format';
 import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
 import { Usual } from '../usage/Usual';
@@ -21,7 +21,7 @@ export function Write({ id, n, busy }: { id: string; n: NarrationView; busy: boo
   const ask = useDo(id);
   const again = n.script.lines.length > 0;
   return (
-    <Panel icon="pen" title="A script by Claude">
+    <Fold panel as="h2" icon="pen" title="A script by Claude" open={!again}>
       <p>
         {again
           ? 'Claude can write another one. Yours stays until you take the new one.'
@@ -54,11 +54,11 @@ export function Write({ id, n, busy }: { id: string; n: NarrationView; busy: boo
       </form>
       {ask.error && <Trouble>{errorText(ask.error)}</Trouble>}
       <Usual of={[{ kind: 'Narration' }]} />
-    </Panel>
+    </Fold>
   );
 }
 
-const VOICE_LIST = (Object.keys(VOICES) as Voice[]).map((id) => ({ id, ...VOICES[id] }));
+const VOICE_LIST = Object.keys(VOICES) as Voice[];
 /** Who speaks, and the one button that sends the words away. */
 export function Speak({
   id,
@@ -80,16 +80,21 @@ export function Speak({
   const waiting = written.filter((l) => !n.lines.find((x) => x.id === l.id)?.file).length;
   return (
     <Panel icon="mic" title="The voice">
-      <Choice
-        legend="Who speaks"
-        name="voice"
-        className="one"
-        options={VOICE_LIST}
-        value={value.voice}
-        choose={(voice) => {
-          change({ voice });
-        }}
-      />
+      <Field label="Who speaks" hint={VOICES[value.voice].text}>
+        <select
+          value={value.voice}
+          onChange={(e) => {
+            const voice = VOICE_LIST.find((x) => x === e.target.value);
+            if (voice) change({ voice });
+          }}
+        >
+          {VOICE_LIST.map((x) => (
+            <option key={x} value={x}>
+              {VOICES[x].name}
+            </option>
+          ))}
+        </select>
+      </Field>
       <p className="quiet">
         Microsoft’s online voices speak it, so the text of these lines is sent to Microsoft when you
         press the button. Nothing else is.
@@ -118,43 +123,51 @@ export function Speak({
           <strong>Use the narration in the film</strong>
         </span>
       </label>
+    </Panel>
+  );
+}
+
+/** All that is written on the picture for what is said: the narration's words, and those of the flight itself. */
+export function OnPicture({ n, edit }: { n: NarrationView; edit: Draft<Narration> }) {
+  const { value, change } = edit;
+  return (
+    <Panel icon="screen" title="Words on the picture">
       <label className="tick">
         <input
           type="checkbox"
           checked={value.captions}
-          disabled={!written.length}
+          disabled={!value.lines.some((l) => l.text)}
           onChange={(e) => {
             change({ captions: e.target.checked });
           }}
         />
         <span>
-          <strong>Show its words on the picture</strong>
+          <strong>Show the narration’s words</strong>
           <span className="quiet">
             Without this, they are still in a subtitle file beside the film.
           </span>
         </span>
       </label>
+      {n.quotes.length > 0 && (
+        <Fold
+          title="Spoken in the flight"
+          says={`${value.quotes.length || 'none'} of ${n.quotes.length} shown`}
+        >
+          <p className="quiet">
+            Choose what to show. These words were written down by a program: listen, and correct
+            them first.
+          </p>
+          <ul className="quotes" aria-label="Spoken in the flight">
+            {n.quotes.map((q) => (
+              <Quote key={`${q.seg} ${q.t0}`} edit={edit} q={q} />
+            ))}
+          </ul>
+        </Fold>
+      )}
     </Panel>
   );
 }
-
-/** What is said in the flight itself. A transcript is often wrong, so its words are checked before they show. */
-export function Quotes({ n, edit }: { n: NarrationView; edit: Draft<Narration> }) {
-  if (!n.quotes.length) return null;
-  return (
-    <Panel icon="chat" title="Spoken in the flight">
-      <p>
-        Choose what to show on the picture. These words were written down by a program: listen, and
-        correct them first.
-      </p>
-      <ul className="stack">
-        {n.quotes.map((q) => (
-          <Quote key={`${q.seg} ${q.t0}`} edit={edit} q={q} />
-        ))}
-      </ul>
-    </Panel>
-  );
-}
+/** A transcript is often wrong, so its words are checked before they show. */
 function Quote({ edit, q }: { edit: Draft<Narration>; q: QuoteView }) {
   const { value, change } = edit;
   const is = (x: { seg: string; t0: number }) => x.seg === q.seg && x.t0 === q.t0;
@@ -178,13 +191,11 @@ function Quote({ edit, q }: { edit: Draft<Narration>; q: QuoteView }) {
             keep(e.target.checked ? text.trim() || q.heard : null);
           }}
         />
-        <span>
-          <span className="wrap">{text}</span>
-        </span>
+        <span className="grow wrap">{text}</span>
         <span className="quiet time">{clock(q.at)}</span>
       </label>
       {shown && (
-        <Field label="Words on the picture">
+        <Field label="The words to show">
           <input
             value={text}
             maxLength={LINE_TEXT}

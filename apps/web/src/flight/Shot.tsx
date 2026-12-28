@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { WHOLE, windowOf, type Box, type FlightView, type ShortClip } from '@flight-studio/core';
+import { Fold } from '../shared/Fold';
 import { clock } from '../shared/format';
 import { Key } from '../shared/ui';
 import { Framed, Still } from './Framed';
@@ -15,6 +16,7 @@ export function Shot({
   c,
   n,
   app,
+  needs,
   set,
   remove,
 }: {
@@ -22,6 +24,8 @@ export function Shot({
   c: ShortClip;
   n: number;
   app: boolean;
+  /** Something about it is to be put right. */
+  needs: boolean;
   set: (to: Partial<ShortClip>) => void;
   remove?: () => void;
 }) {
@@ -29,109 +33,116 @@ export function Shot({
   const at = c.in + (c.out - c.in) * part;
   const full = c.layout === 'full';
   return (
-    <li className="shot">
-      <div className="row">
-        <h4 className="grow">
-          Shot {n}{' '}
-          <span className="quiet time">
-            {clock(c.in)} to {clock(c.out)}
-          </span>
-        </h4>
+    <li>
+      <Fold
+        as="h4"
+        title={`Shot ${n}`}
+        says={[`${clock(c.in)} to ${clock(c.out)}`, c.title || c.text || c.sub]
+          .filter(Boolean)
+          .join(' · ')}
+        needs={needs && 'Something to put right'}
+      >
+        <div className="shot-pictures">
+          <Framed id={v.id} c={c} at={at} />
+          <div className="stack">
+            {full && (
+              <Frame
+                id={v.id}
+                seg={c.seg}
+                at={at}
+                n={n}
+                box={c.box}
+                set={(box) => {
+                  set({ box });
+                }}
+              />
+            )}
+            <label className="field">
+              <span>Look through the shot</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.02}
+                value={part}
+                aria-valuetext={clock(at)}
+                onChange={(e) => {
+                  setPart(Number(e.target.value));
+                }}
+              />
+            </label>
+          </div>
+        </div>
+        {(app || !full) && (
+          <label className="field">
+            <span>What it shows</span>
+            <select
+              value={c.layout}
+              onChange={(e) => {
+                set({ layout: e.target.value === 'split' ? 'split' : 'full' });
+              }}
+            >
+              <option value="full">The game, on the whole screen</option>
+              <option value="split">The game, with the app below it</option>
+            </select>
+          </label>
+        )}
+        {full && (
+          <TextField
+            label="Title on the picture"
+            value={c.title}
+            max={200}
+            set={(title) => {
+              set({ title });
+            }}
+          />
+        )}
+        <TextField
+          label={full ? 'Line under the title' : 'Small line above'}
+          value={c.sub}
+          max={200}
+          set={(sub) => {
+            set({ sub });
+          }}
+        />
+        <TextField
+          label="Caption"
+          value={c.text}
+          max={200}
+          set={(text) => {
+            set({ text });
+          }}
+        />
+        <div className="script-place">
+          <Seconds
+            label="Starts at, in seconds"
+            value={c.in}
+            max={Math.max(0, c.out - 1)}
+            set={(s) => {
+              set({ in: s ?? 0 });
+            }}
+          />
+          <Seconds
+            label="Ends at, in seconds"
+            value={c.out}
+            max={v.takes.find((t) => t.seg === c.seg)?.seconds ?? c.out}
+            set={(s) => {
+              if (s !== null) set({ out: s });
+            }}
+          />
+        </div>
         {remove && (
-          <Key look="quiet" aria-label={`Leave out shot ${n}`} onClick={remove}>
+          <Key
+            icon="trash"
+            look="quiet"
+            className="flush"
+            aria-label={`Leave out shot ${n}`}
+            onClick={remove}
+          >
             Leave out
           </Key>
         )}
-      </div>
-      <div className="shot-pictures">
-        <Framed id={v.id} c={c} at={at} />
-        <div className="stack">
-          {full && (
-            <Frame
-              id={v.id}
-              seg={c.seg}
-              at={at}
-              n={n}
-              box={c.box}
-              set={(box) => {
-                set({ box });
-              }}
-            />
-          )}
-          <label className="field">
-            <span>Look through the shot</span>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.02}
-              value={part}
-              aria-valuetext={clock(at)}
-              onChange={(e) => {
-                setPart(Number(e.target.value));
-              }}
-            />
-          </label>
-        </div>
-      </div>
-      {(app || !full) && (
-        <label className="field">
-          <span>What it shows</span>
-          <select
-            value={c.layout}
-            onChange={(e) => {
-              set({ layout: e.target.value === 'split' ? 'split' : 'full' });
-            }}
-          >
-            <option value="full">The game, on the whole screen</option>
-            <option value="split">The game, with the app below it</option>
-          </select>
-        </label>
-      )}
-      {full && (
-        <TextField
-          label="Title on the picture"
-          value={c.title}
-          max={200}
-          set={(title) => {
-            set({ title });
-          }}
-        />
-      )}
-      <TextField
-        label={full ? 'Line under the title' : 'Small line above'}
-        value={c.sub}
-        max={200}
-        set={(sub) => {
-          set({ sub });
-        }}
-      />
-      <TextField
-        label="Caption"
-        value={c.text}
-        max={200}
-        set={(text) => {
-          set({ text });
-        }}
-      />
-      <div className="script-place">
-        <Seconds
-          label="Starts at, in seconds"
-          value={c.in}
-          max={Math.max(0, c.out - 1)}
-          set={(s) => {
-            set({ in: s ?? 0 });
-          }}
-        />
-        <Seconds
-          label="Ends at, in seconds"
-          value={c.out}
-          max={v.takes.find((t) => t.seg === c.seg)?.seconds ?? c.out}
-          set={(s) => {
-            if (s !== null) set({ out: s });
-          }}
-        />
-      </div>
+      </Fold>
     </li>
   );
 }

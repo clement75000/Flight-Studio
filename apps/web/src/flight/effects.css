@@ -1,0 +1,130 @@
+/* The sounds of the film: a short card for each, with the film drawn under its name. */
+.sounds > ul:not(.cards) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.sounds > ul + :is(h2, .sounds-head) {
+  margin-block-start: var(--space-4);
+}
+.sounds .panel {
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+.sounds audio {
+  width: 100%;
+  max-width: 340px;
+  height: var(--target);
+}
+.sounds-head {
+  justify-content: space-between;
+}
+/* Where the page is wide, what it leads to is beside it. */
+.sounds-head > .key {
+  display: none;
+}
+.sounds .sound {
+  flex-flow: row wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.sound > h3 {
+  flex: 1 1 250px;
+}
+.sound > .key {
+  flex: none;
+  align-self: center;
+}
+.sound-loud {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.sound-loud > span {
+  flex: none;
+  font-size: var(--text-s);
+}
+.sound-loud > select {
+  width: 9em;
+}
+/* As wide for each sound, so that they can be compared. */
+.lane {
+  flex: 1 0 100%;
+  width: 100%;
+  height: var(--space-3);
+  background: var(--well);
+  box-shadow: 0 1px var(--edge);
+}
+.lane path {
+  stroke: var(--line);
+  vector-effect: non-scaling-stroke;
+}
+.lane rect {
+  fill: var(--ink);
+}
+.sound-where {
+  flex: 1 1 calc(100% - 260px); /* on a line of its own, with the keys at its end */
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.sound-where p {
+  font-size: var(--text-s);
+}
+.sound-wrong {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.sound > details > summary {
+  justify-content: flex-end;
+  min-width: var(--target);
+}
+.sound > :is(details[open], .sound-why) {
+  flex: 1 0 100%;
+  max-width: none;
+}
+/* Open, it stays on the line it was pressed on, and what is on it goes under that line. */
+.sound > details[open] {
+  margin-block-start: calc(-1 * (var(--target) + var(--space-2)));
+}
+.sound > details[open] > summary {
+  width: fit-content;
+  margin-inline-start: auto;
+}
+.sound:has(> details[open]) > .key {
+  position: relative;
+  z-index: var(--layer-raised);
+  margin-inline-end: calc(var(--target) + var(--space-3));
+}
+@container page (max-width: 840px) {
+  .sounds-head > .key {
+    display: inline-flex;
+  }
+}
+/* What a sound does comes first, then its keys. */
+@container page (max-width: 700px) {
+  .sound > :is(h3, .lane, .sound-where, .sound-keys) {
+    flex: 1 0 100%;
+  }
+  .sound > :is(h3, .lane, .sound-where) {
+    order: -1;
+  }
+  .sound-keys {
+    flex-wrap: nowrap;
+  }
+  .sound-keys > .key {
+    flex: none;
+  }
+  .sound-loud,
+  .sound-loud > select {
+    min-width: 0;
+  }
+  .sound-loud > select {
+    padding-inline: var(--space-2);
+  }
+  .sound > details {
+    margin-inline-start: auto;
+  }
+}

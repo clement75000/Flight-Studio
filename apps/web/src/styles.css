@@ -16,6 +16,7 @@
 @import './storage/storage.css' layer(page);
 @import './flight/flight.css' layer(page);
 @import './flight/music.css' layer(page);
+@import './flight/effects.css' layer(page);
 @import './flight/narration.css' layer(page);
 @import './flight/shorts.css' layer(page);
 @import './flight/charts.css' layer(page);

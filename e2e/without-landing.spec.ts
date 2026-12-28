@@ -18,9 +18,11 @@ test('nothing is asked of Claude after landing, when that is the choice', async 
 
   await page.goto('/record');
   const nothing = page.getByRole('radio', { name: /^Nothing/ });
+  const landing = page.locator('.fold').filter({ hasText: 'When you land' }).locator('summary');
+  await landing.click();
   await nothing.check();
   await page.reload();
-  await expect(nothing).toBeChecked();
+  await expect(landing).toContainText('Nothing');
   await page.getByLabel('Name of the flight').fill('By hand');
   await page.getByRole('button', { name: 'Start recording' }).click();
   await expect(page.getByText('Picture, sound and flight data are recorded.')).toBeVisible();
@@ -51,6 +53,7 @@ test('nothing is asked of Claude after landing, when that is the choice', async 
 
   // One press goes from the footage to the film.
   await page.goto('/record');
+  await landing.click();
   await page.getByRole('radio', { name: /^The finished film/ }).check();
   await page.getByLabel('Name of the flight').fill('All the way');
   await page.getByRole('button', { name: 'Start recording' }).click();

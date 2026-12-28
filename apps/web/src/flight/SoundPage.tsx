@@ -11,9 +11,9 @@ import { tooShort } from './music';
 import { MusicList } from './MusicList';
 import { useDraft } from './draft';
 import { EffectList } from './EffectList';
-import { Added, Ideas, Placing } from './EffectsFrom';
+import { Ideas, Placing } from './EffectsFrom';
 import { Script } from './Script';
-import { Quotes, Speak, Write } from './ScriptFrom';
+import { OnPicture, Speak, Write } from './ScriptFrom';
 import { Icon } from '../shared/Icon';
 
 const PARTS = [
@@ -91,8 +91,10 @@ function Music({ v }: { v: FlightView }) {
         {data.use.length > 1 && (
           <Fitting id={v.id} waiting={data.waiting.length > 0} busy={busy || data.missing !== ''} />
         )}
+        {/* The next step is open: an idea, then looking for it. With music there, the rest waits under its name. */}
         <Suggest
           brief={data.brief}
+          open={!data.brief || data.tracks.length === 0}
           busy={busy}
           error={ask.error}
           ask={(text) => {
@@ -103,6 +105,7 @@ function Music({ v }: { v: FlightView }) {
           key={data.brief?.search.join() ?? ''}
           id={v.id}
           words={data.brief?.search ?? []}
+          open={data.brief !== null && data.tracks.length === 0}
           busy={busy || data.missing !== ''}
         />
         <Compose id={v.id} brief={data.brief} busy={busy || data.missing !== ''} />
@@ -131,8 +134,10 @@ function Effected({ v, saved }: { v: FlightView; saved: EffectsView }) {
   const waiting = ours.some(
     (f) => !Object.hasOwn(left, f.name) && !list.some((e) => e.file === f.name),
   );
+  /** Nothing to show beside the ways to begin, so they take the page. */
+  const none = saved.files.length + list.length === 0;
   return (
-    <div className="two aside">
+    <div className={none ? 'stack' : 'two aside'}>
       <div className="stack">
         {saved.missing && (
           <Missing
@@ -140,14 +145,12 @@ function Effected({ v, saved }: { v: FlightView; saved: EffectsView }) {
             fix={saved.missing}
           />
         )}
-        <EffectList v={v} saved={saved} edit={edit} placing={busy && job?.kind === 'effects'} />
+        <EffectList {...{ v, saved, edit, busy }} placing={busy && job?.kind === 'effects'} />
       </div>
-      <aside className="cards">
+      <aside className={`cards ${none ? 'forms' : ''}`}>
+        <AddOwn id={v.id} kind="effects" />
         {ours.length > 0 && <Placing id={v.id} waiting={waiting} busy={busy} />}
-        <Ideas id={v.id} again={edit.value.list.length > 0} busy={busy} />
-        <AddOwn id={v.id} kind="effects">
-          <Added id={v.id} files={saved.files} busy={busy} />
-        </AddOwn>
+        <Ideas id={v.id} again={list.length > 0} busy={busy} />
       </aside>
     </div>
   );
@@ -166,6 +169,8 @@ function Narrated({ v, saved }: { v: FlightView; saved: NarrationView }) {
   const busy = isOn(useJob(v.id));
   const edit = useDraft(v.id, 'narration', saved.script);
   const n = { ...saved, script: edit.value };
+  const written = n.script.lines.length > 0;
+  const write = <Write key="write" id={v.id} n={n} busy={busy} />;
   return (
     <div className="two aside">
       <div className="stack">
@@ -178,9 +183,11 @@ function Narrated({ v, saved }: { v: FlightView; saved: NarrationView }) {
         <Script v={v} n={saved} edit={edit} />
       </div>
       <aside className="cards">
-        <Write id={v.id} n={n} busy={busy} />
-        <Speak id={v.id} n={saved} edit={edit} busy={busy} />
-        <Quotes n={saved} edit={edit} />
+        {/* The next step first: a script, then its voice. The keys keep what was typed when they change places. */}
+        {!written && write}
+        <Speak key="speak" id={v.id} n={saved} edit={edit} busy={busy} />
+        <OnPicture key="words" n={saved} edit={edit} />
+        {written && write}
       </aside>
     </div>
   );

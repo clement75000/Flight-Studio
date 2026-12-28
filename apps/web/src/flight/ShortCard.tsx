@@ -120,7 +120,7 @@ export function ShortCard({
           <summary>
             {s.clips.length} {s.clips.length === 1 ? 'shot' : 'shots'}
           </summary>
-          <ol className="stack" aria-label={`Shots of ${s.name}`}>
+          <ol className="folds" aria-label={`Shots of ${s.name}`}>
             {s.clips.map((c, i) => (
               <Shot
                 key={i}
@@ -128,6 +128,7 @@ export function ShortCard({
                 c={c}
                 n={i + 1}
                 app={apps.includes(c.seg)}
+                needs={problems.some((p) => p.clip === i)}
                 set={(to) => {
                   set(i, to);
                 }}

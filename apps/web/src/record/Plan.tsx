@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { DirectorMode } from '@flight-studio/core';
 import { call, isOn, keys, post, queries, useAppState, useJob } from '../shared/api';
+import { Fold } from '../shared/Fold';
 import { dollars } from '../shared/format';
 import { Choice } from '../shared/Choice';
 import { errorText, Key, Panel, Trouble, Working } from '../shared/ui';
@@ -46,6 +47,8 @@ function ShotPlan({ brief, format }: { brief: string; format: string | null }) {
   const plan = useAppState().data?.plan ?? null;
   const job = useJob('next', 'plan');
   const [asking, setAsking] = useState(false);
+  /** A plan made just now is read; one from before is known. */
+  const [known] = useState(plan !== null);
   const ask = useMutation({
     mutationFn: () => post('/api/plan', { text: brief, format }),
     onSettled: refresh,
@@ -62,20 +65,26 @@ function ShotPlan({ brief, format }: { brief: string; format: string | null }) {
         aside={<span className="quiet time">{dollars(plan.cost)}</span>}
       >
         <p>{plan.say}</p>
-        <dl>
-          {phases.map((p) => (
-            <div key={p}>
-              <dt>{p}</dt>
-              {plan.beats
-                .filter((b) => b.phase === p)
-                .map((b, i) => (
-                  <dd key={i}>
-                    <strong>{b.title}</strong> <span className="quiet">{b.why}</span>
-                  </dd>
-                ))}
-            </div>
-          ))}
-        </dl>
+        <Fold
+          title="Its shots"
+          says={plan.beats.length === 1 ? '1 shot' : `${plan.beats.length} shots`}
+          open={!known}
+        >
+          <dl>
+            {phases.map((p) => (
+              <div key={p}>
+                <dt>{p}</dt>
+                {plan.beats
+                  .filter((b) => b.phase === p)
+                  .map((b, i) => (
+                    <dd key={i}>
+                      <strong>{b.title}</strong> <span className="quiet">{b.why}</span>
+                    </dd>
+                  ))}
+              </div>
+            ))}
+          </dl>
+        </Fold>
         <div className="row">
           <Key
             onClick={() => {

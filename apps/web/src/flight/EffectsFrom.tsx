@@ -1,17 +1,16 @@
 import { useState } from 'react';
-import type { EffectsView } from '@flight-studio/core';
 import { useMutation } from '@tanstack/react-query';
 import { flightUrl, keys, post, queries, useDo } from '../shared/api';
-import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
+import { Fold } from '../shared/Fold';
+import { errorText, Field, Key, Trouble } from '../shared/ui';
 import { Usual } from '../usage/Usual';
-import { useRemoveOwn } from './own';
 
 /** Claude says which sounds the film lacks, and the words to look for them with. */
 export function Ideas({ id, again, busy }: { id: string; again: boolean; busy: boolean }) {
   const [text, setText] = useState('');
   const ask = useDo(id);
   return (
-    <Panel icon="wave" title="What is missing">
+    <Fold panel as="h2" icon="wave" title="What is missing" open={!again}>
       <p>
         Claude looks at your cut and says which sounds would help it, with words to search for.
         {again && ' New ideas replace the ones without a sound.'}
@@ -43,7 +42,7 @@ export function Ideas({ id, again, busy }: { id: string; again: boolean; busy: b
       </form>
       {ask.error && <Trouble>{errorText(ask.error)}</Trouble>}
       <Usual of={[{ kind: 'Sound effects' }]} />
-    </Panel>
+    </Fold>
   );
 }
 
@@ -60,7 +59,7 @@ export function Placing({ id, waiting, busy }: { id: string; waiting: boolean; b
     onSettled: () => queries.invalidateQueries({ queryKey: keys.state }),
   });
   return (
-    <Panel icon="scissors" title="Where they play">
+    <Fold panel as="h2" icon="scissors" title="Where they play" open={waiting}>
       <p>
         Claude chooses where each sound plays, how often, and which piece of it. The mix cuts or
         repeats it to fit.
@@ -92,51 +91,6 @@ export function Placing({ id, waiting, busy }: { id: string; waiting: boolean; b
       </form>
       {place.error && <Trouble>{errorText(place.error)}</Trouble>}
       <Usual of={[{ kind: 'Placing sounds' }]} />
-    </Panel>
-  );
-}
-
-/** The sounds the user added, whether one plays in the film or not. */
-export function Added({
-  id,
-  files,
-  busy,
-}: {
-  id: string;
-  files: EffectsView['files'];
-  busy: boolean;
-}) {
-  const remove = useRemoveOwn(id);
-  return (
-    <>
-      {files.length > 0 && (
-        <ul className="files" aria-label="Sounds you added">
-          {files.map((f) => {
-            const file = `effects/${f.name}`;
-            return (
-              <li key={f.name}>
-                <span className="grow wrap">{f.name}</span>
-                <Key
-                  icon="trash"
-                  look="quiet"
-                  aria-label={`Remove the file ${f.name}`}
-                  title="Moves the file to the Recycle Bin"
-                  disabled={busy || remove.isPending}
-                  onClick={() => {
-                    remove.mutate(file);
-                  }}
-                >
-                  {remove.isPending && remove.variables === file ? 'Removing' : 'Remove'}
-                </Key>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {remove.error && <Trouble>It was not removed. {errorText(remove.error)}</Trouble>}
-      <p role="status" className="only-spoken">
-        {remove.isSuccess ? 'Moved to the Recycle Bin' : ''}
-      </p>
-    </>
+    </Fold>
   );
 }

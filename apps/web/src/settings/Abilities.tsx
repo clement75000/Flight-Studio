@@ -1,5 +1,6 @@
 import type { Ability, Grant } from '@flight-studio/core';
 import { Choice } from '../shared/Choice';
+import { Fold } from '../shared/Fold';
 import { Panel } from '../shared/ui';
 import type { PartProps } from './parts';
 
@@ -46,19 +47,30 @@ export function Abilities({ s, put }: PartProps) {
         Claude always knows the moments and the cut, and sees pictures of the footage. It never runs
         a command here, and your film changes only when you accept what it proposes.
       </p>
-      {WHAT.map(({ id, name, levels }) => (
-        <Choice
-          key={id}
-          className="one"
-          legend={name}
-          name={`may-${id}`}
-          options={LEVEL.map(([level, word]) => ({ id: level, name: word, text: levels[level] }))}
-          value={s.may[id]}
-          choose={(v) => {
-            put('may', { ...s.may, [id]: v });
-          }}
-        />
-      ))}
+      <div className="folds">
+        {WHAT.map(({ id, name, levels }) => (
+          <Fold
+            key={id}
+            title={name}
+            says={LEVEL.find(([level]) => level === s.may[id])?.[1] ?? ''}
+          >
+            <Choice
+              className="one"
+              legend={<span className="only-spoken">{name}</span>}
+              name={`may-${id}`}
+              options={LEVEL.map(([level, word]) => ({
+                id: level,
+                name: word,
+                text: levels[level],
+              }))}
+              value={s.may[id]}
+              choose={(v) => {
+                put('may', { ...s.may, [id]: v });
+              }}
+            />
+          </Fold>
+        ))}
+      </div>
       {s.may.web === 'on' && s.may.flight === 'on' && (
         <p className="quiet">
           With both the web and the files on, a misleading page could make Claude put something

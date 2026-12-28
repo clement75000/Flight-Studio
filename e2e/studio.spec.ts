@@ -445,6 +445,7 @@ test('from the first start to the publish kit', async ({ page }) => {
   await page.getByRole('button', { name: 'Search', exact: true }).click();
   const found = page.getByRole('checkbox', { name: /^Slow river/ });
   await expect(found).toBeVisible();
+  await page.getByRole('heading', { name: 'Music made for this film' }).click();
   await expect(page.getByRole('button', { name: 'Compose samples' })).toBeEnabled();
   await page.getByRole('button', { name: 'Compose samples' }).click();
   await expect(page.getByRole('checkbox', { name: /^Guitar and cello/ })).toBeVisible();
@@ -513,20 +514,28 @@ test('from the first start to the publish kit', async ({ page }) => {
   await surf.getByText('I made it').click();
   await surf.getByRole('button', { name: 'Use this sound' }).click();
   // Nobody is asked where it plays: Claude places it, and the idea it answers is done.
-  await expect(waves.getByText('In the film', { exact: true })).toBeVisible();
-  await expect(waves.getByText(/^Quietly, under: /)).toBeVisible();
+  const playing = page
+    .getByRole('list', { name: 'In the film', exact: true })
+    .getByRole('heading', { name: 'Waves' });
+  await expect(playing).toBeVisible();
+  await expect(waves.getByText(/^Quietly, under: .* \(0:\d\d/)).toBeVisible();
+  // It is listened to from its row, though its player is folded away.
+  await waves.getByRole('button', { name: 'Listen to Waves' }).click();
+  await expect
+    .poll(() => waves.locator('audio').evaluate((a: HTMLAudioElement) => a.played.length))
+    .toBeGreaterThan(0);
   await expect(waves.getByText('ocean waves')).toHaveCount(0);
   await waves.getByLabel('How loud').selectOption('Louder');
   await inThemes(page, '08c-effects-chosen');
   await page
     .getByLabel('Sound files')
     .setInputFiles({ name: 'wrong.wav', mimeType: 'audio/wav', buffer: wav() });
-  const added = page.getByRole('list', { name: 'Sounds you added' }).getByRole('listitem');
-  await expect(added).toHaveCount(2);
+  const added = page.getByRole('heading', { name: 'wrong.wav' });
+  await expect(added).toBeVisible();
   await shot(page, '08c-effects-added');
   await page.getByRole('button', { name: 'Remove the file wrong.wav' }).click();
-  await expect(added).toHaveCount(1);
-  await expect(waves.getByText('In the film', { exact: true })).toBeVisible();
+  await expect(added).toHaveCount(0);
+  await expect(playing).toBeVisible();
   // A sound can be changed from the conversation too, and only once that is accepted.
   await page.getByRole('button', { name: /^Chat/ }).click();
   await page.locator('#claude-say').fill('The radio covers the captain');
@@ -547,7 +556,7 @@ test('from the first start to the publish kit', async ({ page }) => {
   await page.getByRole('button', { name: 'Make the voice' }).click();
   await expect(page.getByLabel('Listen to line 2')).toBeVisible();
   await expect(page.getByRole('checkbox', { name: 'Use the narration in the film' })).toBeChecked();
-  await page.getByRole('checkbox', { name: /^Show its words/ }).check();
+  await page.getByRole('checkbox', { name: /^Show the narration’s words/ }).check();
   await shot(page, '08d-narration');
   await page.getByRole('button', { name: 'Write another script' }).click();
   await expect(page.getByRole('region', { name: 'Claude’s new script' })).toBeVisible();
@@ -565,6 +574,7 @@ test('from the first start to the publish kit', async ({ page }) => {
   await expect(short.getByText('Not made yet')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Make 3 videos' })).toBeEnabled();
   await short.getByText('3 shots').click();
+  await short.getByRole('heading', { name: 'Shot 1' }).click();
   const right = short.getByLabel('Right end of the aircraft, shot 1');
   await expect(right).toHaveValue('1100');
   await right.focus();
@@ -725,6 +735,7 @@ test('from the first start to the publish kit', async ({ page }) => {
   await tab('Formats').click();
   const kept = page.getByRole('group', { name: 'Island approach' });
   await expect(kept.getByLabel('What such a film is like')).toHaveValue(/The opening takes/);
+  await page.getByRole('heading', { name: 'Airline route' }).click();
   await page.getByRole('button', { name: 'Remove Airline route' }).click();
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.locator('.foot-bar').getByText('Settings saved')).toBeVisible();
@@ -855,6 +866,28 @@ test('the parts of Settings are tabs, by pointer, keyboard and link', async ({ p
   await expect(tab('Recording')).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('button', { name: 'Undo the changes' }).click();
   await expect(sound).toHaveValue(was);
+
+  // What is folded says what is chosen in it, and opens by keyboard.
+  await tab('Claude').click();
+  const web = page.locator('.fold').filter({ hasText: 'Look things up on the web' });
+  await expect(web.locator('summary')).toContainText('On');
+  await expect(web.getByRole('radio').first()).toBeHidden();
+  await web.locator('summary').press('Enter');
+  await web.getByRole('radio', { name: /^Ask me/ }).check();
+  await expect(web.locator('summary')).toContainText('Ask me');
+  await page.getByRole('button', { name: 'Undo the changes' }).click();
+  // A format that lacks its words can't be saved: folded away and on another tab, it is shown again.
+  await tab('Formats').click();
+  await page.getByRole('button', { name: 'Add a format' }).click();
+  const format = page.getByRole('group', { name: /^Format \d/ });
+  await expect(format.getByLabel('Name')).toBeVisible();
+  await format.locator('summary').click();
+  await expect(format.getByLabel('Name')).toBeHidden();
+  await tab('Claude').click();
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(tab('Formats')).toHaveAttribute('aria-selected', 'true');
+  await expect(format.getByLabel('Name')).toBeFocused();
+  await page.getByRole('button', { name: 'Undo the changes' }).click();
 });
 
 for (const [name, width, height] of [
@@ -966,6 +999,9 @@ test('the charts were found after landing, and are the user’s to change', asyn
 
   // Another runway: what was found for the old one goes, the user's files stay.
   const flown = page.locator('.panel').filter({ hasText: 'What was flown' });
+  // Both airports are known, so it is folded, with its answer on its line.
+  await expect(flown.getByLabel('Runway').first()).toBeHidden();
+  await flown.getByRole('heading', { name: 'What was flown' }).click();
   await flown.getByRole('group', { name: 'To' }).getByLabel('Runway').fill('99');
   await expect(flown).toContainText('A runway has a number up to 36');
   await flown.getByRole('group', { name: 'To' }).getByLabel('Runway').fill('23');

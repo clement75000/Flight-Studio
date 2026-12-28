@@ -29,6 +29,7 @@ import {
   useDo,
   useJob,
 } from '../shared/api';
+import { Fold } from '../shared/Fold';
 import { clock, size } from '../shared/format';
 import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
 import { Usual } from '../usage/Usual';
@@ -337,47 +338,49 @@ function Clip({
         </div>
         {c.why && <p>{c.why}</p>}
         {screen && <p>{screen.says}.</p>}
-        <TextField
-          label={screen ? 'Title' : 'Title on the picture'}
-          value={c.title ?? ''}
-          max={80}
-          needed={needed}
-          set={(title) => {
-            set({ title });
-          }}
-        />
-        {screen ? (
-          <>
-            <TextField
-              label="Line under it"
-              value={c.sub ?? ''}
-              max={120}
-              set={(sub) => {
-                set({ sub });
-              }}
-            />
-            <Key onClick={screen.plain}>Use one plain shot</Key>
-          </>
-        ) : (
-          <div className="script-place">
-            <Seconds
-              label="Starts at, in seconds"
-              value={c.in}
-              max={Math.max(0, c.out - 1)}
-              set={(s) => {
-                set({ in: s ?? 0 });
-              }}
-            />
-            <Seconds
-              label="Ends at, in seconds"
-              value={c.out}
-              max={v.takes.find((t) => t.seg === c.seg)?.seconds ?? c.out}
-              set={(s) => {
-                if (s !== null) set({ out: s });
-              }}
-            />
-          </div>
-        )}
+        <Fold as="h4" title={screen ? 'Title' : 'Title and times'} says={c.title || 'No title'}>
+          <TextField
+            label={screen ? 'Title' : 'Title on the picture'}
+            value={c.title ?? ''}
+            max={80}
+            needed={needed}
+            set={(title) => {
+              set({ title });
+            }}
+          />
+          {screen ? (
+            <>
+              <TextField
+                label="Line under it"
+                value={c.sub ?? ''}
+                max={120}
+                set={(sub) => {
+                  set({ sub });
+                }}
+              />
+              <Key onClick={screen.plain}>Use one plain shot</Key>
+            </>
+          ) : (
+            <div className="script-place">
+              <Seconds
+                label="Starts at, in seconds"
+                value={c.in}
+                max={Math.max(0, c.out - 1)}
+                set={(s) => {
+                  set({ in: s ?? 0 });
+                }}
+              />
+              <Seconds
+                label="Ends at, in seconds"
+                value={c.out}
+                max={v.takes.find((t) => t.seg === c.seg)?.seconds ?? c.out}
+                set={(s) => {
+                  if (s !== null) set({ out: s });
+                }}
+              />
+            </div>
+          )}
+        </Fold>
       </div>
     </li>
   );
