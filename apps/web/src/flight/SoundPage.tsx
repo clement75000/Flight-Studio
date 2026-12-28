@@ -13,7 +13,7 @@ import { useDraft } from './draft';
 import { EffectList } from './EffectList';
 import { Ideas, Placing } from './EffectsFrom';
 import { Script } from './Script';
-import { Quotes, Speak, Write } from './ScriptFrom';
+import { OnPicture, Speak, Write } from './ScriptFrom';
 import { Icon } from '../shared/Icon';
 
 const PARTS = [
@@ -166,6 +166,8 @@ function Narrated({ v, saved }: { v: FlightView; saved: NarrationView }) {
   const busy = isOn(useJob(v.id));
   const edit = useDraft(v.id, 'narration', saved.script);
   const n = { ...saved, script: edit.value };
+  const written = n.script.lines.length > 0;
+  const write = <Write key="write" id={v.id} n={n} busy={busy} />;
   return (
     <div className="two aside">
       <div className="stack">
@@ -178,9 +180,11 @@ function Narrated({ v, saved }: { v: FlightView; saved: NarrationView }) {
         <Script v={v} n={saved} edit={edit} />
       </div>
       <aside className="cards">
-        <Write id={v.id} n={n} busy={busy} />
-        <Speak id={v.id} n={saved} edit={edit} busy={busy} />
-        <Quotes n={saved} edit={edit} />
+        {/* The next step first: a script, then its voice. The keys keep what was typed when they change places. */}
+        {!written && write}
+        <Speak key="speak" id={v.id} n={saved} edit={edit} busy={busy} />
+        <OnPicture key="words" n={saved} edit={edit} />
+        {written && write}
       </aside>
     </div>
   );
