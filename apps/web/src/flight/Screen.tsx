@@ -44,13 +44,17 @@ export function Screen({
   const { seen, under } = p.mix;
   return (
     <div className="screen two-up" aria-label={`Preview of ${v.title}`} role="group">
-      <div className={`frame ${many && id === 'outro' ? 'ending' : ''}`}>
+      {/* A dip to black fades the frame as one: a page that fades by itself lets the shot under it through. */}
+      <div
+        className={`frame ${many && id === 'outro' ? 'ending' : ''}`}
+        style={{ opacity: under ? 1 : seen }}
+      >
         {([0, 1] as const).map((n) => (
           <video
             key={n}
             ref={p.attach(n)}
             className={p.front === n ? 'front' : under ? 'under' : ''}
-            style={{ opacity: p.front === n ? seen : 1 }}
+            style={{ opacity: p.front === n && under ? seen : 1 }}
             preload="auto"
             playsInline
             aria-hidden={p.front !== n}
@@ -63,7 +67,7 @@ export function Screen({
             }}
           />
         ))}
-        <div className="over" style={{ opacity: under ? 1 : seen }}>
+        <div className="over">
           {many && id === 'intro' && p.title === null && <span className="bars" />}
           {p.title !== null && <TitlePage v={v} cut={cut} seconds={p.title} />}
           {many && id === 'outro' && <EndPage v={v} cut={cut} />}
