@@ -389,10 +389,9 @@ export async function appRoutes(
   app.get('/api/flights/:id/logo', (q, r) => {
     const { skills } = config.have;
     const app = flights.takes(parse(at, q.params).id).some((t) => t.hasApp);
-    const dir = join(skills ?? '', 'studio', 'products', app ? 'remote-cockpit' : 'shot-director');
-    if (!skills || !existsSync(join(dir, 'logo-1024.png')))
-      throw new Refused(404, 'There is no logo.');
-    return r.type('image/png').sendFile('logo-1024.png', dir, { cacheControl: true, maxAge: 0 });
+    if (!skills) throw new Refused(404, 'There is no logo.');
+    const dir = join(skills, 'studio', 'products', app ? 'remote-cockpit' : 'shot-director');
+    return r.sendFile('logo-1024.png', dir, { cacheControl: true, maxAge: 0 });
   });
   app.post('/api/inspect', (q) =>
     flights.inspect(parse(z.object({ path: z.string().min(1) }), q.body).path),

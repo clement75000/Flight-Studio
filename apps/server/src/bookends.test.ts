@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { endingOf, filmSeconds, openerOf, type Cut } from '@flight-studio/core';
 import { duration } from '@flight-studio/media';
 import { TestServer } from './testing';
@@ -103,6 +103,21 @@ it('draws the pages again when the PC was too busy, and says so when that fails 
   expect(pieces()).toEqual([]);
   expect(left()).toEqual([]);
 }, 60_000);
+
+it('gives the preview the logo of the skill, and says so when it has none', async () => {
+  const mine = join(s.tmp, 'skills');
+  const have = vi.spyOn(s.config, 'have', 'get').mockReturnValue({ ffmpeg: '', skills: mine });
+  const logo = () => s.call('GET', `/api/flights/${id}/logo`);
+  try {
+    expect((await logo()).status).toBe(404);
+    const dir = join(mine, 'studio', 'products', 'shot-director');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'logo-1024.png'), 'png');
+    expect(await logo()).toMatchObject({ status: 200, type: 'image/png' });
+  } finally {
+    have.mockRestore();
+  }
+});
 
 it('forgets the picture of a page that says something else now', async () => {
   const { cut } = await s.view(id);

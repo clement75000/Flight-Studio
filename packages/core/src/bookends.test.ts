@@ -134,6 +134,10 @@ it('puts the title on two lines', () => {
   expect(titleLines('Madeira to Tenerife')).toEqual(['MADEIRA TO', 'TENERIFE']);
   expect(titleLines('A long way home tonight')).toEqual(['A LONG WAY', 'HOME TONIGHT']);
   expect(titleLines('Madeira')).toEqual(['MADEIRA', '']);
+  expect(titleLines(' Madeira→Tenerife ')).toEqual(['MADEIRA TO', 'TENERIFE']);
+  // One that only begins or ends like a route is not one.
+  expect(titleLines('To Madeira')).toEqual(['TO', 'MADEIRA']);
+  expect(titleLines('')).toEqual(['', '']);
 });
 
 it('counts the parts of a flight as the film does', () => {

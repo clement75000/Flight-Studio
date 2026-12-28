@@ -96,10 +96,12 @@ export function asFilmed(cut: Cut, made: { intro?: number; outro?: number } = {}
 
 /** The two lines of the title page: "Madeira – Tenerife" reads "MADEIRA TO" and, in colour, "TENERIFE". */
 export function titleLines(title: string): [string, string] {
-  const text = title.trim().replace(/\s+/g, ' ').toUpperCase();
-  const [, from, to] = /^(.+?)(?: [–—-] | TO |\s*→\s*)(.+)$/.exec(text) ?? [];
-  if (from && to) return [`${from} TO`, to];
-  const words = text.split(' ');
+  const words = title.trim().toUpperCase().replaceAll('→', ' → ').split(/\s+/);
+  const text = words.join(' ');
+  const way = words.findIndex(
+    (w, i) => i > 0 && i < words.length - 1 && ['–', '—', '-', '→', 'TO'].includes(w),
+  );
+  if (way > 0) return [`${words.slice(0, way).join(' ')} TO`, words.slice(way + 1).join(' ')];
   if (words.length < 2) return [text, ''];
   // The break that makes the two lines most alike.
   const longest = (i: number) =>
