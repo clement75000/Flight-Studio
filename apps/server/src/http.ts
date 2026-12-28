@@ -385,6 +385,15 @@ export async function appRoutes(
       .type('image/jpeg')
       .sendFile(file, flights.folder(id), { cacheControl: true, maxAge: 0 });
   });
+  // The mark the edit engine puts in a corner of the film, for the preview.
+  app.get('/api/flights/:id/logo', (q, r) => {
+    const { skills } = config.have;
+    const app = flights.takes(parse(at, q.params).id).some((t) => t.hasApp);
+    const dir = join(skills ?? '', 'studio', 'products', app ? 'remote-cockpit' : 'shot-director');
+    if (!skills || !existsSync(join(dir, 'logo-1024.png')))
+      throw new Refused(404, 'There is no logo.');
+    return r.type('image/png').sendFile('logo-1024.png', dir, { cacheControl: true, maxAge: 0 });
+  });
   app.post('/api/inspect', (q) =>
     flights.inspect(parse(z.object({ path: z.string().min(1) }), q.body).path),
   );
@@ -474,6 +483,7 @@ export async function appRoutes(
     critic: (id, _w, s, t) => studio.critic(id, s, t),
     style: (id, _w, s, t) => studio.learnStyle(id, s, t),
     music: (id, w, s, t) => studio.music(id, w, s, t),
+    opener: (id, w, s, t) => studio.opener(id, w, s, t),
     highlight: (id, w, s, t) => studio.highlight(id, w, s, t),
     shorts: (id, w, s, t) => studio.shorts(id, w, s, t),
     effects: (id, w, s, t) => studio.ideas(id, w, s, t),
@@ -496,6 +506,7 @@ export async function appRoutes(
           'effects',
           'shorts',
           'highlight',
+          'opener',
           'narrate',
           'charts',
         ]),

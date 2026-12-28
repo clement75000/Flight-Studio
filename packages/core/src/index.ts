@@ -2,6 +2,7 @@ export * from './telemetry';
 export * from './moments';
 export * from './cover';
 export * from './edl';
+export * from './bookends';
 export * from './film';
 export * from './proposal';
 export * from './kit';

@@ -1,4 +1,5 @@
 import type { Clip } from './edl';
+import { hasScreen } from './bookends';
 import { isDrawn } from './foreign';
 import type { Placed } from './film';
 import type { Caption } from './narration';
@@ -28,7 +29,8 @@ export function writtenOn(film: readonly Placed[]): Written[] {
     const starts = !end && phaseOf(p) !== '' && phaseOf(p) !== phase;
     if (starts) phase = phaseOf(p);
     const title = typeof clip['title'] === 'string' ? clip['title'] : starts ? phase : '';
-    if (title.trim() && !isDrawn(clip)) {
+    const drawn = isDrawn(clip) || (end && hasScreen(clip, p.id === 'intro' ? 'intro' : 'outro'));
+    if (title.trim() && !drawn) {
       if (end) {
         const rows = p.id === 'outro' && clip['recap'] !== false ? Math.ceil(recap.length / 70) : 0;
         const height = 160 + rows * 44;

@@ -95,7 +95,7 @@ function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Hig
       {edit.error && <Trouble>Your last change is not saved. {errorText(edit.error)}</Trouble>}
       <p>{now.story}</p>
       <div className="highlight-screen">
-        <Screen v={v} p={p} said="" />
+        <Screen v={v} cut={cut} p={p} said="" />
       </div>
       <div className="row">
         <Key

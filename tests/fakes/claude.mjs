@@ -191,6 +191,14 @@ const only = (tools) => {
   const has = args.includes('--tools') ? args[args.indexOf('--tools') + 1] : 'everything';
   if (has !== tools) throw new Error(`this request may use ${has}, not ${tools}`);
 };
+/** Shots for an opening on a map, when the request says there is one, and for an end screen. */
+const screens = (seg, len, good) => {
+  const shot = (from) => ({ seg, in: from, out: Math.round((from + 1.5) * 10) / 10 });
+  const map =
+    !/^"opening": an empty list/m.test(text) && (!before || existsSync('studio/fake-map'));
+  if (map) writeFileSync('studio/fake-map', '');
+  return { opening: map ? [shot(good ? 0.1 : len), shot(1)] : [], ending: [shot(0.3)] };
+};
 if (schema.includes('"want"') && schema.includes('"flown"')) {
   only('Read');
   await tool('Read', { file_path: 'studio/sheets/1.jpg' });
@@ -317,6 +325,16 @@ if (schema.includes('"want"') && schema.includes('"flown"')) {
       { phase: 'Cruise', move: first('Cruise'), why: 'The sea all around.' },
     ],
   });
+} else if (schema.includes('"opening"') && !schema.includes('"story"')) {
+  only('Read');
+  // The first try has a shot past the end of its take, as a real one may.
+  const [, seg, len] = /^- (\S+): (\d+) s/m.exec(text) ?? [];
+  if (seg) writeFileSync('studio/fake.json', JSON.stringify({ take: seg, len }));
+  const last = JSON.parse(readFileSync('studio/fake.json', 'utf8'));
+  await answer({
+    say: 'The low pass opens the film.',
+    ...screens(last.take, Number(last.len), before),
+  });
 } else if (schema.includes('"story"')) {
   const seg = /^- (\S+): (\d+) s/m.exec(text);
   const last = existsSync('studio/fake.json')
@@ -365,6 +383,7 @@ if (schema.includes('"want"') && schema.includes('"flown"')) {
       },
     ],
     outro: { seg: take, in: s(0.82), out: s(0.98), title: 'Welcome to Madeira' },
+    ...(schema.includes('"opening"') ? screens(take, len, 1) : {}),
   });
 } else if (schema.includes('"findings"')) {
   // Its findings hold changes too, so it is known before them.

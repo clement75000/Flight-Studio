@@ -4,6 +4,7 @@ import {
   moveBy,
   nextId,
   removeClip,
+  shotsOf,
   split,
   type Cut,
   type FlightView,
@@ -92,6 +93,10 @@ export function useEdits(v: FlightView, cut: Cut, p: Player, locked: boolean) {
   const edge = (id: string, side: EdgeName, to: number) => {
     const c = clipOf(cut, id);
     if (!c || !free()) return;
+    if ((id === 'intro' || id === 'outro') && shotsOf(cut, id).length) {
+      say('This has several shots. Change them under Edit clip.');
+      return;
+    }
     const next = moveEdge(cut, id, side, to, lengthOf(c.seg));
     // The picture shows the edge that moved, also when it can't go any further.
     if (clipOf(next, id)?.[side] === c[side])

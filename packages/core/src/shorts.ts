@@ -107,7 +107,7 @@ export function layoutShort(s: Short, takes: readonly ShortTake[]): Placed[] {
     at = to - JOIN;
     return {
       ...{ clip: { id: String(i), seg: c.seg, in: c.in, out: c.out }, id: String(i), from, to },
-      parts: [{ from, to, ...shown }],
+      parts: [{ from, to, ...shown, seg: c.seg, lead: i ? JOIN / 2 : 0, black: false }],
     };
   });
 }

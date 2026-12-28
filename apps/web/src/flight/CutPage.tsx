@@ -188,7 +188,7 @@ function Room({ v, cut }: { v: FlightView; cut: Cut }) {
       <BroughtNote v={v} cut={cut} problems={problems} />
       <div className={`room-top ${open ? 'open' : ''}`}>
         <div className="viewer">
-          <Screen v={v} p={p} said={e.said} />
+          <Screen v={v} cut={film} p={p} said={e.said} />
           <Transport
             p={p}
             e={e}

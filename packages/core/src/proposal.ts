@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MOST_SHOTS, shotRangeSchema, shotsOf } from './bookends';
 import {
   checkCut,
   clipSchema,
@@ -19,7 +20,15 @@ const editableSchema = clipSchema
   .strip();
 
 export const opSchema = z.discriminatedUnion('op', [
-  z.object({ op: z.literal('change'), clip: z.string(), set: editableSchema, why: z.string() }),
+  z.object({
+    op: z.literal('change'),
+    clip: z.string(),
+    set: editableSchema.extend({
+      /** Only for an opening or an end screen that is made of several. */
+      shots: z.array(shotRangeSchema).min(1).max(MOST_SHOTS).optional(),
+    }),
+    why: z.string(),
+  }),
   z.object({ op: z.literal('remove'), clip: z.string(), why: z.string() }),
   z.object({
     op: z.literal('move'),
@@ -73,17 +82,24 @@ export const decided = (all: readonly Choice[]): number =>
 export function applyOp(cut: Cut, op: Op): Cut {
   const has = (id: string) => cut.clips.some((c) => c.id === id);
   switch (op.op) {
-    case 'change':
+    case 'change': {
       if (op.clip === 'intro' || op.clip === 'outro') {
-        // The opening and the ending are one real-time shot each, and always have a title.
-        const { in: from, out, title, sub } = op.set;
-        const set = { in: from, out, title: title || undefined, sub };
+        // The opening and the ending are in real time and always have a title: one shot, or several with a page.
+        const { in: from, out, title, sub, shots } = op.set;
+        const many = shotsOf(cut, op.clip).length > 0;
+        const set = { ...(many ? {} : { in: from, out }), title: title || undefined, sub };
         const given = Object.fromEntries(Object.entries(set).filter(([, v]) => v !== undefined));
-        return { ...cut, [op.clip]: { ...cut[op.clip], ...given } };
+        const end = { ...cut[op.clip], ...given };
+        return {
+          ...cut,
+          [op.clip]:
+            many && shots ? { ...end, screen: { ...(end['screen'] as object), shots } } : end,
+        };
       }
-      return has(op.clip)
-        ? patchClip(cut, op.clip, { ...(op.set as Partial<Clip>), why: op.why })
-        : cut;
+      if (!has(op.clip)) return cut;
+      const { shots: _shots, ...set } = op.set;
+      return patchClip(cut, op.clip, { ...(set as Partial<Clip>), why: op.why });
+    }
     case 'remove':
       return removeClip(cut, op.clip);
     case 'move': {
@@ -175,6 +191,7 @@ export function describeOp(cut: Cut, op: Op, called?: (clip: Clip) => string): s
           ? { ...cut[op.clip], speed: 1 }
           : cut.clips.find((x) => x.id === op.clip);
       const parts: string[] = [];
+      if (op.set.shots) parts.push('other shots');
       if (c && (op.set.in !== undefined || op.set.out !== undefined)) {
         const d =
           ((op.set.out ?? c.out) - (op.set.in ?? c.in) - (c.out - c.in)) /

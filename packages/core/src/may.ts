@@ -15,6 +15,7 @@ export const CHAT_KINDS = [
   'shorts',
   'highlight',
   'charts',
+  'opener',
 ] as const;
 export type ChatKind = (typeof CHAT_KINDS)[number];
 

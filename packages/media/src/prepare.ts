@@ -4,10 +4,11 @@ import { pathToFileURL } from 'node:url';
 import {
   FILM_SHEET,
   layout,
-  takeTime,
+  shownAt,
   THUMB,
   type CameraChanges,
   type Cut,
+  type Placed,
 } from '@flight-studio/core';
 import { run, type RunOptions } from './run';
 
@@ -330,6 +331,11 @@ export async function contactSheets(
 
 const FRAMES = 30;
 const FILM_SHEETS = 4;
+/** Moments of a clip that show what is in it: evenly apart, or one of each shot of an opening or an end screen. */
+const momentsIn = (p: Placed, each: number): number[] =>
+  (p.id === 'intro' || p.id === 'outro') && p.parts.length > 1
+    ? p.parts.map((x) => (x.from + x.to) / 2)
+    : Array.from({ length: each }, (_, i) => p.from + ((p.to - p.from) * (i + 0.5)) / each);
 /** Where to look at a cut: up to three frames of every clip, in the order of the film. */
 export function filmFrames(
   cut: Cut,
@@ -339,14 +345,11 @@ export function filmFrames(
   const all = layout(cut, camera).filter((p) => p.parts.length);
   const each = Math.max(1, Math.min(3, Math.floor((FRAMES * FILM_SHEETS) / all.length)));
   return all.flatMap((p) =>
-    Array.from({ length: each }, (_, i) => {
-      const film = p.from + ((p.to - p.from) * (i + 0.5)) / each;
-      return {
-        seg: p.clip.seg,
-        at: takeTime(p, film),
-        // Stamped by a filter with a language of its own: letters and digits only.
-        label: `${p.id.replace(/[^\w-]/g, '')} ${Math.round(film)}s`,
-      };
+    momentsIn(p, each).flatMap((film) => {
+      const shown = shownAt(p, film);
+      if (!shown) return [];
+      // Stamped by a filter with a language of its own: letters and digits only.
+      return [{ ...shown, label: `${p.id.replace(/[^\w-]/g, '')} ${Math.round(film)}s` }];
     }),
   );
 }

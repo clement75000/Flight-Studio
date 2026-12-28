@@ -9,4 +9,5 @@ export * from './music';
 export * from './voice';
 export * from './shorts';
 export * from './charts';
+export * from './bookends';
 export type * from './recorder-config';

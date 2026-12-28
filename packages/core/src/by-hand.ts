@@ -1,3 +1,4 @@
+import { shotsOf } from './bookends';
 import { clipSeconds, type Bookend, type Clip, type Cut } from './edl';
 
 /** What the user changed in a cut themselves: the difference with the cut as Claude left it. */
@@ -67,7 +68,11 @@ export function changedByHand(claude: Cut, now: Cut): string[] {
     ['outro', 'the ending'],
   ] as const) {
     const [a, b] = [claude[k], now[k]];
-    if (a.seg !== b.seg || Math.min(a.out, b.out) <= Math.max(a.in, b.in))
+    const shots = [claude, now].map((c) => JSON.stringify(shotsOf(c, k)));
+    if (shots.some((x) => x !== '[]')) {
+      // One of them is only what stands in for the shots.
+      if (shots[0] !== shots[1]) out.push(`Chose other shots for ${what}`);
+    } else if (a.seg !== b.seg || Math.min(a.out, b.out) <= Math.max(a.in, b.in))
       out.push(`Chose another shot for ${what}`);
     else if (Math.abs(a.out - a.in - (b.out - b.in)) > NOTICED)
       out.push(`Made ${what} ${s(b.out - b.in)} long instead of ${s(a.out - a.in)}`);

@@ -1,5 +1,5 @@
 import { memo, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { takeTime, type FlightView, type Placed } from '@flight-studio/core';
+import { shownAt, type FlightView, type Placed } from '@flight-studio/core';
 import { media } from '../shared/api';
 import { clock } from '../shared/format';
 import { topOf } from '../shared/sky';
@@ -59,7 +59,6 @@ export const ClipBlock = memo(function ClipBlock({
 }) {
   const [drag, setDrag] = useState<{ edge: EdgeName; x: number; to: number } | null>(null);
   const press = useRef<{ x: number; moved: boolean } | null>(null);
-  const take = v.takes.find((t) => t.seg === c.clip.seg);
   const w = (c.to - c.from) * pps;
   const speed = typeof c.clip['speed'] === 'number' ? c.clip['speed'] : 1;
   const line = useMemo(
@@ -141,18 +140,23 @@ export const ClipBlock = memo(function ClipBlock({
           flight={v.id}
           w={w}
           h={high}
-          at={(x) => ({ take, t: takeTime(c, c.from + x * (c.to - c.from)) })}
+          at={(x) => {
+            const shown = shownAt(c, c.from + x * (c.to - c.from));
+            return { take: v.takes.find((t) => t.seg === shown?.seg), t: shown?.at ?? 0 };
+          }}
         />
         {sound && (
           <span className="waves">
             {c.parts.map((x) => (
               <span
-                key={x.in}
+                key={x.from}
                 className="wave"
                 style={{
                   width: (x.to - x.from) * pps,
-                  backgroundImage: `url("${media(v.id, `studio/takes/${c.clip.seg}.wave.png`)}")`,
-                  backgroundSize: `${((take?.seconds ?? 0) / speed) * pps}px 100%`,
+                  backgroundImage: x.seg
+                    ? `url("${media(v.id, `studio/takes/${x.seg}.wave.png`)}")`
+                    : 'none',
+                  backgroundSize: `${((v.takes.find((t) => t.seg === x.seg)?.seconds ?? 0) / speed) * pps}px 100%`,
                   backgroundPosition: `-${(x.in / speed) * pps}px 0`,
                 }}
               />

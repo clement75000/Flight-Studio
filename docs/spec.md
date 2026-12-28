@@ -39,10 +39,12 @@
    - Claude reads the log and contact sheets, scores the moments, and proposes a story and an edit list.
    - The app runs `edit.mjs --plan` on it and returns any errors to Claude, up to 3 times. Only a cut that passes is shown.
    - Every clip says why it is there.
+   - It opens on several spectacular shots and the route on a map, and closes on an end screen. Claude chooses the shots; the route comes from the recording. An older cut gets both from "Edit clip", and there the shots can be changed or left out ([0025](adr/0025-opening-and-end-screen.md)).
    - Before it, Claude finds the **charts** of the flight from gate to gate: it reads on the footage what was flown, finds the official charts, and says where the route and the runway lie on them, or the stand on an airport's chart. The first cut has them. The Charts page corrects, replaces, removes and adds, charts saved in the flight's `assets/charts` are taken in by themselves, and a ChartFox account can be connected to compare, with a client ID, and its secret if it has one, entered once and kept encrypted ([0018](adr/0018-charts.md)).
 4. **Cut.**
    - Timeline editor: trim, split, reorder, titles, notes, app inset, best takes locked whole, undo/redo.
    - **Notes to the editor**: "shorter taxi", "more exteriors in the climb". Claude's answer appears as a proposed change on the timeline, to accept or reject clip by clip. A proposal rejected whole can be brought back until there is another.
+   - The preview shows the film as it will be rendered: dissolves, progress strip, logo, opening and end screen. Only the map stands still in it.
    - **Before and After**: a proposal plays in the film, with its clips marked in yellow, before anything is accepted.
    - **Critic**: a second pass that looks at frames of the film, flags dull stretches, unexplained steps and weak openings, and proposes the changes that fix them.
    - **House style**: a text of the user's own, sent with every cut, note and critique. After three choices on a flight, Claude may suggest a new one from what was accepted, rejected and changed by hand. The last is the difference between the cut and `studio/by-claude.json`, the cut as Claude left it.

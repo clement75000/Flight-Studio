@@ -75,6 +75,143 @@
 }
 .frame video.front {
   visibility: visible;
+  z-index: var(--layer-raised);
+}
+/* The end of the clip before, or the start of the next, in a dissolve. */
+.frame video.under {
+  visibility: visible;
+}
+/* What the render writes on the picture. */
+.over {
+  position: absolute;
+  inset: 0;
+  z-index: var(--layer-raised);
+  pointer-events: none;
+}
+/* Sizes in the film's own picture, of 1920 by 1080: the skill's edit.mjs and bookends.mjs have the same. */
+.bars {
+  position: absolute;
+  inset: 0;
+  border-block: 5.73cqw solid var(--screen);
+}
+.strip {
+  position: absolute;
+  inset: 1.6cqw auto auto 1.9cqw;
+  display: grid;
+  justify-items: start;
+  color: var(--on-screen);
+  font-size: max(var(--text-xs), 1.6cqw);
+}
+.strip-bars,
+.strip b {
+  padding: 0.5cqw 0.6cqw;
+  background: color-mix(in srgb, var(--screen) 40%, transparent);
+}
+.strip-bars {
+  display: flex;
+  align-items: center;
+  gap: 0.3cqw;
+}
+.strip-bars i {
+  width: 2.2cqw;
+  height: 0.3cqw;
+  background: var(--on-screen);
+  opacity: 0.25;
+}
+.strip-bars .done {
+  opacity: 0.8;
+}
+.strip-bars .lit {
+  height: 0.5cqw;
+  opacity: 1;
+}
+.strip b {
+  font-weight: 400;
+}
+.strip b span {
+  margin-inline-start: 0.6em;
+  text-transform: uppercase;
+}
+.film-logo {
+  position: absolute;
+  inset: 2cqw 2cqw auto auto;
+  width: 4.4cqw;
+  opacity: 0.85;
+}
+.title-page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.4cqw;
+  padding: 6cqw 8cqw;
+  background: var(--caption);
+  color: var(--on-screen);
+  font-size: max(var(--text-xs), 1.8cqw);
+}
+.title-page strong {
+  font-size: 3em;
+  line-height: 1.05;
+}
+.title-page img,
+.end-page {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.title-page .way {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 1cqw;
+  margin-block: auto 0;
+}
+.way i {
+  height: 0.4cqw;
+  background: var(--on-screen);
+}
+.way b:last-child {
+  margin-inline-start: auto;
+}
+/* The end screen shows its shots in a frame on the right. */
+.frame.ending video {
+  inset: 21.67% auto auto 53.33%;
+  width: 41.67%;
+  height: 41.67%;
+}
+.end-page.words {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1cqw;
+  padding: 5cqw;
+  width: 50%;
+  color: var(--on-screen);
+  font-size: max(var(--text-xs), 1.8cqw);
+}
+.end-page.words strong {
+  font-size: 2em;
+}
+.shots {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.shots .row {
+  flex-wrap: nowrap;
+  gap: 0;
+}
+.shots .key {
+  padding-inline: var(--space-2);
+  white-space: nowrap;
+}
+.shots .grow {
+  gap: var(--space-2);
+  justify-content: flex-start;
 }
 .card {
   position: absolute;

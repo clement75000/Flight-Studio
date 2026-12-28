@@ -615,10 +615,16 @@ export class Flights {
 
   /** Names what is laid on the film's sound; empty when nothing is. `Sound` knows. */
   laidOn: (id: string) => string = () => '';
+  /** The pictures of a cut's title page and end screen, and why there can be none. `Bookends` knows. */
+  screensOf: (dir: string, takes: readonly TakeInfo[], cut: Cut | null) => FlightView['screens'] =
+    () => ({ title: null, end: null });
+  noOpener: () => string = () => '';
 
   view(id: string): FlightView {
     const dir = this.folder(id);
     const evidence = this.evidence(id);
+    const takes = this.takes(id);
+    const cut = this.cut(id);
     const revision = this.revision(id);
     const critique = critiqueSchema.safeParse(readJson(join(dir, 'studio', 'critique.json')));
     const style = styleOfferSchema.safeParse(readJson(join(dir, 'studio', 'style.json')));
@@ -631,13 +637,15 @@ export class Flights {
       format: this.meta(id).format,
       choices: decided(this.choices(id)) + this.byHand(id).length,
       styleOffer: style.success ? style.data : null,
-      takes: this.takes(id),
+      takes,
       moments: evidence.flatMap(momentsOf),
       profile: evidence.flatMap((e) => profileOf(e)),
       phases: evidence.flatMap(phasesInTake),
       best: this.best(id),
       story: this.meta(id).story,
-      cut: this.cut(id),
+      cut,
+      screens: this.screensOf(dir, takes, cut),
+      noOpener: this.noOpener(),
       revision,
       proposal: this.proposal(id),
       critique: critique.success ? critique.data : null,

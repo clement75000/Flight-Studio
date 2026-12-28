@@ -94,8 +94,8 @@ export function onFilm(
   t1: number,
 ): [number, number][] {
   return film
-    .filter((p) => p.clip.seg === seg)
     .flatMap((p) => p.parts)
+    .filter((s) => s.seg === seg)
     .flatMap((s): [number, number][] => {
       const a = Math.max(t0, s.in);
       const b = Math.min(t1, s.out);

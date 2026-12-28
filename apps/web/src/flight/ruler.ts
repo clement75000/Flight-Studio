@@ -1,4 +1,5 @@
 import {
+  shotsOf,
   trim,
   type Bookend,
   type Clip,
@@ -74,7 +75,11 @@ export function placesOf(v: Pick<FlightView, 'takes'>) {
 /** The stretches of the whole flight that the film leaves out. */
 export function unused(cut: Cut, v: Pick<FlightView, 'takes'>): [number, number][] {
   const { start, total } = placesOf(v);
-  const used = [cut.intro, ...cut.clips, cut.outro]
+  const ends = (['intro', 'outro'] as const).flatMap((k) => {
+    const shots = shotsOf(cut, k);
+    return shots.length ? shots : [cut[k]];
+  });
+  const used = [...ends, ...cut.clips]
     .filter((c) => v.takes.some((t) => t.seg === c.seg))
     .map((c) => [start(c.seg) + c.in, start(c.seg) + c.out] as const)
     .sort((a, b) => a[0] - b[0]);

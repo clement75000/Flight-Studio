@@ -16,6 +16,7 @@ import { call, flightUrl, keys, queries } from '../shared/api';
 import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
 import { ChartOn } from './ChartsPage';
 import type { Edits } from './edits';
+import { Ends } from './Ends';
 import { useEditor } from './editor';
 import { nameIn } from './names';
 import type { Player } from './player';
@@ -82,6 +83,7 @@ export function Inspector({
             }}
           />
         )}
+        <Ends v={v} cut={cut} end={name} p={p} />
         <UsePicture id={v.id} p={p} say={say} />
       </Panel>
     );

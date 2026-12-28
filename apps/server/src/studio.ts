@@ -24,7 +24,13 @@ import {
   describeOp,
   edlSchema,
   findingSchema,
+  asFilmed,
   forEngine,
+  hasScreen,
+  shotsOf,
+  shotRangeSchema,
+  shotTrouble,
+  MOST_SHOTS,
   effectIdeasSchema,
   highlightLength,
   HIGHLIGHT,
@@ -61,6 +67,8 @@ import {
   type NextPlan,
   cameraOf,
   type Proposal,
+  type Route,
+  type ShotRange,
 } from '@flight-studio/core';
 import {
   contactSheets,
@@ -81,6 +89,7 @@ import { brought, cameAlong, giveUp, setBrought } from './bring-cut';
 import { decider, toolsFor } from './gate';
 import { NEXT, type Chats } from './chats';
 import { ask, type Session, type Talk } from './claude';
+import { Bookends } from './bookends';
 import { cameraChanges } from './camera';
 import { readJson, writeWhole, type Config } from './config';
 import { Covers } from './cover';
@@ -89,6 +98,7 @@ import {
   againPrompt,
   criticPrompt,
   firstCutPrompt,
+  openerPrompt,
   flightFacts,
   effectsPrompt,
   framingPrompt,
@@ -149,6 +159,19 @@ const firstCutSchema = z.object({
   outro: end,
 });
 
+const shotList = z.array(shotRangeSchema).max(MOST_SHOTS);
+const screensSchema = z.object({ opening: shotList, ending: shotList });
+type Screens = z.infer<typeof screensSchema>;
+/** A cut with the shots of its two screens. One without shots keeps its plain one. */
+function withScreens(cut: Cut, { opening, ending }: Screens, route: Route | null): Cut {
+  return {
+    ...cut,
+    intro:
+      opening.length && route ? { ...cut.intro, screen: { ...route, shots: opening } } : cut.intro,
+    outro: ending.length ? { ...cut.outro, screen: { shots: ending } } : cut.outro,
+  };
+}
+
 /** What is asked of the critic now: every finding says what would mend it, even if nothing can. */
 const criticSchema = critiqueSchema.extend({
   findings: z.array(findingSchema.required({ ops: true })).max(20),
@@ -205,6 +228,7 @@ export class Studio {
   readonly highlights: Highlight;
   readonly charts: Charts;
   readonly covers: Covers;
+  readonly bookends: Bookends;
   constructor(
     private readonly config: Config,
     private readonly flights: Flights,
@@ -212,6 +236,9 @@ export class Studio {
   ) {
     this.charts = new Charts(config, flights, official);
     this.covers = new Covers(config, flights);
+    this.bookends = new Bookends(config, flights);
+    flights.screensOf = (dir, takes, cut) => this.bookends.stills(dir, { takes }, cut);
+    flights.noOpener = () => this.bookends.unable();
     this.sound = new Sound(config, flights);
     this.effects = new Effects(config, flights, this.sound);
     this.narration = new Narration(config, flights);
@@ -414,15 +441,17 @@ export class Studio {
     const { dir, v, facts } = this.ready(id);
     const sheets = await this.makeSheets(dir, v.takes, step);
     const charts = this.charts.kept(id).list.filter((c) => shownFile(c) !== null);
+    const screens = this.screensFor(id);
     const text = firstCutPrompt(
       facts,
       sheets,
       wish.slice(0, 2000),
       { style: this.config.settings.style, format: v.format },
       charts.map((c) => c.kind),
+      screens,
     );
     const ways = {
-      ...{ kind: 'cut' as const, what: 'First cut', best: v.best, wrong: () => '' },
+      ...{ kind: 'cut' as const, what: 'First cut', best: v.best, wrong: () => '', screens },
       // The studio lays the charts over Claude's clips: where they go follows from the flight.
       finish: (whole: Cut) => {
         const { cut, left } = placeCharts(whole, charts, {
@@ -445,6 +474,99 @@ export class Studio {
     this.flights.setMeta(id, { story, held: '', fresh: false });
     for (const f of ['proposal.json', 'rejected.json', 'critique.json'])
       rmSync(join(dir, 'studio', f), { force: true });
+  }
+  /** What a cut can open and close on; null when this PC can't make it. */
+  private screensFor(id: string): { route: Route | null } | null {
+    return this.bookends.unable()
+      ? null
+      : { route: this.bookends.route(id, this.charts.kept(id).flown) };
+  }
+  /** Shots for the opening and the end screen of a cut that is there. The rest of it stays as it is. */
+  async opener(id: string, words: string, step: Step, talk: Talk): Promise<void> {
+    const why = this.bookends.unable();
+    if (why) throw new Refused(409, why);
+    const { dir, v, around } = this.withCut(id);
+    const { route } = this.screensFor(id) ?? { route: null };
+    const lengths = Object.fromEntries(v.takes.map((x) => [x.seg, x.seconds]));
+    let text = openerPrompt(words.slice(0, 2000), route, around);
+    let session: Session | undefined;
+    let problems = '';
+    for (let n = 1; n <= TRIES; n++) {
+      const a = await ask(this.config, dir, {
+        ...{ flight: id, kind: 'opener', may: 'look', step, talk, text },
+        what: n === 1 ? 'Opening' : 'Opening, corrected',
+        schema: screensSchema.extend({ say: z.string() }),
+        ...(session ? { session } : {}),
+      });
+      session = a.session;
+      const got = screensSchema.extend({ say: z.string() }).safeParse(a.data);
+      if (!got.success)
+        problems = got.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('\n');
+      else {
+        talk.say(got.data.say);
+        // The user may have gone on cutting meanwhile: only the two ends of what is there now change.
+        const next = (now: Cut) => withScreens(now, got.data, route);
+        const cut = next(this.flights.cut(id) ?? around.cut);
+        const only = { ...cut, clips: [] };
+        problems = [
+          ...(got.data.ending.length ? [] : ['"ending" has no shots']),
+          ...(route && !got.data.opening.length ? ['"opening" has no shots'] : []),
+          ...checkCut(only, lengths, [])
+            .map((p) => p.text)
+            .filter((x) => x.includes(', shot ')),
+          ...this.shotsWrong(cut, v),
+        ].join('\n');
+        if (!problems) {
+          const { trouble } = await this.drawScreens(v, cut, step, talk);
+          if (!trouble || n === TRIES) {
+            this.flights.saveCut(
+              id,
+              next(this.flights.cut(id) ?? around.cut),
+              this.flights.revision(id),
+            );
+            if (!route)
+              talk.say(
+                'The recording has no take-off and landing at two places, so the film has no map. Its opening stays one shot.',
+              );
+            return;
+          }
+          problems = trouble;
+        }
+      }
+      text = againPrompt(problems);
+      if (n < TRIES) talk.again(`These shots don’t work:\n${problems.slice(0, 1500)}`);
+    }
+    throw new Error(
+      `Claude chose shots ${TRIES} times, and none of them worked. The last reason:\n${problems.slice(0, 1500)}`,
+    );
+  }
+  /** Shots of the two screens in which the camera changes: the script dissolves only between shots. */
+  private shotsWrong(cut: Cut, v: FlightView): string[] {
+    const camera = cameraOf(v.takes);
+    return [
+      ...shotTrouble(shotsOf(cut, 'intro'), camera, 'Opening'),
+      ...shotTrouble(shotsOf(cut, 'outro'), camera, 'Ending'),
+    ];
+  }
+  /** Makes the pictures of the two pages. Says which shots lag: a render can't mend those, another shot can. */
+  private async drawScreens(
+    v: FlightView,
+    cut: Cut,
+    step: Step,
+    talk: Talk,
+  ): Promise<{ drawn: boolean; trouble: string }> {
+    try {
+      const { laggy } = await this.bookends.draw(v, cut, step);
+      const trouble = laggy.map(({ of, shot }) => {
+        const s: ShotRange | undefined = shotsOf(cut, of === 'opener' ? 'intro' : 'outro')[shot];
+        return `${of === 'opener' ? 'Opening' : 'Ending'}, shot ${shot + 1}${s ? ` (${s.seg} ${s.in}-${s.out})` : ''}: the simulator held its picture, so it looks as if it lags. Take another shot, or another part of it.`;
+      });
+      return { drawn: true, trouble: trouble.join('\n') };
+    } catch (e) {
+      if (step.signal.aborted) throw e;
+      talk.say(`The map and the end screen could not be drawn: ${said(e).slice(0, 500)}`);
+      return { drawn: false, trouble: '' };
+    }
   }
   /** A short film beside the film, with a cut of its own. It takes the place of the one before. */
   async highlight(id: string, words: string, step: Step, talk: Talk): Promise<void> {
@@ -479,6 +601,8 @@ export class Studio {
       readonly finish?: (cut: Cut) => Cut;
       /** What else is wrong with it. */
       readonly wrong: (cut: Cut) => string;
+      /** The film opens and closes on screens of its own. */
+      readonly screens?: { readonly route: Route | null } | null;
     },
     step: Step,
     talk: Talk,
@@ -487,6 +611,7 @@ export class Studio {
     const lengths = Object.fromEntries(v.takes.map((x) => [x.seg, x.seconds]));
     const file = join(dir, 'studio', 'candidate.json');
     let text = first;
+    const schema = ways.screens ? firstCutSchema.extend(screensSchema.shape) : firstCutSchema;
     let session: Session | undefined;
     let problems = '';
     for (let n = 1; n <= TRIES; n++) {
@@ -496,23 +621,32 @@ export class Studio {
         what: n === 1 ? ways.what : `${ways.what}, corrected`,
         text,
         may: 'look',
-        schema: firstCutSchema,
+        schema,
         step,
         talk,
         ...(session ? { session } : {}),
       });
       session = a.session;
-      const got = firstCutSchema.safeParse(a.data);
+      const got = schema.safeParse(a.data);
       if (!got.success)
         problems = got.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('\n');
       else {
-        const { story, ...edl } = got.data;
+        const { story, intro, clips, outro } = got.data;
+        const edl = { intro, clips, outro };
+        const shots = screensSchema.safeParse(got.data);
         talk.say(cutWords(story, edl.clips));
         const drop = ways.drop ? { dropShots: ways.drop } : {};
-        const whole = withIds(edlSchema.parse({ logo: false, ...edl, ...drop }));
-        const cut = ways.finish?.(whole) ?? whole;
+        const app = v.takes.some((x) => x.hasApp);
+        // A film that shows the app carries its mark; one of a flight alone shows no product.
+        const plain = withIds(edlSchema.parse({ logo: app, ...edl, ...drop }));
+        const whole =
+          ways.screens && shots.success
+            ? withScreens(plain, shots.data, ways.screens.route)
+            : plain;
+        let cut = ways.finish?.(whole) ?? whole;
         problems = [
           ...checkCut(cut, lengths, ways.best).map((p) => `${p.clip ?? ''} ${p.text}`.trim()),
+          ...this.shotsWrong(cut, v),
           ways.wrong(cut),
         ]
           .filter(Boolean)
@@ -521,7 +655,6 @@ export class Studio {
           writeWhole(file, JSON.stringify(cut, null, 2));
           step.say('The edit engine checks the cut', null);
           try {
-            const app = v.takes.some((x) => x.hasApp);
             await planCut(this.config.tools, dir, file, app, step.signal);
           } catch (e) {
             if (step.signal.aborted) throw e;
@@ -529,6 +662,13 @@ export class Studio {
           } finally {
             rmSync(file, { force: true });
           }
+        }
+        if (!problems && (hasScreen(cut.intro, 'intro') || hasScreen(cut.outro, 'outro'))) {
+          const { drawn, trouble } = await this.drawScreens(v, cut, step, talk);
+          // Without them the film has its plain shots: a page that can't be drawn must not cost the cut.
+          if (!drawn) cut = { ...cut, intro: plain.intro, outro: plain.outro };
+          // Shots that lag are better than no cut.
+          if (n < TRIES) problems = trouble;
         }
         if (!problems) return { story, cut };
       }
@@ -1047,16 +1187,21 @@ export class Studio {
     let made = picture;
     if (!existsSync(picture) || !kept.success || kept.data.revision !== revision) {
       made = studio('render.mp4');
-      step.say('The edit engine checks the cut', null);
-      await renderCut(
-        this.config.tools,
-        dir,
-        this.engineCut(dir, cut),
-        made,
-        cut.clips.length + 2,
-        v.takes.some((t) => t.hasApp),
-        step,
-      );
+      try {
+        const ends = await this.bookends.build(v, cut, step);
+        step.say('The edit engine checks the cut', null);
+        await renderCut(
+          this.config.tools,
+          dir,
+          this.engineCut(dir, asFilmed(cut, ends)),
+          made,
+          cut.clips.length + 2,
+          v.takes.some((t) => t.hasApp),
+          step,
+        );
+      } finally {
+        this.bookends.clear(dir);
+      }
       const chapters = studio('render.chapters.txt');
       writeWhole(studio('chapters.txt'), nameChapters(readFileSync(chapters, 'utf8'), cut));
       rmSync(chapters, { force: true });
