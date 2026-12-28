@@ -10,9 +10,16 @@ export function useKeys(p: Player, e: Edits, help: () => void): void {
     const press = (k: PointerEvent) => {
       pressed.current = k.target instanceof Element ? k.target.closest('button, a') : null;
     };
+    // The arrow keys go through the film. Only a tab reached with the keyboard keeps them for itself.
+    const click = (k: MouseEvent) => {
+      const tab = k.target instanceof Element ? k.target.closest('.room [role=tab]') : null;
+      if (k.detail > 0 && tab instanceof HTMLElement) tab.blur();
+    };
     window.addEventListener('pointerdown', press, true);
+    window.addEventListener('click', click);
     return () => {
       window.removeEventListener('pointerdown', press, true);
+      window.removeEventListener('click', click);
     };
   }, []);
   useEffect(() => {
@@ -23,7 +30,12 @@ export function useKeys(p: Player, e: Edits, help: () => void): void {
       const claude = el.closest('.claude');
       // A button reached with Tab is pressed with Space. After a click, Space plays: the clip just chosen too.
       const button = el.closest('button, a');
-      if (k.key === ' ' && button && !el.closest('.clip') && (claude ?? button !== pressed.current))
+      if (
+        k.key === ' ' &&
+        button &&
+        !el.closest('.clip, .listed') &&
+        (claude ?? button !== pressed.current)
+      )
         return;
       const watch: Record<string, () => void> = {
         ' ': () => {

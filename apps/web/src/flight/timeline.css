@@ -1,6 +1,5 @@
 /* The timeline is the flight itself: footage under its altitude, from one edge of the window to the other. */
 .timeline {
-  --sky: clamp(112px, 20dvh, 200px); /* what lies on the ground is a finger high */
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -165,7 +164,7 @@
 .clip.slim .clip-name > span {
   display: none;
 }
-.clip.slim .clip-name:not(:has(.sign, .lock)) {
+.clip.slim :is(.lock, .clip-name:not(:has(.sign))) {
   display: none;
 }
 /* The chosen clip can be taken elsewhere. The page still scrolls up and down under a finger. */

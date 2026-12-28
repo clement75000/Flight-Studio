@@ -258,7 +258,7 @@ test('from the first start to the publish kit', async ({ page }) => {
   await expect(
     page.getByRole('button', { name: /Up through the haze.*changed by Claude/ }),
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Split' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Split' })).toBeHidden();
   // The picture keeps its size with the panel open, and the whole room is in sight.
   const picture = await page.locator('.frame').boundingBox();
   expect(picture?.height).toBeGreaterThanOrEqual(390);
@@ -276,7 +276,17 @@ test('from the first start to the publish kit', async ({ page }) => {
   await expect(page.getByRole('button', { name: /^Rotation/ })).toBeVisible();
 
   // Editing by hand, and taking it back.
-  await page.getByRole('button', { name: /^Rotation/ }).click();
+  // Every clip is in the list by its name, however narrow it is in the timeline.
+  const list = page.getByRole('group', { name: 'All clips' });
+  await expect(list.getByRole('button')).toHaveCount(5);
+  const rotation = list.getByRole('button', { name: /^Go to Rotation/ });
+  await rotation.click();
+  await expect(rotation).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: /^Rotation/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.getByRole('tab', { name: 'Edit clip' }).click();
   await expect(page.getByText('The first big moment of the flight.')).toBeVisible();
   // Too near its start to be split: that is said, and nothing changes.
   await page.keyboard.press('s');
@@ -310,9 +320,10 @@ test('from the first start to the publish kit', async ({ page }) => {
   // The user chooses what stands for the flight.
   await page.getByRole('button', { name: 'Use this picture on Flights' }).click();
   await expect(page.getByText('This picture now stands for the flight')).toBeVisible();
-  await page.getByRole('button', { name: 'Edit clip' }).click();
+  await page.getByRole('button', { name: 'Hide the clips' }).click();
   await expect(page.getByText('The first big moment of the flight.')).toBeHidden();
   await page.getByRole('button', { name: 'Edit clip' }).click();
+  await expect(page.getByText('The first big moment of the flight.')).toBeVisible();
 
   // It plays across clips. Space plays the clip just chosen.
   await page.getByRole('button', { name: /^Opening/ }).click();

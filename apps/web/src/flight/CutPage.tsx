@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
-import { checkCut, type Cut, type FlightView } from '@flight-studio/core';
+import { checkCut, type Cut, type FlightView, type Problem } from '@flight-studio/core';
 import { usePanel } from '../chat/state';
 import { isOn, useAppState, useDo, useJob, useSeen } from '../shared/api';
 import { clock } from '../shared/format';
 import { useSlots } from '../shared/slots';
 import { errorText, Key, Trouble } from '../shared/ui';
-import { useMedia } from '../shared/use-media';
+import { useMedia, useWidth } from '../shared/use-media';
+import { ClipList } from './ClipList';
 import { AddRow, ClipRow } from './ClipRow';
 import { useEditor } from './editor';
 import { useEdits, type Edits } from './edits';
@@ -20,6 +21,7 @@ import { useDrawnPages } from './pages';
 import { clipAt, useCutPlayer, type Player } from './player';
 import { reached, useReview, type Side } from './review';
 import { Screen } from './Screen';
+import { Side as Beside, useSideTab } from './Side';
 import { Timeline } from './Timeline';
 import { useKeys } from './use-keys';
 import { Icon } from '../shared/Icon';
@@ -123,6 +125,9 @@ function NotReady({ v }: { v: FlightView }) {
 }
 
 const NONE: ReadonlySet<string> = new Set();
+const FINE: readonly Problem[] = [];
+/** A page no wider than this has one column, as in the styles. */
+const ONE_COLUMN = 840;
 function Room({ v, cut }: { v: FlightView; cut: Cut }) {
   useDrawnPages(v);
   const { side, goal, waiting, turn } = useReview(v);
@@ -134,9 +139,14 @@ function Room({ v, cut }: { v: FlightView; cut: Cut }) {
   useKeys(p, e, () => {
     setHelp(true);
   });
-  const { more, select, selected } = useEditor();
+  const { more, select, selected, setMore } = useEditor();
+  const [, openTab] = useSideTab();
+  const [room, page] = useWidth('.content');
   const claude = usePanel(v.id);
   const { under } = useSlots();
+  // On its side a phone has the clips beside the picture. In one column they are under the timeline.
+  const low = useMedia('(max-height: 500px)');
+  const column = !low && page <= ONE_COLUMN;
   // Beside a picture held back by the window's height there is room to spare: unasked, it opens only there.
   const spare = useMedia(
     claude.on
@@ -170,7 +180,40 @@ function Room({ v, cut }: { v: FlightView; cut: Cut }) {
     turn(to, here && { clip: here.id, into: p.where.at - here.from });
   };
   const raw = p.where.kind === 'raw';
-  const open = (more ?? spare) && !after && !raw;
+  const free = !after && !raw;
+  const beside = !low && !column && (more ?? spare);
+  // The list is drawn again only when the film changes, so what it asks for is looked up when it asks.
+  const live = useRef(e);
+  useEffect(() => {
+    live.current = e;
+  });
+  const choose = useCallback((id: string) => {
+    live.current.choose(id);
+  }, []);
+  const list = (
+    <ClipList
+      v={v}
+      cut={film}
+      placed={p.placed}
+      problems={after ? FINE : problems}
+      changed={waiting?.changed[after ? 'after' : 'before'] ?? NONE}
+      selected={selected}
+      choose={choose}
+    />
+  );
+  const fields = free ? (
+    <Inspector
+      v={v}
+      cut={cut}
+      problems={problems}
+      leftOut={p.placed.some((c) => c.id === selected && !c.parts.length)}
+      p={p}
+      say={e.say}
+      move={e.move}
+      remove={e.remove}
+    />
+  ) : null;
+  const below = !beside && more === true && fields !== null;
   const count = waiting?.proposal.ops.length ?? 0;
   const timeline = (
     <Timeline
@@ -178,26 +221,21 @@ function Room({ v, cut }: { v: FlightView; cut: Cut }) {
       cut={film}
       p={p}
       e={e}
-      problems={after ? [] : problems}
+      problems={after ? FINE : problems}
       changed={waiting?.changed[after ? 'after' : 'before'] ?? NONE}
+      sides={waiting && !raw ? { side: after ? 'after' : 'before', change } : null}
       help={help}
       setHelp={setHelp}
     />
   );
   return (
-    <div className="room">
+    <div className={`room ${low ? 'low' : ''}`} ref={room}>
       <NotSaved />
       <BroughtNote v={v} cut={cut} problems={problems} />
-      <div className={`room-top ${open ? 'open' : ''}`}>
+      <div className={`room-top ${beside ? 'open' : ''}`}>
         <div className="viewer">
           <Screen v={v} cut={film} p={p} said={e.said} />
-          <Transport
-            p={p}
-            e={e}
-            total={p.seconds}
-            side={after ? 'after' : 'before'}
-            change={waiting && change}
-          />
+          <Transport p={p} e={e} total={p.seconds} />
           <p className="now">
             <strong>{shown ? nameIn(v, film, shown) : 'Raw footage'}</strong>
           </p>
@@ -212,25 +250,62 @@ function Room({ v, cut }: { v: FlightView; cut: Cut }) {
         ) : raw ? (
           <AddRow v={v} e={e} />
         ) : (
-          <ClipRow v={v} cut={cut} e={e} problems={problems} more={open} />
+          <ClipRow
+            v={v}
+            cut={cut}
+            e={e}
+            problems={problems}
+            named={!low && !column && !beside}
+            keys={
+              beside ? null : (
+                <>
+                  {!low && !column && (
+                    <Key
+                      icon="list"
+                      onClick={() => {
+                        openTab('clips');
+                        setMore(true);
+                      }}
+                    >
+                      Clips
+                    </Key>
+                  )}
+                  <Key
+                    icon="pen"
+                    aria-expanded={below}
+                    aria-controls={below ? 'clip-more' : undefined}
+                    onClick={() => {
+                      openTab('clip');
+                      setMore(!below);
+                    }}
+                  >
+                    Edit clip
+                  </Key>
+                </>
+              )
+            }
+          />
         )}
-        {open && (
+        {beside && (
+          <Beside
+            list={list}
+            count={film.clips.length}
+            fields={fields}
+            needs={problems.some(
+              (x) => x.clip === (cut.clips.some((c) => c.id === selected) ? selected : null),
+            )}
+          />
+        )}
+        {low && list}
+        {below && (
           <div className="side" id="clip-more">
-            <Inspector
-              v={v}
-              cut={cut}
-              problems={problems}
-              leftOut={p.placed.some((c) => c.id === selected && !c.parts.length)}
-              p={p}
-              say={e.say}
-              move={e.move}
-              remove={e.remove}
-            />
+            {fields}
           </div>
         )}
       </div>
       {/* Where Claude has its place beside the page, the timeline goes on under both. */}
       {claude.place === 'side' && under ? createPortal(timeline, under) : timeline}
+      {column && list}
       {count > 0 && !claude.on && (
         <div className="waiting">
           <strong className="grow">
@@ -293,25 +368,24 @@ function NotSaved() {
   return null;
 }
 
-/** Under the picture: play it, which film plays, and the edits at the place it shows. */
-function Transport({
-  p,
-  e,
-  total,
-  side,
-  change,
-}: {
-  p: Player;
-  e: Edits;
-  total: number;
-  side: Side;
-  /** Null when there is only one film. */
-  change: ((to: Side) => void) | null;
-}) {
-  const { cut: past, save } = useEditor();
+/** Under the picture: go through the film, play it, and take an edit back. */
+function Transport({ p, e, total }: { p: Player; e: Edits; total: number }) {
+  const past = useEditor((s) => s.cut);
   const raw = p.where.kind === 'raw';
   return (
     <div className="transport">
+      {!raw && (
+        <Key
+          aria-label="Previous clip"
+          title="Previous clip (↑)"
+          aria-keyshortcuts="ArrowUp"
+          onClick={() => {
+            e.step(-1);
+          }}
+        >
+          Previous
+        </Key>
+      )}
       <Key
         icon={p.playing ? 'pause' : 'play'}
         className="play"
@@ -324,6 +398,18 @@ function Transport({
       >
         {p.playing ? 'Pause' : 'Play'}
       </Key>
+      {!raw && (
+        <Key
+          aria-label="Next clip"
+          title="Next clip (↓)"
+          aria-keyshortcuts="ArrowDown"
+          onClick={() => {
+            e.step(1);
+          }}
+        >
+          Next
+        </Key>
+      )}
       <span className="time">
         {raw ? (
           <>Raw footage {clock(p.where.at)}</>
@@ -338,42 +424,7 @@ function Transport({
           Back to the film
         </Key>
       )}
-      {change && !raw && (
-        <div className="tabs sides" role="group" aria-label="Which film plays">
-          <button
-            type="button"
-            aria-pressed={side === 'before'}
-            onClick={() => {
-              change('before');
-            }}
-          >
-            Before
-          </button>
-          <button
-            type="button"
-            className="yellow"
-            aria-pressed={side === 'after'}
-            onClick={() => {
-              change('after');
-            }}
-          >
-            After
-          </button>
-        </div>
-      )}
       <span className="grow" />
-      {!raw && (
-        <Key
-          icon="scissors"
-          className="edit"
-          title="Split here (S)"
-          aria-keyshortcuts="S"
-          disabled={e.locked}
-          onClick={e.split}
-        >
-          Split
-        </Key>
-      )}
       <Key
         icon="undo"
         className="edit"
@@ -394,13 +445,6 @@ function Transport({
       >
         Redo
       </Key>
-      <span className="quiet saved" role="status">
-        {save === 'saved'
-          ? 'Saved'
-          : save === 'saving' || save === 'waiting'
-            ? 'Saving'
-            : 'Not saved'}
-      </span>
     </div>
   );
 }

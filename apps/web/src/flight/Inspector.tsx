@@ -107,20 +107,22 @@ export function Inspector({
       )}
       {notes}
       <ChartOn v={v} clip={clip.id} />
-      <Text
-        label="Title"
-        value={clip.title ?? ''}
-        save={(t) => {
-          set({ title: t || undefined });
-        }}
-      />
-      <Text
-        label="Caption"
-        value={clip.sub ?? ''}
-        save={(t) => {
-          set({ sub: t || undefined });
-        }}
-      />
+      <div className="pair">
+        <Text
+          label="Title"
+          value={clip.title ?? ''}
+          save={(t) => {
+            set({ title: t || undefined });
+          }}
+        />
+        <Text
+          label="Caption"
+          value={clip.sub ?? ''}
+          save={(t) => {
+            set({ sub: t || undefined });
+          }}
+        />
+      </div>
       <div className="pair">
         <Field label="Phase starts here">
           <select

@@ -13,6 +13,7 @@ import { errorText, Key, Panel, Trouble } from '../shared/ui';
 import { useEditor } from './editor';
 import { clipName } from './names';
 import { showClip } from './review';
+import { useSideTab } from './Side';
 
 export const useOrigin = (v: FlightView) =>
   useQuery({
@@ -114,6 +115,9 @@ export function BroughtNote({
 }) {
   const origin = useOrigin(v);
   const act = useAct(v);
+  // What has to be mended is mended there.
+  const [, openTab] = useSideTab();
+  const setMore = useEditor((s) => s.setMore);
   const b = origin?.brought;
   if (!b || b.seen) return null;
   const refused = b.engine && b.revision === v.revision ? b.engine : '';
@@ -153,6 +157,8 @@ export function BroughtNote({
                         aria-label={`Show the clip: ${x.text}`}
                         onClick={() => {
                           showClip(id);
+                          openTab('clip');
+                          setMore(true);
                         }}
                       >
                         Show

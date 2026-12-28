@@ -9,6 +9,7 @@ import { useSize } from './Frames';
 import { useHeights } from './heights';
 import { nameIn } from './names';
 import type { Player } from './player';
+import type { Side } from './review';
 import { clipOf, dropAt, keepInSight, moveEdge, moves, times } from './ruler';
 import { Shortcuts } from './Shortcuts';
 import { WholeFlight } from './WholeFlight';
@@ -27,10 +28,17 @@ interface Shown {
 
 /** The film, or everything that was filmed: footage under the altitude of the flight, and the keys for it. */
 export function Timeline({
+  sides,
   help,
   setHelp,
   ...shown
-}: Shown & { help: boolean; setHelp: (open: boolean) => void }) {
+}: Shown & {
+  /** The film as it is, and with Claude's changes. Null when there is only one. */
+  sides: { side: Side; change: (to: Side) => void } | null;
+  help: boolean;
+  setHelp: (open: boolean) => void;
+}) {
+  const save = useEditor((s) => s.save);
   const { v, cut, p, e } = shown;
   const [zoom, setZoom] = useState(1);
   const [asked, setAsked] = useState(false);
@@ -61,29 +69,39 @@ export function Timeline({
             Whole flight
           </button>
         </div>
+        {sides && (
+          <div className="tabs sides" role="group" aria-label="Which film plays">
+            <button
+              type="button"
+              aria-pressed={sides.side === 'before'}
+              onClick={() => {
+                sides.change('before');
+              }}
+            >
+              Before
+            </button>
+            <button
+              type="button"
+              className="yellow"
+              aria-pressed={sides.side === 'after'}
+              onClick={() => {
+                sides.change('after');
+              }}
+            >
+              After
+            </button>
+          </div>
+        )}
         <p className="quiet timeline-hint">
           {whole && 'Bright parts are in the film. Slide to look at the rest.'}
         </p>
-        <Key
-          icon="previous"
-          title="Previous clip (↑)"
-          aria-keyshortcuts="ArrowUp"
-          onClick={() => {
-            e.step(-1);
-          }}
-        >
-          Previous clip
-        </Key>
-        <Key
-          icon="next"
-          title="Next clip (↓)"
-          aria-keyshortcuts="ArrowDown"
-          onClick={() => {
-            e.step(1);
-          }}
-        >
-          Next clip
-        </Key>
+        <span className="quiet saved" role="status">
+          {save === 'saved'
+            ? 'Saved'
+            : save === 'saving' || save === 'waiting'
+              ? 'Saving'
+              : 'Not saved'}
+        </span>
         <Key
           icon="zoomOut"
           className="edit"

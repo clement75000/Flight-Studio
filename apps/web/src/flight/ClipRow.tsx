@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   clipSeconds,
   screenSeconds,
@@ -15,21 +15,25 @@ import { shotsIn } from './Ends';
 import { nameIn } from './names';
 import { clipOf } from './ruler';
 
-/** Under the picture: the selected clip and its edges, the edits made most. The rest opens beside it. */
+/** Under the picture: the edges of the selected clip and Split, the edits made most. */
 export function ClipRow({
   v,
   cut,
   e,
   problems,
-  more,
+  named,
+  keys,
 }: {
   v: FlightView;
   cut: Cut;
   e: Edits;
   problems: readonly Problem[];
-  more: boolean;
+  /** No list of the clips is on show, which says which one this is. */
+  named: boolean;
+  /** What opens the rest. Null where that is beside the picture. */
+  keys: ReactNode;
 }) {
-  const { selected, setMore } = useEditor();
+  const selected = useEditor((s) => s.selected);
   const id = clipOf(cut, selected) ? selected : 'intro';
   const c = clipOf(cut, id) ?? cut.intro;
   const end = id === 'intro' || id === 'outro';
@@ -37,25 +41,26 @@ export function ClipRow({
   const wrong = problems.some((x) => x.clip === (end ? null : id));
   return (
     <div className="clip-row" role="group" aria-label="The selected clip">
-      <p className="clip-what">
-        {wrong && (
-          <span className="sign" role="img" aria-label="Has a problem">
-            !
+      {(named || many) && (
+        <p className="clip-what">
+          {wrong && (
+            <span className="sign" role="img" aria-label="Has a problem">
+              !
+            </span>
+          )}
+          {named && <strong>{nameIn(v, cut, id)}</strong>}
+          <span className="quiet time">
+            <span className="only-spoken">Lasts </span>
+            {clock(many ? screenSeconds(cut, id) : clipSeconds(c), true)}
           </span>
-        )}
-        {/* What opens beside the picture has the name on top. */}
-        {!more && <strong>{nameIn(v, cut, id)}</strong>}
-        <span className="quiet time">
-          <span className="only-spoken">Lasts </span>
-          {clock(many ? screenSeconds(cut, id) : clipSeconds(c), true)}
-        </span>
-        {many && <span className="quiet">{shotsIn(cut, id)}</span>}
-      </p>
+          {many && <span className="quiet">{shotsIn(cut, id)}</span>}
+        </p>
+      )}
       {!many && (
         <Edge
           key={`in ${id}`}
           name="Footage from"
-          label="Footage from"
+          label="Footage"
           value={c.in}
           side="in"
           id={id}
@@ -73,16 +78,13 @@ export function ClipRow({
           e={e}
         />
       )}
-      <Key
-        icon="pen"
-        aria-expanded={more}
-        aria-controls={more ? 'clip-more' : undefined}
-        onClick={() => {
-          setMore(!more);
-        }}
-      >
-        Edit clip
-      </Key>
+      <span className="grow" />
+      {!end && (
+        <Key icon="scissors" title="Split here (S)" aria-keyshortcuts="S" onClick={e.split}>
+          Split
+        </Key>
+      )}
+      {keys}
     </div>
   );
 }
@@ -164,7 +166,7 @@ export function AddRow({ v, e }: { v: FlightView; e: Edits }) {
   return (
     <div className="clip-row" role="group" aria-label="A new clip from the raw footage">
       <p className="clip-what">
-        <strong>{near ? near.title : 'Raw footage'}</strong>
+        {near && <strong>{near.title}</strong>}
         <span className="quiet time">
           {clock(s.from, true)} to {clock(s.to, true)}
         </span>
