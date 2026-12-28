@@ -23,6 +23,7 @@ import { reached, useReview, type Side } from './review';
 import { Screen } from './Screen';
 import { Side as Beside, useSideTab } from './Side';
 import { Timeline } from './Timeline';
+import { useTimelineShown } from './timeline-shown';
 import { useKeys } from './use-keys';
 import { Icon } from '../shared/Icon';
 
@@ -146,6 +147,7 @@ function Room({ v, cut }: { v: FlightView; cut: Cut }) {
   const [room, page] = useWidth('.content');
   const claude = usePanel(v.id);
   const { under } = useSlots();
+  const lane = useTimelineShown((s) => s.shown);
   // On its side a phone has the clips beside the picture. In one column they are under the timeline.
   const low = useMedia('(max-height: 500px)');
   const column = !low && page <= ONE_COLUMN;
@@ -231,7 +233,7 @@ function Room({ v, cut }: { v: FlightView; cut: Cut }) {
     />
   );
   return (
-    <div className={`room ${low ? 'low' : ''}`} ref={room}>
+    <div className={`room ${low ? 'low' : ''} ${lane ? '' : 'no-track'}`} ref={room}>
       <NotSaved />
       <BroughtNote v={v} cut={cut} problems={problems} />
       <div className={`room-top ${beside ? 'open' : ''}`}>

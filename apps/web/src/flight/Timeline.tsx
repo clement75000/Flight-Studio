@@ -12,6 +12,7 @@ import type { Player } from './player';
 import type { Side } from './review';
 import { clipOf, dropAt, keepInSight, moveEdge, moves, times } from './ruler';
 import { Shortcuts } from './Shortcuts';
+import { useTimelineShown } from './timeline-shown';
 import { WholeFlight } from './WholeFlight';
 
 const CLOSEST = 16;
@@ -31,7 +32,7 @@ export function Timeline({
   sides,
   help,
   setHelp,
-  ...shown
+  ...film
 }: Shown & {
   /** The film as it is, and with Claude's changes. Null when there is only one. */
   sides: { side: Side; change: (to: Side) => void } | null;
@@ -39,7 +40,8 @@ export function Timeline({
   setHelp: (open: boolean) => void;
 }) {
   const save = useEditor((s) => s.save);
-  const { v, cut, p, e } = shown;
+  const { shown, show } = useTimelineShown();
+  const { v, cut, p, e } = film;
   const [zoom, setZoom] = useState(1);
   const [asked, setAsked] = useState(false);
   const raw = p.where.kind === 'raw';
@@ -48,27 +50,30 @@ export function Timeline({
     <section className={`timeline ${whole ? 'whole' : ''}`} aria-label="Timeline">
       <h2 className="only-spoken">{whole ? 'The whole flight' : 'The film'}</h2>
       <div className="timeline-keys">
-        <div className="tabs sides" role="group" aria-label="What the timeline shows">
-          <button
-            type="button"
-            aria-pressed={!whole}
-            onClick={() => {
-              setAsked(false);
-              if (raw) e.back();
-            }}
-          >
-            The film
-          </button>
-          <button
-            type="button"
-            aria-pressed={whole}
-            onClick={() => {
-              setAsked(true);
-            }}
-          >
-            Whole flight
-          </button>
-        </div>
+        {/* Raw footage may be on the picture while it is hidden: this is the way back to the film. */}
+        {(shown || raw) && (
+          <div className="tabs sides" role="group" aria-label="What the timeline shows">
+            <button
+              type="button"
+              aria-pressed={!whole}
+              onClick={() => {
+                setAsked(false);
+                if (raw) e.back();
+              }}
+            >
+              The film
+            </button>
+            <button
+              type="button"
+              aria-pressed={whole}
+              onClick={() => {
+                setAsked(true);
+              }}
+            >
+              Whole flight
+            </button>
+          </div>
+        )}
         {sides && (
           <div className="tabs sides" role="group" aria-label="Which film plays">
             <button
@@ -93,7 +98,7 @@ export function Timeline({
           </div>
         )}
         <p className="quiet timeline-hint">
-          {whole && 'Bright parts are in the film. Slide to look at the rest.'}
+          {shown && whole && 'Bright parts are in the film. Slide to look at the rest.'}
         </p>
         <span className="quiet saved" role="status">
           {save === 'saved'
@@ -102,29 +107,41 @@ export function Timeline({
               ? 'Saving'
               : 'Not saved'}
         </span>
-        <Key
-          icon="zoomOut"
-          className="edit"
-          disabled={whole || zoom === 1}
-          onClick={() => {
-            setZoom(zoom / 2);
-          }}
-        >
-          Zoom out
-        </Key>
-        <Key
-          icon="zoomIn"
-          className="edit"
-          disabled={whole || zoom >= CLOSEST}
-          onClick={() => {
-            setZoom(zoom * 2);
-          }}
-        >
-          Zoom in
-        </Key>
+        {shown && (
+          <>
+            <Key
+              icon="zoomOut"
+              className="edit"
+              disabled={whole || zoom === 1}
+              onClick={() => {
+                setZoom(zoom / 2);
+              }}
+            >
+              Zoom out
+            </Key>
+            <Key
+              icon="zoomIn"
+              className="edit"
+              disabled={whole || zoom >= CLOSEST}
+              onClick={() => {
+                setZoom(zoom * 2);
+              }}
+            >
+              Zoom in
+            </Key>
+          </>
+        )}
         <Shortcuts open={help} set={setHelp} />
+        <Key
+          icon={shown ? 'fold' : 'unfold'}
+          onClick={() => {
+            show(!shown);
+          }}
+        >
+          {shown ? 'Hide timeline' : 'Show timeline'}
+        </Key>
       </div>
-      {whole ? (
+      {shown && whole && (
         <WholeFlight
           v={v}
           cut={cut}
@@ -134,9 +151,8 @@ export function Timeline({
             setAsked(false);
           }}
         />
-      ) : (
-        <Film {...shown} zoom={zoom} />
       )}
+      {shown && !whole && <Film {...film} zoom={zoom} />}
     </section>
   );
 }
