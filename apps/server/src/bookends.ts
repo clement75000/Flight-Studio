@@ -114,6 +114,12 @@ export class Bookends {
     return { title: get('title'), end: get('end') };
   }
 
+  /** Whether a page of the cut has no picture, or one that says something else. */
+  old(v: Pick<FlightView, 'takes' | 'screens'>, cut: Cut): boolean {
+    const now = this.keys(v, cut);
+    return (now.title !== '' && !v.screens.title) || (now.end !== '' && !v.screens.end);
+  }
+
   /** Draws the pages without rendering the film, and measures the shots. */
   async draw(v: FlightView, cut: Cut, step: Step): Promise<Built> {
     step.say('Drawing the map and the end screen', null);

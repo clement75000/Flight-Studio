@@ -16,6 +16,7 @@ import { useView } from './FlightFrame';
 import { Inspector } from './Inspector';
 import { nameIn } from './names';
 import { BroughtNote, OriginOffer } from './OriginCut';
+import { useDrawnPages } from './pages';
 import { clipAt, useCutPlayer, type Player } from './player';
 import { reached, useReview, type Side } from './review';
 import { Screen } from './Screen';
@@ -123,6 +124,7 @@ function NotReady({ v }: { v: FlightView }) {
 
 const NONE: ReadonlySet<string> = new Set();
 function Room({ v, cut }: { v: FlightView; cut: Cut }) {
+  useDrawnPages(v);
   const { side, goal, waiting, turn } = useReview(v);
   const after = side === 'after' && waiting !== null;
   const film = after ? waiting.after : cut;

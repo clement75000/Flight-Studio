@@ -9,6 +9,7 @@ import {
   type FlightView,
 } from '@flight-studio/core';
 import { flightUrl, media } from '../shared/api';
+import { useNoPicture } from './pages';
 import type { Player } from './player';
 
 /** The page of an opening begins half a dissolve before its shots end. */
@@ -135,6 +136,7 @@ function still(v: FlightView, cut: Cut, which: 'title' | 'end'): string | null {
 /** The route on its map. The film draws it moving; here it is a picture, or only its words until there is one. */
 function TitlePage({ v, cut, seconds }: { v: FlightView; cut: Cut; seconds: number }) {
   const picture = still(v, cut, 'title');
+  const instead = useNoPicture(v.id, 'map');
   const opener = openerOf(cut);
   const [first, second] = titleLines(cut.intro.title);
   return (
@@ -160,7 +162,7 @@ function TitlePage({ v, cut, seconds }: { v: FlightView; cut: Cut; seconds: numb
             <i style={{ width: `${Math.max(0, Math.min(1, (seconds - 1.1) / 5)) * 100}%` }} />
             <b>{opener?.to.code || 'To'}</b>
           </span>
-          <span>The film shows this over a map.</span>
+          <span>{instead}</span>
         </>
       )}
     </div>
@@ -168,12 +170,14 @@ function TitlePage({ v, cut, seconds }: { v: FlightView; cut: Cut; seconds: numb
 }
 function EndPage({ v, cut }: { v: FlightView; cut: Cut }) {
   const picture = still(v, cut, 'end');
+  const instead = useNoPicture(v.id, 'end screen');
   return picture ? (
     <img className="end-page" alt={`End screen: ${cut.outro.title}`} src={picture} />
   ) : (
     <div className="end-page words">
       <strong>{cut.outro.title}</strong>
       <span>{cut.outro.sub}</span>
+      {instead && <span>{instead}</span>}
     </div>
   );
 }

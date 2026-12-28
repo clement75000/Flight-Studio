@@ -130,7 +130,7 @@ export const useKit = (id: string) =>
 export function useJob(id: string, kind?: JobKind): Job | null {
   return (
     useAppState().data?.jobs.findLast(
-      (j) => j.flight === id && (kind ? j.kind === kind : j.kind !== 'chat'),
+      (j) => j.flight === id && (kind ? j.kind === kind : j.kind !== 'chat' && j.kind !== 'pages'),
     ) ?? null
   );
 }

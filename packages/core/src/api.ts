@@ -127,6 +127,8 @@ export type JobKind =
   | 'shorts'
   | 'highlight'
   | 'opener'
+  /** The pictures of the title page and the end screen, drawn again for other words. Shown in the preview only. */
+  | 'pages'
   | 'short'
   | 'voice'
   | 'setup-ffmpeg'

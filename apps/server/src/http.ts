@@ -385,6 +385,17 @@ export async function appRoutes(
       .type('image/jpeg')
       .sendFile(file, flights.folder(id), { cacheControl: true, maxAge: 0 });
   });
+  // The page asks when the words of the opening or the end screen have changed. It waits for its turn like all work.
+  app.post('/api/flights/:id/pages', (q) => {
+    const { id } = parse(at, q.params);
+    flights.folder(id);
+    const on = jobs.list.some(
+      (j) => j.flight === id && j.kind === 'pages' && ['waiting', 'running'].includes(j.state),
+    );
+    // One that is on looks at the cut again before it ends.
+    if (!on) jobs.add(id, 'pages', (s) => studio.pages(id, s));
+    return { ok: true };
+  });
   // The mark the edit engine puts in a corner of the film, for the preview.
   app.get('/api/flights/:id/logo', (q, r) => {
     const { skills } = config.have;

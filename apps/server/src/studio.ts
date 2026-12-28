@@ -564,6 +564,14 @@ export class Studio {
       ...shotTrouble(shotsOf(cut, 'outro'), camera, 'Ending'),
     ];
   }
+  /** Draws the pages again until they show what the cut says: it may be edited meanwhile. */
+  async pages(id: string, step: Step): Promise<void> {
+    for (let n = 0; n < TRIES; n++) {
+      const { v } = this.ready(id);
+      if (!v.cut || !this.bookends.old(v, v.cut)) return;
+      await this.bookends.draw(v, v.cut, step);
+    }
+  }
   /** Makes the pictures of the two pages. Says which shots lag: a render can't mend those, another shot can. */
   private async drawScreens(
     v: FlightView,

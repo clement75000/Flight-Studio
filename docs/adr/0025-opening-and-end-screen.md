@@ -12,6 +12,8 @@ either, though every render has them, so a cut looked plainer than its film.
   know the choice, Claude Code with the skill among them, still has a cut it can render, and going back is one press.
 - **The pages are drawn twice.** Their pictures at once, for the preview, which takes seconds. The moving ones at the render,
   which takes minutes the first time; a page that says the same again is kept. The preview's map therefore stands still.
+- **Their pictures follow the words.** When the user changes a title or the line under it, the page asks for new ones once the
+  words are saved. That is a small job in the queue, so it waits for a recording or a render, and Claude has no part in it.
 - **At the render they are segments of the flight** (`_opener`, `_outro`), made in `studio/bookends` from links to the footage
   and removed after it. A segment named `opener` is the user's own, made with the skill, and is never touched.
 - **Shots are measured.** One in which the simulator held its picture goes back to Claude. When its last answer has one too, it
