@@ -532,7 +532,7 @@ test('from the first start to the publish kit', async ({ page }) => {
   await page.getByRole('button', { name: 'Make the voice' }).click();
   await expect(page.getByLabel('Listen to line 2')).toBeVisible();
   await expect(page.getByRole('checkbox', { name: 'Use the narration in the film' })).toBeChecked();
-  await page.getByRole('checkbox', { name: /^Show its words/ }).check();
+  await page.getByRole('checkbox', { name: /^Show the narration’s words/ }).check();
   await shot(page, '08d-narration');
   await page.getByRole('button', { name: 'Write another script' }).click();
   await expect(page.getByRole('region', { name: 'Claude’s new script' })).toBeVisible();

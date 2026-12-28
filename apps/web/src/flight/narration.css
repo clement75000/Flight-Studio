@@ -36,3 +36,48 @@
   border: 2px solid var(--pencil-line);
   border-radius: var(--radius-m);
 }
+/* A line of the narration: its words, as tall as they are, then its place and its keys. All in one row where the
+   card is wide, else in two, or in three on a phone. */
+.line {
+  flex-flow: row wrap;
+  align-items: flex-start;
+}
+.line > :is(.field, .line-place) {
+  flex: 1 1 480px;
+}
+.line > :is(.trouble, p) {
+  flex: 1 0 100%;
+}
+.line textarea {
+  field-sizing: content;
+}
+.line-place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-4);
+}
+.line-place > .script-place {
+  flex: 1 1 280px;
+  flex-wrap: nowrap;
+}
+.line .script-place > .grow {
+  flex-basis: 0;
+}
+.line .script-place > :not(.grow) {
+  flex: 0 0 104px;
+}
+.line-keys {
+  display: flex;
+  flex: 0 1 236px; /* the same with a voice as without, so that the fields above each other line up */
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--target);
+  margin-inline-start: auto;
+}
+.quotes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
