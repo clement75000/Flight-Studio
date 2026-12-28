@@ -8,6 +8,7 @@ import {
   onFilm,
   scoreSpec,
   soundSchema,
+  strongest,
   termsSchema,
   trackFor,
   type MusicPlan,
@@ -154,6 +155,15 @@ describe('several tracks in one film', () => {
     expect(trackFor(parts, film, short)).toBe('b');
     expect(trackFor(parts, film, film.slice(1, 2))).toBe('a');
     expect(trackFor([], film, short)).toBeNull();
+  });
+  it('starts a Short where the track is strongest, and whole', () => {
+    const heard = { seconds: 60, bpm: 100, phrases: [15, 30, 50], every: 10 };
+    const energy = [-45, -30, -20, -3, 0, -2];
+    expect(strongest({ ...heard, energy }, 25)).toBe(30);
+    // A quiet start is left behind, but the stretch must fit in the track.
+    expect(strongest({ ...heard, energy }, 40)).toBe(15);
+    expect(strongest({ ...heard, energy }, 58)).toBe(0);
+    expect(strongest({ ...heard, energy: [0, 0, -9, -9, -9, -9] }, 20)).toBe(0);
   });
   it('reads the one track of a film from before', () => {
     expect(soundSchema.parse({ music: 'own/x.mp3', level: 'lead' })).toEqual({

@@ -136,10 +136,11 @@ function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Hig
       </div>
       <p className="quiet">
         {saved.file === null
-          ? 'Not made yet: this plays the previews'
+          ? 'Not made yet'
           : saved.current
             ? 'The video is up to date'
-            : 'You changed it since the video was made'}
+            : 'Something changed since the video was made'}
+        . This plays the previews{saved.music && music && ', without the music'}.
       </p>
       {make.error && <Trouble>{errorText(make.error)}</Trouble>}
       {(saved.problems.length > 0 || length) && (

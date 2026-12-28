@@ -20,7 +20,7 @@ import type { Flights } from './flights';
 import type { MadeVideos } from './made';
 import { Refused } from './refused';
 import { noRoom, roomFor } from './room';
-import type { Sound } from './sound';
+import { inFront, type Sound } from './sound';
 
 /** Not `highlight.mp4` in the flight's folder: the skill's own is there when somebody made one with it. */
 const FILE = 'shorts/highlight.mp4';
@@ -53,7 +53,7 @@ export class Highlight {
   }
   private key(h: Kept, stamp: string): string {
     return createHash('sha256')
-      .update(JSON.stringify([h.cut, h.music ? stamp : '']))
+      .update(JSON.stringify([h.cut, h.music ? inFront(stamp) : '']))
       .digest('hex')
       .slice(0, 16);
   }
