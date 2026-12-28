@@ -6,14 +6,17 @@
   --sky: clamp(112px, 17dvh, 200px); /* what lies on the ground is a finger high */
 }
 .room {
-  --bars: 325px; /* what the bars and the keys take of the height, beside the timeline's own */
+  --bars: 273px; /* what the bars and the keys take of the height, beside the track */
+  --track: calc(
+    var(--sky) + var(--target) + var(--space-2)
+  ); /* the footage, its ruler and the gap over it */
   /* In a low and wide window the picture can't use the width: what is beside it does. The keys under the picture
      need 560 px to stay on their lines. */
   --side: clamp(
     272px,
     max(
       min(27cqi, 340px),
-      100cqi - 2 * var(--gutter) - var(--space-4) - (100dvh - var(--bars) - var(--sky)) * 16 / 9
+      100cqi - 2 * var(--gutter) - var(--space-4) - (100dvh - var(--bars) - var(--track)) * 16 / 9
     ),
     min(50cqi, 100cqi - 2 * var(--gutter) - var(--space-4) - 560px)
   );
@@ -33,8 +36,12 @@
 /* The bar of the flight is in the top bar. */
 @media (min-width: 1400px) {
   .room {
-    --bars: 284px;
+    --bars: 232px;
   }
+}
+/* The timeline is hidden, and only its keys are left: the picture takes its height. */
+.room.no-track {
+  --track: 0px;
 }
 .flight:has(> .room) {
   gap: var(--space-2);

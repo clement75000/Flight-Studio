@@ -16,6 +16,7 @@
 /* Over it: which one it shows, and the keys that go through the film. */
 .timeline-keys {
   display: flex;
+  flex-wrap: wrap; /* Before and After need a second line in a narrow window */
   align-items: center;
   gap: var(--space-2);
 }
@@ -377,12 +378,11 @@
   .timeline-hint {
     display: none;
   }
-  .timeline-keys {
-    flex-wrap: wrap;
-  }
-}
-@container page (max-width: 700px) {
   .timeline-keys .key {
     padding-inline: var(--space-3);
   }
+}
+/* A phone on its side has one line for the keys. */
+.low .timeline-keys .icon {
+  display: none;
 }
