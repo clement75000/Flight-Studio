@@ -1,15 +1,21 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Step } from '@flight-studio/media';
 import {
+  isUpright,
   kitChoicesSchema,
   readCopy,
   type Kit,
+  type KitBack,
   type KitChoices,
+  type KitPictures as Wanted,
   type KitVideo,
 } from '@flight-studio/core';
-import { readJson, writeWhole } from './config';
+import { readJson, writeWhole, type Config } from './config';
 import { renderedSchema, type Flights } from './flights';
 import type { Highlight } from './highlight';
+import { isOwn, KitPictures } from './kit-pictures';
+import { Refused } from './refused';
 import type { Shorts } from './shorts';
 
 /** A finished video beside the film, as the kit is asked for it. */
@@ -41,11 +47,15 @@ export const slugOf = (title: string): string =>
 
 /** The publish kit of a flight: what Claude wrote in `publish/`, what the user chose, and which videos it is for. */
 export class PublishKit {
+  private readonly own: KitPictures;
   constructor(
+    config: Config,
     private readonly flights: Flights,
     private readonly highlight: Highlight,
     private readonly shorts: Shorts,
-  ) {}
+  ) {
+    this.own = new KitPictures(config, flights);
+  }
   private choicesFile = (id: string) => join(this.flights.folder(id), 'studio', 'kit.json');
   private texts(id: string): string[] {
     const dir = join(this.flights.folder(id), 'publish');
@@ -116,6 +126,41 @@ export class PublishKit {
     return this.videos(id).filter((x) => x.state !== 'old' && (!left || x.state !== 'in'));
   }
 
+  /** What the pictures of a post can show: Claude's own, as far as they can be made again, then its shots. */
+  private backs(id: string, pictures: readonly string[], of: string | undefined): KitBack[] {
+    const clips =
+      of === undefined
+        ? this.flights.view(id).cut?.clips
+        : of === HIGHLIGHT
+          ? this.highlight.get(id)?.cut.clips
+          : this.shorts.all(id).list.find((s) => s.id === of)?.clips;
+    return [...this.own.designs(id, pictures), ...this.own.shots(id, clips ?? [])];
+  }
+  /** Refuses what can't be made, before it waits for its turn. */
+  checkPictures(id: string, w: Wanted): void {
+    const backs = this.view(id).backs[w.file];
+    if (!backs) throw new Refused(404, 'That video is not in the kit any more.');
+    if (w.on.some((x) => !backs.some((b) => b.id === x)))
+      throw new Refused(409, 'The shots of this video have changed. Load the page again.');
+    this.own.check();
+  }
+  /** Makes pictures with the user's words, beside those that are there. */
+  async makePictures(id: string, w: Wanted, step: Step): Promise<void> {
+    this.checkPictures(id, w);
+    const { backs, videos } = this.view(id);
+    const of = videos.find((x) => x.text === w.file)?.of;
+    const chosen = (backs[w.file] ?? []).filter((b) => w.on.includes(b.id));
+    const short = this.shorts.all(id).list.find((s) => s.id === of);
+    await this.own.make(
+      id,
+      {
+        ...{ stem: stemOf(w.file), upright: isUpright(w.file, of) },
+        ...{ title: w.title, sub: w.sub, backs: chosen, shots: short?.clips ?? [] },
+      },
+      step,
+    );
+  }
+
   view(id: string): Kit {
     const folder = this.flights.folder(id);
     const dir = join(folder, 'publish');
@@ -125,7 +170,11 @@ export class PublishKit {
     const pictures = existsSync(join(dir, 'miniatures'))
       ? readdirSync(join(dir, 'miniatures'))
           .filter((n) => /\.(jpe?g|png)$/i.test(n))
-          .sort()
+          // The user's own come after Claude's, where they are looked for.
+          .sort(
+            (a, b) =>
+              Number(isOwn(a)) - Number(isOwn(b)) || a.localeCompare(b, 'en', { numeric: true }),
+          )
           .map((n) => `miniatures/${n}`)
       : [];
     const all = files.map((n) => readCopy(n, read(n)));
@@ -175,6 +224,12 @@ export class PublishKit {
     );
     return {
       pieces,
+      backs: Object.fromEntries(
+        pieces.map((p) => [
+          p.file,
+          this.backs(id, p.pictures, videos.find((x) => x.text === p.file)?.of),
+        ]),
+      ),
       videos: videos.map(({ of, name, text, state }) => ({ of, name, text, state })),
       stale: Boolean(copy && existsSync(film) && outdated(join(dir, copy))),
       choices: kept.success ? kept.data : kitChoicesSchema.parse({}),

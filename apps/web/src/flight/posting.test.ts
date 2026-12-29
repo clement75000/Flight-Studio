@@ -35,6 +35,7 @@ it('takes Claude’s pick until the user chooses', () => {
     picture: 'miniatures/b.jpg',
   });
   const mine = {
+    ...none,
     titles: { 'youtube-x.md': 'Two by [LIVERY AUTHOR]' },
     pictures: { 'youtube-x.md': 'miniatures/a.jpg' },
     fills: { '[LIVERY AUTHOR]': 'Ana' },
@@ -55,6 +56,16 @@ it('takes Claude’s pick until the user chooses', () => {
     title: { text: 'One' },
     picture: 'miniatures/b.jpg',
   });
+});
+
+it('offers the title the user wrote beside Claude’s', () => {
+  const own = { 'youtube-x.md': ' Mine by [LIVERY AUTHOR] ' };
+  const mine = { ...none, own, titles: { 'youtube-x.md': 'Mine by [LIVERY AUTHOR]' } };
+  const p = settled(piece, { ...mine, fills: { '[LIVERY AUTHOR]': 'Ana' } });
+  expect(p.titles.map((x) => x.text)).toEqual(['One', 'Two by Ana', 'Mine by Ana']);
+  expect(p.title).toMatchObject({ text: 'Mine by Ana', own: true, count: 11, limit: 100 });
+  // Emptied, Claude's first is chosen again.
+  expect(settled(piece, { ...none, own: { 'youtube-x.md': ' ' } }).title?.text).toBe('One');
 });
 
 it('hands over in the order YouTube asks', () => {

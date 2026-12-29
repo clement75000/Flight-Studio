@@ -64,28 +64,71 @@ export function Before({
 
 const Pick = () => <span className="tag">Claude’s pick</span>;
 
-export function Titles({ post, onChoose }: { post: Post; onChoose: (was: string) => void }) {
+export function Titles({
+  post,
+  own,
+  onChoose,
+  onOwn,
+  onDone,
+}: {
+  post: Post;
+  /** The title the user wrote, as they are typing it. */
+  own: string;
+  onChoose: (was: string) => void;
+  onOwn: (text: string) => void;
+  onDone: () => void;
+}) {
+  const mine = post.titles.find((x) => x.own);
   return (
     <fieldset className="panel">
       <legend className="only-spoken">Title</legend>
       <h2>Title</h2>
       <div className="titles">
-        {post.titles.map((x, i) => (
-          <label key={x.label} className={x === post.title ? 'on' : ''}>
-            <input
-              type="radio"
-              name="title"
-              checked={x === post.title}
-              onChange={() => {
-                onChoose(x.was);
-              }}
-            />
-            <span className="grow wrap">
-              {x.text} {i === 0 && <Pick />}
-            </span>
-            {nearLimit(x) && <Length text={x} />}
-          </label>
-        ))}
+        {post.titles
+          .filter((x) => !x.own)
+          .map((x, i) => (
+            <label key={x.label} className={x === post.title ? 'on' : ''}>
+              <input
+                type="radio"
+                name="title"
+                checked={x === post.title}
+                onChange={() => {
+                  onChoose(x.was);
+                }}
+              />
+              <span className="grow wrap">
+                {x.text} {i === 0 && <Pick />}
+              </span>
+              {nearLimit(x) && <Length text={x} />}
+            </label>
+          ))}
+        <div className={`own-title ${mine && mine === post.title ? 'on' : ''}`}>
+          <input
+            type="radio"
+            name="title"
+            aria-label="Your own title"
+            checked={mine !== undefined && mine === post.title}
+            disabled={!mine}
+            onChange={() => {
+              if (mine) onChoose(mine.was);
+            }}
+          />
+          <input
+            className="grow"
+            aria-label="Write your own title"
+            placeholder="Write your own title"
+            value={own}
+            maxLength={300}
+            onChange={(e) => {
+              onOwn(e.target.value);
+            }}
+            onBlur={onDone}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') onDone();
+            }}
+          />
+          {mine && nearLimit(mine) && <Length text={mine} />}
+        </div>
       </div>
     </fieldset>
   );
@@ -95,11 +138,13 @@ export function Pictures({
   id,
   piece,
   chosen,
+  upright,
   onChoose,
 }: {
   id: string;
   piece: CopyPiece;
   chosen: string | null;
+  upright: boolean;
   onChoose: (file: string) => void;
 }) {
   return (
@@ -107,7 +152,7 @@ export function Pictures({
       <legend className="only-spoken">Thumbnail</legend>
       <h2>Thumbnail</h2>
       <DragHint onto="YouTube" />
-      <div className="pictures">
+      <div className={`pictures ${upright ? 'tall' : ''}`}>
         {piece.pictures.map((f, i) => (
           <label key={f} className={f === chosen ? 'on' : ''}>
             <input

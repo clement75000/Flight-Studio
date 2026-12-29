@@ -283,7 +283,7 @@ export class Studio {
     this.shortFilms = new Shorts(config, flights, this.sound, made);
     this.highlightEnds = new Bookends(config, flights, 'highlight');
     this.highlights = new Highlight(config, flights, this.sound, made, this.highlightEnds);
-    this.kit = new PublishKit(flights, this.highlights, this.shortFilms);
+    this.kit = new PublishKit(config, flights, this.highlights, this.shortFilms);
     flights.laidOn = (id) =>
       together(this.sound.stamp(id), this.effects.stamp(id), this.narration.stamp(id));
   }

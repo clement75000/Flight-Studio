@@ -1041,6 +1041,65 @@ test('what a kit lacks can be added while the film waits for a render', async ({
   expect(sent).toMatchObject({ add: true });
 });
 
+test('a post takes a title and pictures with the user’s own words', async ({ page }) => {
+  await page.goto(door());
+  const link = await page.getByRole('link', { name: /Lisbon to Madeira/ }).getAttribute('href');
+  const path = `${link?.replace(/\/publish$/, '') ?? ''}/publish`;
+  const id = path.split('/')[2] ?? '';
+  // As a Short has it: one title and one picture. Both tabs are there all the same.
+  let alone = true;
+  await page.route(`**/api/flights/${id}/kit`, async (route) => {
+    if (!alone || route.request().method() !== 'GET') return route.fallback();
+    const r = await route.fetch();
+    const kit = (await r.json()) as {
+      pieces: { parts: { label: string }[]; pictures: string[] }[];
+    };
+    const pieces = kit.pieces.map((p) => ({
+      ...p,
+      parts: p.parts.filter((x) => x.label !== 'Titles 2'),
+      pictures: p.pictures.slice(0, 1),
+    }));
+    return route.fulfill({ response: r, json: { ...kit, pieces } });
+  });
+  await page.goto(path);
+  const tab = (name: string) => page.getByRole('tab', { name });
+  await expect(tab('Title')).toBeVisible();
+  await expect(tab('Thumbnail')).toBeVisible();
+  alone = false;
+  await page.goto(`${path}?part=title`);
+  const saves = page.waitForResponse(
+    (r) => r.url().endsWith('/kit') && r.request().method() === 'PUT',
+  );
+  await page.getByLabel('Write your own title').fill('Madeira, my way');
+  await page.getByLabel('Write your own title').press('Enter');
+  await saves;
+  await expect(page.getByRole('heading', { name: 'Madeira, my way' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('radio', { name: 'Your own title' })).toBeChecked();
+  await shot(page, '09-publish-own-title');
+
+  await tab('Thumbnail').click();
+  const pictures = page.getByRole('radio', { name: /^Thumbnail \d/ });
+  const before = await pictures.count();
+  const make = page.getByRole('form', { name: 'Make more with your words' });
+  await expect(make.getByRole('button', { name: 'Make the picture' })).toBeDisabled();
+  await make.getByRole('textbox', { name: /^Title/ }).fill('Night or day?');
+  await make.getByLabel('Subtitle, if you want one').fill('Lisbon to Madeira');
+  await make.getByRole('checkbox').nth(1).check();
+  await shot(page, '09-publish-own-pictures');
+  await page.setViewportSize({ width: 390, height: 900 });
+  await shot(page, '09-publish-own-pictures-390');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await make.getByRole('button', { name: 'Make 2 pictures' }).click();
+  await expect(make.getByText('Made. You find them above')).toBeVisible();
+  await expect(pictures).toHaveCount(before + 2);
+  await page
+    .getByRole('img', { name: /^Thumbnail \d/ })
+    .last()
+    .click();
+  await expect(pictures.last()).toBeChecked();
+});
+
 test('the charts were found after landing, and are the user’s to change', async ({ page }) => {
   await enter(page);
   await page.getByRole('link', { name: /Lisbon to Madeira/ }).click();

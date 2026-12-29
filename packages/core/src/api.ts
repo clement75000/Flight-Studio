@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Critique, Proposal, StyleOffer } from './proposal';
-import type { CopyPiece, KitChoices } from './kit';
+import type { CopyPiece, KitBack, KitChoices } from './kit';
 import type { Cut, BestTake } from './edl';
 import type { Moment, ProfilePoint } from './moments';
 import { DIRECTOR_MODES, type DirectorView, type ShotPlan } from './director';
@@ -118,6 +118,8 @@ export type JobKind =
   | 'critic'
   | 'render'
   | 'publish'
+  /** Pictures of the kit with the user's own words. */
+  | 'pictures'
   | 'style'
   | 'music'
   | 'samples'
@@ -257,6 +259,8 @@ export interface Kit {
   readonly choices: KitChoices;
   readonly pieces: readonly CopyPiece[];
   readonly videos: readonly KitVideo[];
+  /** What the user's own words can be put on, by the file of a post's texts. */
+  readonly backs: Readonly<Record<string, readonly KitBack[]>>;
   readonly index: string;
   /** What is wrong with a post, by the file of its texts. */
   readonly problems: Readonly<Record<string, string>>;
