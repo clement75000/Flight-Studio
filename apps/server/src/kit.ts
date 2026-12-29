@@ -146,9 +146,12 @@ export class PublishKit {
   }
   /** Deletes a picture of the kit, whoever made it. Only what the kit shows can be named. */
   removePicture(id: string, picture: string): void {
-    if (!this.view(id).pieces.some((p) => p.pictures.includes(picture)))
-      throw new Refused(404, 'That picture is not in the kit any more.');
-    rmSync(join(this.flights.folder(id), 'publish', picture), { force: true });
+    // Found by comparing: what was sent is never used as a path itself.
+    const own = this.view(id)
+      .pieces.flatMap((p) => p.pictures)
+      .find((f) => f === picture);
+    if (!own) throw new Refused(404, 'That picture is not in the kit any more.');
+    rmSync(join(this.flights.folder(id), 'publish', own), { force: true });
   }
   /** Makes pictures with the user's words, beside those that are there. */
   async makePictures(id: string, w: Wanted, step: Step): Promise<void> {
