@@ -211,6 +211,39 @@ form {
   color: var(--ink);
   font-weight: 600;
 }
+/* Whole titles: what it is over what it is about, all as wide as each other, on one line that goes sideways when
+   there are many. */
+.tabs.titled {
+  flex-wrap: nowrap;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+.tabs.titled button {
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 0 var(--space-2);
+  min-width: 168px;
+  max-width: 320px;
+  padding-block: var(--space-2) var(--space-3);
+  text-align: start;
+}
+.tabs.titled button:focus-visible {
+  outline-offset: -3px;
+}
+.tabs.titled strong {
+  font-weight: 600;
+}
+.tab-about {
+  flex: 1 0 100%;
+  width: 0;
+  overflow: hidden;
+  color: var(--quiet);
+  font-size: var(--text-s);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* The track is a shadow, so it takes no room. */
 .tabs[role='group'] {
   width: fit-content;

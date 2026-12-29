@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { KitVideo } from '@flight-studio/core';
-import { kitIsFor, leftOut, toAdd, whereOld } from './kit-videos';
+import { kitIsFor, leftOut, pieceName, toAdd, whereOld } from './kit-videos';
 
 const video = (of: string, state: KitVideo['state']): KitVideo => ({
   ...{ of, name: of, state },
@@ -8,6 +8,12 @@ const video = (of: string, state: KitVideo['state']): KitVideo => ({
 });
 
 describe('the videos of a kit, in words', () => {
+  it('tells which video it is from what it is about', () => {
+    expect(pieceName('Short 1: the way down')).toEqual({ name: 'Short 1', about: 'The way down' });
+    expect(pieceName('Short: Dawn: the wait')).toEqual({ name: 'Short', about: 'Dawn: the wait' });
+    expect(pieceName('Lisbon at 18:30')).toEqual({ name: 'Lisbon at 18:30' });
+    expect(pieceName('YouTube:')).toEqual({ name: 'YouTube:' });
+  });
   it('says which ones it is for', () => {
     expect(kitIsFor([])).toBe('It is for the film.');
     expect(kitIsFor([video('highlight', 'missing'), video('1', 'in'), video('2', 'missing')])).toBe(

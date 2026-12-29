@@ -5,6 +5,12 @@ const listed = (names: readonly string[]): string =>
   names.length < 2
     ? (names[0] ?? '')
     : `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`;
+/** The heading of a post's texts, such as `Short 1: the way down`: which video it is, and what it is about. */
+export function pieceName(title: string): { name: string; about?: string } {
+  const [, name, about] = /^([^:]+):\s+(\S.*)$/.exec(title.trim()) ?? [];
+  if (!name || !about) return { name: title };
+  return { name, about: about.charAt(0).toUpperCase() + about.slice(1) };
+}
 /** `the highlight and 2 Shorts`; empty for none. */
 export function videoWords(videos: readonly KitVideo[], begin = ''): string {
   const shorts = videos.filter((x) => x.of !== HIGHLIGHT).length;
