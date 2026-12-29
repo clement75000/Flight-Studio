@@ -147,6 +147,17 @@
   grid-template-columns: clamp(200px, 21cqi, 340px) minmax(0, 1fr);
   gap: var(--space-6);
 }
+/* The list stays in sight while the fields of a shot go by, as the picture does. A long one scrolls by itself. */
+.shorts > .pick-column {
+  position: sticky;
+  inset-block-start: calc(var(--under-bar) + var(--space-4));
+  align-self: start;
+  max-height: calc(100dvh - var(--under-bar) - var(--space-4) - var(--space-10));
+}
+.shorts .pick-room {
+  flex: 0 1 auto;
+  min-height: 0;
+}
 .shorts-head {
   min-height: var(--target);
 }
@@ -352,6 +363,10 @@
     gap: var(--space-4);
   }
   /* The Shorts are one line that goes sideways, over the chosen one. */
+  .shorts > .pick-column {
+    position: static;
+    max-height: none;
+  }
   .shorts .pick-room {
     flex: none;
     min-height: 0;
