@@ -1,9 +1,18 @@
-/* The highlight: its picture stays in sight beside its clips, as in the log. It is as wide as its height allows. */
+/* Both parts of the page are as high as the window: what is chosen from scrolls in its own place, and what is chosen
+   stays in sight beside it. */
+.fills,
+.fills > :is(.highlight, .shorts) {
+  flex: 1;
+}
+/* The highlight: its picture beside its clips, as in the log. It is as wide as its height allows. */
 .highlight {
   display: grid;
-  grid-template-columns: minmax(0, calc(64dvh * 16 / 9)) minmax(clamp(320px, 42cqi, 640px), 1fr);
+  --film: clamp(240px, 100dvh - var(--under-bar) - 345px, 64dvh);
+  grid-template-columns: minmax(0, calc(var(--film) * 16 / 9)) minmax(
+      clamp(320px, 38cqi, 640px),
+      1fr
+    );
   gap: var(--space-6);
-  align-items: start;
 }
 .highlight-main,
 .highlight-player {
@@ -13,8 +22,7 @@
   min-width: 0;
 }
 .highlight-main {
-  position: sticky;
-  inset-block-start: calc(var(--under-bar) + var(--space-3));
+  align-self: start;
 }
 /* It plays in the room's own screen, which takes its size from around it. */
 .highlight-screen {
@@ -27,139 +35,176 @@
   object-fit: contain;
   background: var(--screen);
 }
+.highlight-main > p {
+  max-width: none;
+}
+.highlight-music:empty {
+  display: none;
+}
+.highlight-music {
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
 .highlight-which {
   margin-inline-start: auto;
 }
-.highlight-clips {
+
+/* What is chosen from: the Shorts, or the clips of the highlight. */
+.pick-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+/* It takes the height that is left, and adds none to the page. */
+.pick-room {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 280px;
+  overflow: auto;
+}
+.pick-room > * {
+  flex: none;
+}
+.pick-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
   background: var(--panel);
   box-shadow: var(--hairline) var(--panel-edge);
   border-radius: var(--radius-m);
   overflow: clip;
 }
-.highlight-clip + .highlight-clip {
-  border-block-start: 1px solid var(--line);
+.pick {
+  position: relative; /* what is only spoken scrolls with it */
+  border-block-end: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
 }
-.highlight-clip > button {
+/* The lines between two beside each other are level. */
+.pick > button:last-child {
+  flex: 1;
+}
+/* A title goes to the next line whole. */
+.pick-title {
+  display: inline-block;
+}
+.pick > button {
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
   width: 100%;
-  padding: var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border-radius: 0;
   text-align: start;
 }
-.highlight-clip > button:focus-visible {
+.pick > button:focus-visible {
   outline-offset: -3px;
 }
-.highlight-clip > button[aria-current='true'] {
+.pick > button[aria-current='true'] {
   background: var(--picked);
   box-shadow: inset 3px 0 var(--accent);
 }
 /* What Claude would change, as in the list of the cut. */
-.highlight-clip.pencil > button {
+.pick.pencil > button {
   box-shadow: inset 4px 0 var(--pencil);
 }
 @media (hover: hover) {
-  .highlight-clip > button:hover {
+  .pick > button:hover {
     background: var(--picked);
   }
 }
-.highlight-clip .frame-pick {
-  flex: 0 0 112px;
+.pick .frame-pick {
+  flex: 0 0 96px;
+}
+.pick .framed {
+  flex: 0 0 40px;
+  border-radius: var(--radius-s);
+}
+.pick :is(.frame-pick, .framed) {
   pointer-events: none; /* or the browser puts its own keys on the video */
 }
-.highlight-says {
+.pick-says {
   flex: 1;
   display: flex;
   flex-direction: column;
   min-width: 0;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
-.highlight-clip > .stack {
+.pick-says > .quiet {
+  font-size: var(--text-s);
+}
+.pick > .stack {
   gap: var(--space-3);
   padding: var(--space-3) var(--space-3) var(--space-4);
 }
-/* One column: the picture and its key stay above the clips that go by. */
-@container page (max-width: 840px) {
-  .highlight {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--space-4);
-  }
-  .highlight-main {
-    display: contents;
-  }
-  .highlight-player {
-    position: sticky;
-    inset-block-start: var(--under-bar);
-    z-index: var(--layer-raised);
-    gap: var(--space-2);
-    padding-block-end: var(--space-2);
-    background: var(--suite);
-  }
-  .highlight-screen {
-    aspect-ratio: auto;
-    height: min(40dvh, 56.25cqi);
-  }
-  .highlight-clip,
-  .highlight-clip :is(button, input) {
-    scroll-margin-block-start: calc(min(40dvh, 56.25cqi) + var(--target) + var(--space-6));
-  }
-}
-/* A phone on its side has room for the picture beside them, but not above. */
-@media (max-height: 500px) {
-  @container page not (max-width: 700px) {
-    .highlight {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      align-items: start;
-    }
-    .highlight-main {
-      display: flex;
-    }
-    .highlight-player {
-      position: static;
-    }
-    .highlight-screen {
-      aspect-ratio: 16 / 9;
-      height: auto;
-    }
-    .highlight-clip,
-    .highlight-clip :is(button, input) {
-      scroll-margin-block-start: 0;
-    }
-  }
-}
 
-/* On a very wide page two Shorts are side by side. What is opened in one leaves the other as it is. */
-.short-list {
-  --least: 560px;
-  align-items: start;
+/* The Shorts by name, then the chosen one: its picture as a phone shows it, and beside it what can be changed. */
+.shorts {
+  display: grid;
+  grid-template-columns: clamp(200px, 21cqi, 340px) minmax(0, 1fr);
+  gap: var(--space-6);
+}
+.shorts-head {
+  min-height: var(--target);
+}
+/* The key has a line of its own, as wide as the list, where both don't fit on one. */
+.shorts-head > h2 {
+  flex: 1000 1 160px;
+}
+.shorts-head > .key {
+  flex: 1 0 auto;
+}
+.short {
+  /* As high as leaves its keys in the window, and as wide as that makes it. */
+  --see: max(260px, 100dvh - var(--under-bar) - 210px);
+  display: grid;
+  grid-template: 'see head' auto 'see work' 1fr / minmax(0, min(28cqi, var(--see) * 9 / 16)) minmax(
+      0,
+      1fr
+    );
+  gap: var(--space-3) var(--space-6);
+  align-self: start;
+}
+.short-see,
+.short-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.short-see {
+  grid-area: see;
+  position: sticky;
+  inset-block-start: calc(var(--under-bar) + var(--space-4));
+  align-self: start;
+}
+.short-head {
+  grid-area: head;
+}
+.short-work {
+  grid-area: work;
+  min-width: 0;
+}
+:is(.short-work, .short-work .stack) {
+  gap: var(--space-3);
+}
+.short-head > h3 {
+  font-size: var(--text-l);
+  line-height: 1.3;
 }
 .short-ticks {
   gap: 0 var(--space-6);
 }
-/* A Short beside its words, as a phone shows it. */
-.shorts-head {
-  min-height: var(--target);
+.short-both h4 {
+  margin: 0;
 }
-.short {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-5);
-}
-.short-picture {
-  flex: 0 0 200px;
-}
-.short-words {
-  flex: 1 1 300px;
-  min-width: 0;
-}
-.short-words > details > :not(summary) {
-  margin-block-start: var(--space-4);
+.short-both {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-8);
 }
 .upright {
   display: block;
@@ -169,24 +214,45 @@
   background: var(--screen);
   border-radius: var(--radius-m);
 }
-/* The shots of a Short while Claude proposes something for it. */
+/* The shots of a Short: smaller when there are many, so that they stay on one line. */
 .short-strip {
   display: flex;
-  gap: var(--space-3);
-  padding: var(--space-2);
+  gap: var(--space-1);
   overflow-x: auto;
 }
 .short-strip > li {
-  flex: 0 0 104px;
+  position: relative;
+  flex: 1 1 var(--target);
+  min-width: var(--target);
+  max-width: 56px;
+}
+.short-strip button {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: var(--space-1);
+  width: 100%;
   padding: var(--space-1);
-  border-radius: var(--radius-m);
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
 }
-.short-strip > .pencil {
-  outline: 3px solid var(--pencil);
-  box-shadow: 0 0 0 4px var(--pencil-line);
+.short-strip button:focus-visible {
+  outline-offset: -3px;
+}
+.short-strip button[aria-current='true'] {
+  background: var(--picked);
+  box-shadow: inset 0 -3px var(--accent);
+  font-weight: 650;
+}
+.short-strip .pencil > button {
+  box-shadow: inset 0 0 0 3px var(--pencil);
+}
+.short-strip .framed {
+  border-radius: var(--radius-s);
+  pointer-events: none;
+}
+.short-strip .sign {
+  margin-inline-start: var(--space-1);
 }
 /* Its text keeps the size it has in the video, whatever the size of the picture. */
 .framed {
@@ -225,18 +291,40 @@
   padding-inline: var(--space-2);
   font-size: max(var(--text-xs), 4.3cqw);
 }
-.shot-pictures {
+/* The chosen shot: the whole picture beside the ends of the aircraft, then its words and its time. */
+.shot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.shot-frame {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-4);
+  gap: var(--space-2) var(--space-4);
 }
-.shot-pictures > .framed {
-  flex: 0 0 140px;
+.shot-whole {
+  flex: 1 1 130px;
+  max-width: 340px;
 }
-.shot-pictures > .stack {
-  flex: 1 1 220px;
-  min-width: 0;
+.shot-edges {
+  flex: 1 1 150px;
+  display: flex;
+  flex-direction: column;
+}
+/* A finger needs more than the line it moves on. */
+:is(.shot-edges, .short-see) > .field {
+  gap: 0;
+}
+:is(.shot-edges, .short-see) input[type='range'] {
+  height: var(--target);
+}
+.shot-words {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: var(--space-3);
+}
+.shot-place {
+  align-items: flex-end;
 }
 .frame-pick {
   position: relative;
@@ -255,4 +343,67 @@
   inset-block: 0;
   border: 2px solid var(--on-screen);
   outline: 999px solid color-mix(in srgb, var(--screen) 60%, transparent);
+}
+
+/* A phone, or a window as narrow: one column. */
+@container page (max-width: 840px) {
+  .shorts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+  /* The Shorts are one line that goes sideways, over the chosen one. */
+  .shorts .pick-room {
+    flex: none;
+    min-height: 0;
+    overflow: visible;
+  }
+  .short-list {
+    display: flex;
+    overflow: auto hidden;
+  }
+  .short-list > .pick {
+    flex: 1 0 min(280px, 74cqi);
+    border-block-end: 0;
+  }
+  .short-list > .pick + .pick {
+    border-inline-start: 1px solid var(--line);
+  }
+  .short {
+    grid-template-columns: minmax(0, min(35cqi, var(--see) * 9 / 16)) minmax(0, 1fr);
+  }
+}
+/* The picture and its key stay above the clips that go by. */
+@container page (max-width: 700px) {
+  .highlight {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+  .highlight-main {
+    display: contents;
+  }
+  .highlight-player {
+    position: sticky;
+    inset-block-start: var(--under-bar);
+    z-index: var(--layer-raised);
+    gap: var(--space-2);
+    padding-block-end: var(--space-2);
+    background: var(--suite);
+  }
+  .highlight-screen {
+    aspect-ratio: auto;
+    height: min(40dvh, 56.25cqi);
+  }
+  .highlight .pick-room {
+    flex: none;
+    overflow: visible;
+  }
+  .highlight .pick,
+  .highlight .pick :is(button, input) {
+    scroll-margin-block-start: calc(min(40dvh, 56.25cqi) + var(--target) + var(--space-6));
+  }
+  .short {
+    grid-template: 'see head' auto 'work work' auto / minmax(0, 42cqi) minmax(0, 1fr);
+    gap: var(--space-4);
+  }
 }

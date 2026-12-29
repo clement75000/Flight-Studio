@@ -1,16 +1,18 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { checkShort, type FlightView, type Job, type ShortsView } from '@flight-studio/core';
 import { blocks, call, flightUrl, isOn, keys, post, queries, useDo, useJob } from '../shared/api';
+import { Fold } from '../shared/Fold';
 import { TabPanel, Tabs, useTab } from '../shared/Tabs';
 import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
 import { Usual } from '../usage/Usual';
 import { useDraft } from './draft';
 import { useView } from './FlightFrame';
 import { HighlightPart } from './HighlightPart';
-import { shortsQuery, shortTakes, useReview } from './review';
-import { ShortCard } from './ShortCard';
+import { reached, shortsQuery, shortTakes, useReview, type Goal } from './review';
+import { ShortDetail } from './ShortDetail';
+import { ShortList } from './ShortList';
 import { Sides } from './Sides';
 import { Icon } from '../shared/Icon';
 
@@ -26,7 +28,7 @@ export function ShortsPage() {
   return (
     <>
       <Tabs label="What to make" tabs={PARTS} open={open} onOpen={setOpen} />
-      <TabPanel key={open} id={open}>
+      <TabPanel key={open} id={open} className="stack fills">
         {open === 'highlight' ? <HighlightPart v={v} /> : <ShortsPart v={v} />}
       </TabPanel>
     </>
@@ -55,10 +57,26 @@ function ShortsPart({ v }: { v: FlightView }) {
 function Listed({ v, saved }: { v: FlightView; saved: ShortsView }) {
   const edit = useDraft(v.id, 'shorts', saved.shorts);
   const { list } = edit.value;
+  /** The chosen Short and shot. `at`: the video there was then, as one made since is shown first. */
+  const [pick, setPick] = useState({ short: '', shot: '', at: 0 });
   const { side, goal, waiting, turn } = useReview(v);
   const proposed = waiting?.shorts ?? null;
   const after = side === 'after' && proposed !== null;
   const takes = shortTakes(v, saved.apps);
+  const madeAt = (id: string) => saved.views.find((x) => x.id === id)?.at ?? 0;
+  // Claude's panel asks for a shot: its Short opens with it in the picture.
+  const [met, setMet] = useState<Goal | null>(null);
+  if (goal?.on === 'shorts' && goal !== met) {
+    const short = goal.short ?? '';
+    setMet(goal);
+    setPick({ short, shot: goal.clip, at: madeAt(short) });
+  }
+  useEffect(() => {
+    if (goal?.on !== 'shorts') return;
+    document.getElementById('short')?.scrollIntoView({ block: 'nearest' });
+    reached();
+  });
+  const chosen = list.find((s) => s.id === pick.short) ?? list[0];
   /** What Claude proposes for one of them. */
   const forShort = (id: string) => {
     const to = proposed?.after.find((x) => x.id === id);
@@ -67,7 +85,6 @@ function Listed({ v, saved }: { v: FlightView; saved: ShortsView }) {
       to: after ? to : null,
       ...(after ? checkShort(to, takes, waiting.cut) : { seconds: 0, problems: [] }),
       changed: proposed.changed[after ? 'after' : 'before'],
-      goal: goal?.on === 'shorts' && goal.short === id ? goal : null,
     };
   };
   const make = useMutation({
@@ -85,9 +102,15 @@ function Listed({ v, saved }: { v: FlightView; saved: ShortsView }) {
     .map((s) => saved.views.find((x) => x.id === s.id))
     .filter((x) => x && !x.current && !x.problems.some((p) => p.stops))
     .map((x) => x?.id ?? '');
+  if (!chosen)
+    return (
+      <div className="narrow">
+        <Ask id={v.id} again={false} busy={busy || !v.cut} />
+      </div>
+    );
   return (
-    <div className="two aside">
-      <section className="stack" aria-labelledby="shorts">
+    <div className="shorts">
+      <section className="pick-column" aria-labelledby="shorts">
         <div className="row shorts-head">
           <h2 id="shorts" className="grow">
             Shorts of this flight
@@ -123,38 +146,47 @@ function Listed({ v, saved }: { v: FlightView; saved: ShortsView }) {
         {edit.error && <Trouble>Your last change is not saved. {errorText(edit.error)}</Trouble>}
         {make.error && <Trouble>{errorText(make.error)}</Trouble>}
         {remove.error && <Trouble>It was not deleted. {errorText(remove.error)}</Trouble>}
-        {list.length === 0 && (
-          <p className="quiet">None yet. Ask Claude for three: you change them, then make them.</p>
-        )}
-        <ul className="cards short-list" aria-label="Shorts">
-          {list.map((s) => (
-            <ShortCard
-              key={s.id}
-              v={v}
-              s={s}
-              view={saved.views.find((x) => x.id === s.id)}
-              proposed={forShort(s.id)}
-              apps={saved.apps}
-              music={saved.music}
-              noBranding={saved.noBranding}
-              busy={busy}
-              alone={wait.length < 2}
-              change={(to) => {
-                edit.change({ list: list.map((x) => (x.id === s.id ? { ...x, ...to } : x)) });
-              }}
-              make={() => {
-                make.mutate([s.id]);
-              }}
-              remove={() => {
-                remove.mutate(s.id);
-              }}
-            />
-          ))}
-        </ul>
+        <div className="pick-room">
+          <ShortList
+            v={v}
+            list={list}
+            views={saved.views}
+            chosen={chosen.id}
+            changed={new Set(waiting?.proposal.shorts.map((c) => c.op.short))}
+            choose={(short) => {
+              setPick({ short, shot: '', at: 0 });
+            }}
+          />
+          <Ask id={v.id} again busy={busy || !v.cut} />
+        </div>
       </section>
-      <aside className="cards">
-        <Ask id={v.id} again={list.length > 0} busy={busy || !v.cut} />
-      </aside>
+      <article className="short" id="short" aria-labelledby="short-name">
+        <ShortDetail
+          key={chosen.id}
+          v={v}
+          s={chosen}
+          view={saved.views.find((x) => x.id === chosen.id)}
+          proposed={forShort(chosen.id)}
+          shot={pick.short === chosen.id && pick.at === madeAt(chosen.id) ? pick.shot : ''}
+          pick={(shot) => {
+            setPick({ short: chosen.id, shot, at: madeAt(chosen.id) });
+          }}
+          apps={saved.apps}
+          music={saved.music}
+          noBranding={saved.noBranding}
+          busy={busy}
+          alone={wait.length < 2}
+          change={(to) => {
+            edit.change({ list: list.map((x) => (x.id === chosen.id ? { ...x, ...to } : x)) });
+          }}
+          make={() => {
+            make.mutate([chosen.id]);
+          }}
+          remove={() => {
+            remove.mutate(chosen.id);
+          }}
+        />
+      </article>
     </div>
   );
 }
@@ -162,12 +194,14 @@ function Listed({ v, saved }: { v: FlightView; saved: ShortsView }) {
 function Ask({ id, again, busy }: { id: string; again: boolean; busy: boolean }) {
   const [text, setText] = useState('');
   const ask = useDo(id);
-  return (
-    <Panel icon="shorts" title={again ? 'More Shorts' : 'Three Shorts'}>
+  const form = (
+    <>
       <p>
         Claude looks for small stories in all the footage, and frames each shot so that the aircraft
         stays whole.
-        {again && ' New ones come below the ones you have.'}
+        {again
+          ? ' New ones come below the ones you have.'
+          : ' You change them, then make their videos.'}
       </p>
       <form
         onSubmit={(e) => {
@@ -196,6 +230,15 @@ function Ask({ id, again, busy }: { id: string; again: boolean; busy: boolean })
       </form>
       {ask.error && <Trouble>{errorText(ask.error)}</Trouble>}
       <Usual of={[{ kind: 'Shorts' }, { kind: 'Shorts, framing', name: 'Framing' }]} />
+    </>
+  );
+  return again ? (
+    <Fold panel as="h3" icon="shorts" title="More Shorts">
+      {form}
+    </Fold>
+  ) : (
+    <Panel icon="shorts" title="Three Shorts">
+      {form}
     </Panel>
   );
 }

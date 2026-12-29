@@ -568,13 +568,18 @@ test('from the first start to the publish kit', async ({ page }) => {
   // Shorts: Claude's ideas, framed on the aircraft, that the user changes and makes.
   await page.getByRole('link', { name: 'Shorts' }).click();
   await page.getByRole('button', { name: 'Ask Claude', exact: true }).click();
-  const short = page
-    .getByRole('listitem')
-    .filter({ has: page.getByRole('heading', { name: 'Why is this approach so low?' }) });
+  // One is open at a time, the first to begin with, beside the list of all.
+  const short = page.getByRole('article');
+  await expect(short).toHaveAccessibleName('Why is this approach so low?');
   await expect(short.getByText('Not made yet')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Make 3 videos' })).toBeEnabled();
-  await short.getByText('3 shots').click();
-  await short.getByRole('heading', { name: 'Shot 1' }).click();
+  await expect(short.getByRole('tab', { name: '3 shots' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await short.getByRole('button', { name: /^Shot 2/ }).click();
+  await expect(short.getByText('Look through shot 2')).toBeVisible();
+  await short.getByRole('button', { name: /^Shot 1/ }).click();
   const right = short.getByLabel('Right end of the aircraft, shot 1');
   await expect(right).toHaveValue('1100');
   await right.focus();
@@ -591,13 +596,22 @@ test('from the first start to the publish kit', async ({ page }) => {
   await inThemes(page, '08f-shorts');
   await short.getByRole('button', { name: /^Make the video/ }).click();
   await expect(short.getByText('The video is up to date')).toBeVisible();
-  await short.getByText('Words to post it with').click();
+  // The video plays once it is made, until a shot is asked for.
+  const shortVideo = short.getByLabel('The Short Why is this approach so low?');
+  await expect(shortVideo).toBeVisible();
+  await short.getByRole('button', { name: /^Shot 2/ }).click();
+  await expect(shortVideo).toHaveCount(0);
+  await short.getByRole('button', { name: 'Video', exact: true }).click();
+  await expect(shortVideo).toBeVisible();
+  await short.getByRole('tab', { name: 'Words to post it with' }).click();
   await shot(page, '08g-short-made');
   const third = page
-    .getByRole('listitem')
-    .filter({ has: page.getByRole('heading', { name: 'The runway at the edge' }) });
-  await third.getByRole('button', { name: /^Delete/ }).click();
-  await third.getByRole('button', { name: 'Yes, delete it' }).click();
+    .getByRole('list', { name: 'Shorts' })
+    .getByRole('button', { name: /^The runway at the edge/ });
+  await third.click();
+  await expect(short).toHaveAccessibleName('The runway at the edge');
+  await short.getByRole('button', { name: /^Delete/ }).click();
+  await short.getByRole('button', { name: 'Yes, delete it' }).click();
   await expect(third).toHaveCount(0);
   // The highlight: a cut of its own, played before it is made.
   await page.getByRole('tab', { name: 'Highlight' }).click();

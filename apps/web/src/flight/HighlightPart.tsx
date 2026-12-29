@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import {
   highlightLength,
@@ -98,6 +98,17 @@ function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Hig
     toPreview();
     edit.change({ cut: to });
   };
+  // The clip that plays stays in sight in its list, which moves by itself only where it scrolls by itself.
+  const room = useRef<HTMLDivElement>(null);
+  const here = finished ? undefined : p.current?.id;
+  useEffect(() => {
+    const box = room.current;
+    const row = box?.querySelector('[aria-current=true]');
+    if (!box || !row || box.scrollHeight <= box.clientHeight) return;
+    const [r, b] = [row.getBoundingClientRect(), box.getBoundingClientRect()];
+    if (r.top < b.top) box.scrollTop += r.top - b.top;
+    else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom;
+  }, [here]);
   const length = highlightLength(cut, v);
   return (
     <div className="highlight">
@@ -226,22 +237,24 @@ function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Hig
             </>
           )}
         </p>
-        {saved.file && saved.credit && <Words words={[saved.credit]} />}
-        {saved.music && !after && (
-          <label className="tick">
-            <input
-              type="checkbox"
-              checked={music}
-              onChange={(e) => {
-                toPreview();
-                edit.change({ music: e.target.checked });
-              }}
-            />
-            <span>With the music of the film</span>
-          </label>
-        )}
+        <div className="row highlight-music">
+          {saved.music && !after && (
+            <label className="tick">
+              <input
+                type="checkbox"
+                checked={music}
+                onChange={(e) => {
+                  toPreview();
+                  edit.change({ music: e.target.checked });
+                }}
+              />
+              <span>With the music of the film</span>
+            </label>
+          )}
+          {saved.file && saved.credit && <Words words={[saved.credit]} />}
+        </div>
       </section>
-      <section className="stack" aria-labelledby="highlight">
+      <section className="pick-column" aria-labelledby="highlight">
         <h2 id="highlight">Highlight of this flight</h2>
         <p>{now.story}</p>
         {after && (
@@ -250,21 +263,23 @@ function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Hig
             <span className="quiet">To edit, go back to Before.</span>
           </p>
         )}
-        <HighlightClips
-          v={v}
-          cut={film}
-          locked={after}
-          changed={proposed?.changed[after ? 'after' : 'before']}
-          on={finished ? undefined : p.current?.id}
-          set={set}
-          show={(id) => {
-            const at = p.placed.find((x) => x.id === id);
-            if (!at) return;
-            toPreview();
-            p.show({ kind: 'film', at: at.from });
-          }}
-        />
-        <Ask v={v} again />
+        <div className="pick-room" ref={room}>
+          <HighlightClips
+            v={v}
+            cut={film}
+            locked={after}
+            changed={proposed?.changed[after ? 'after' : 'before']}
+            on={here}
+            set={set}
+            show={(id) => {
+              const at = p.placed.find((x) => x.id === id);
+              if (!at) return;
+              toPreview();
+              p.show({ kind: 'film', at: at.from });
+            }}
+          />
+          <Ask v={v} again />
+        </div>
       </section>
     </div>
   );
