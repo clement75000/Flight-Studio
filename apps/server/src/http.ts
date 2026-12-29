@@ -559,7 +559,8 @@ export async function appRoutes(
     }
     // Found by comparing: what the address says is never used as a name itself.
     const answer = Object.entries(asked).find(([name]) => name === kind)?.[1];
-    if (!answer) throw new Refused(404, 'The studio can’t do that.');
+    const opening = Object.entries(FIRST_WORDS).find(([name]) => name === kind)?.[1];
+    if (!answer || !opening) throw new Refused(404, 'The studio can’t do that.');
     // Each request to Claude is a conversation, kept from the moment it is asked for.
     jobs.check(id, kind);
     if (kind === 'cut') {
@@ -570,7 +571,7 @@ export async function appRoutes(
       if (words) flights.setMeta(id, { brief: words.slice(0, 2000) });
     }
     const adds = kind === 'publish' && add;
-    const first = adds ? ADD_WORDS : FIRST_WORDS[kind](words);
+    const first = adds ? ADD_WORDS : opening(words);
     const chat = chats.open(id, kind, first.title, first.text);
     const turn = (s: S) =>
       chats.turn(id, chat, s, (t) =>
