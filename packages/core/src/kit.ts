@@ -26,10 +26,40 @@ export const kitChoicesSchema = z.object({
   titles: z.record(z.string().max(200), z.string().max(500)).default({}),
   /** The file of the chosen thumbnail of each piece. */
   pictures: z.record(z.string().max(200), z.string().max(500)).default({}),
+  /** A title the user wrote for a piece, beside Claude's. */
+  own: z.record(z.string().max(200), z.string().max(500)).default({}),
   /** What goes in place of `[LIVERY AUTHOR]` and the like, by that name. */
   fills: z.record(z.string().max(200), z.string().max(500)).default({}),
 });
 export type KitChoices = z.infer<typeof kitChoicesSchema>;
+
+/** What a picture with the user's words can show: a picture of the kit made again, or a moment of the video. */
+export type KitBack =
+  | { readonly id: string; readonly picture: string }
+  | { readonly id: string; readonly seg: string; readonly at: number };
+/** How many pictures one request makes, at most. */
+export const MOST_PICTURES = 6;
+export const kitPicturesSchema = z.object({
+  /** The texts of the video they are for. */
+  file: z.string().max(200),
+  title: z.string().trim().min(1).max(60),
+  sub: z.string().trim().max(60).default(''),
+  /** One picture is made on each of these. */
+  on: z.array(z.string().max(500)).min(1).max(MOST_PICTURES),
+});
+export type KitPictures = z.infer<typeof kitPicturesSchema>;
+/** The two large lines of a picture, about equally long. One word is one line. */
+export function headlineOf(title: string): string[] {
+  const words = title.toUpperCase().split(/\s+/).filter(Boolean);
+  const cuts = words
+    .slice(1)
+    .map((_, i) => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')]);
+  const longest = (rows: readonly string[]) => Math.max(...rows.map((r) => r.length));
+  return cuts.length ? cuts.reduce((a, b) => (longest(b) < longest(a) ? b : a)) : words;
+}
+/** Whether a post is for an upright video. `of` is the video it was made for, when that is known. */
+export const isUpright = (file: string, of: string | undefined): boolean =>
+  of === undefined ? file.startsWith('short-') : of !== 'highlight';
 /** A text with what the user filled in. What is still open stays as it was. */
 export const fillIn = (text: string, fills: KitChoices['fills']): string =>
   Object.entries(fills).reduce(

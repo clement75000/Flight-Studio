@@ -12,6 +12,8 @@ import {
 export interface PostText extends CopyPart {
   /** As Claude wrote it: what a choice is kept by. */
   readonly was: string;
+  /** The user wrote it. */
+  readonly own?: boolean;
   /** What only the user knows and is still open in it. */
   readonly blanks: readonly string[];
 }
@@ -24,7 +26,7 @@ export interface Post {
 }
 
 export function settled(piece: CopyPiece, mine: KitChoices): Post {
-  const all = piece.parts.map((x): PostText => {
+  const filled = (x: CopyPart): PostText => {
     const text = fillIn(x.text, mine.fills);
     return {
       ...x,
@@ -33,8 +35,16 @@ export function settled(piece: CopyPiece, mine: KitChoices): Post {
       was: x.text,
       blanks: piece.holes.filter((h) => text.includes(h)),
     };
-  });
-  const titles = all.filter((x) => /title/i.test(x.label));
+  };
+  const all = piece.parts.map(filled);
+  const claudes = all.filter((x) => /title/i.test(x.label));
+  const text = mine.own[piece.file]?.trim();
+  const titles = text
+    ? [
+        ...claudes,
+        { ...filled({ label: 'Your own title', text, count: 0, limit: TITLE_LIMIT }), own: true },
+      ]
+    : claudes;
   return {
     titles,
     title: titles.find((x) => x.was === mine.titles[piece.file]) ?? titles[0] ?? null,
@@ -46,6 +56,9 @@ export function settled(piece: CopyPiece, mine: KitChoices): Post {
     texts: all.filter((x) => !titles.includes(x)),
   };
 }
+
+/** What YouTube allows a title. */
+const TITLE_LIMIT = 100;
 
 export type Take =
   | { readonly kind: 'text'; readonly name: string; readonly text: PostText }

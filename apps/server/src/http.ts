@@ -16,6 +16,7 @@ import {
   edlSchema,
   frameSchema,
   kitChoicesSchema,
+  kitPicturesSchema,
   LOOKING,
   PING,
   SETUPS,
@@ -489,6 +490,13 @@ export async function appRoutes(
     const { id } = parse(at, q.params);
     studio.kit.settle(id, parse(kitChoicesSchema, q.body));
     return { ok: true };
+  });
+  app.post('/api/flights/:id/kit/pictures', (q) => {
+    const { id } = parse(at, q.params);
+    const wanted = parse(kitPicturesSchema, q.body);
+    jobs.check(id, 'pictures');
+    studio.kit.checkPictures(id, wanted);
+    return jobs.add(id, 'pictures', (s) => studio.kit.makePictures(id, wanted, s));
   });
 
   const text = z.object({

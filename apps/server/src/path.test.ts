@@ -106,6 +106,7 @@ it('records, cuts, edits, renders and makes the kit', async () => {
   const choices = {
     titles: { 'video.md': 'The approach pilots talk about' },
     pictures: {},
+    own: { 'video.md': 'My own words' },
     fills: { '[LIVERY AUTHOR]': 'Ana' },
   };
   expect((await s.call('PUT', `/api/flights/${v.id}/kit`, choices)).status).toBe(200);

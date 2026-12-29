@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { Job, Kit, ShortsView } from '@flight-studio/core';
@@ -80,6 +88,69 @@ it('gets the highlight and the Shorts that were made since, and keeps the rest',
   expect(parts.find((x) => x.label === 'Title')?.text).toBe(first!.name);
   expect(parts.find((x) => x.label === 'Description')?.text).toContain(first!.caption);
 }, 90_000);
+
+it('makes pictures with the user’s words beside those that are there', async () => {
+  const before = await kit();
+  const short = before.pieces.find((p) => p.file.startsWith('short-1-'))!;
+  const film = before.pieces[0]!;
+  const shots = before.backs[short.file]!;
+  expect(shots.length).toBeGreaterThan(0);
+  const pictures = async (file: string) =>
+    (await kit()).pieces.find((p) => p.file === file)!.pictures;
+  const words = { title: 'night or <day>', sub: 'Tenerife for $5' };
+
+  // One for each shot, upright for a Short. Claude is not asked.
+  const on = shots.slice(0, 2).map((b) => b.id);
+  expect((await work('kit/pictures', { file: short.file, ...words, on })).error).toBe('');
+  const stem = `miniatures/${short.file.replace('.md', '')}`;
+  expect(await pictures(short.file)).toEqual([
+    ...short.pictures,
+    ...on.map((_, i) => `${stem}-own-${i + 1}.png`),
+  ]);
+  expect(JSON.parse(asked())).toMatchObject({
+    format: 'cover',
+    headline: ['NIGHT', 'OR ‹DAY>'],
+    sub: 'TENERIFE FOR $$5',
+  });
+  expect(await pictures(film.file)).toEqual(film.pictures);
+
+  // A picture of which Claude left the design is made again, with its own footage and place.
+  const design = join(dir, 'package', 'thumbnails');
+  mkdirSync(join(design, 'specs'), { recursive: true });
+  copyFileSync(join(dir, 'publish', film.pictures[1]!), join(design, 'two.jpg'));
+  copyFileSync(join(dir, 'publish', film.pictures[0]!), join(design, 'frame.jpg'));
+  const spec = (file: string) =>
+    writeFileSync(
+      join(design, 'specs', 'thumbnail-2.json'),
+      JSON.stringify({
+        ...{ format: 'thumbnail', out: '../two.png', headline: ['OLD'], sub: 'OLD' },
+        picture: { file, subject: [1, 2, 3, 4] },
+      }),
+    );
+  // Never from a file that is not the flight's.
+  spec('../../../../elsewhere.mp4');
+  expect((await kit()).backs[film.file]!.some((b) => 'picture' in b)).toBe(false);
+  spec('../frame.jpg');
+  expect((await kit()).backs[film.file]![0]).toEqual({
+    id: film.pictures[1],
+    picture: film.pictures[1],
+  });
+  const again = { file: film.file, title: 'Madeira', on: [film.pictures[1]] };
+  expect((await work('kit/pictures', again)).error).toBe('');
+  const made = JSON.parse(asked()) as Record<string, unknown>;
+  expect(made).toMatchObject({ headline: ['MADEIRA'], picture: { subject: [1, 2, 3, 4] } });
+  expect(made).not.toHaveProperty('sub');
+  expect(await pictures(film.file)).toEqual([
+    ...film.pictures,
+    'miniatures/lisbon-madeira-own-1.jpg',
+  ]);
+
+  // What is not there is not made.
+  const none = { ...again, on: ['../../x'] };
+  expect((await s.call('POST', url('kit/pictures'), none)).status).toBe(409);
+  const gone = { ...again, file: 'x.md' };
+  expect((await s.call('POST', url('kit/pictures'), gone)).status).toBe(404);
+}, 60_000);
 
 it('knows a video that was made again, and leaves out one that is not up to date', async () => {
   // Another size, and newer than the copy in the kit.

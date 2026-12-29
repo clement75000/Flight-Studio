@@ -1,6 +1,11 @@
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import type { FlightView, Kit as KitView, KitChoices } from '@flight-studio/core';
+import {
+  isUpright,
+  type FlightView,
+  type Kit as KitView,
+  type KitChoices,
+} from '@flight-studio/core';
 import { call, flightUrl, keys, media, queries } from '../shared/api';
 import { size } from '../shared/format';
 import { TabPanel, tabPanel, Tabs, useTab, type Tab } from '../shared/Tabs';
@@ -13,6 +18,7 @@ import { tooShort } from './music';
 import { PostList, type PostFilm } from './PostList';
 import { Subtitles } from './Subtitles';
 import { textsName } from './desk';
+import { OwnPictures } from './OwnPictures';
 import { postingNotes, settled, takes, tooLong } from './posting';
 
 const PARTS = ['title', 'thumbnail', 'texts', 'before'] as const;
@@ -56,18 +62,20 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
   const long = piece === kit.pieces[0];
   const film = long ? filmOf(v, kit) : ownFilm(piece.video);
   const mineIs = kit.videos.find((x) => x.text === piece.file);
-  const upright = mineIs ? mineIs.of !== 'highlight' : piece.file.startsWith('short-');
+  const upright = isUpright(piece.file, mineIs?.of);
   const holes = [...new Set(kit.pieces.flatMap((p) => p.holes))];
   const notes = postingNotes(piece, kit);
   const blank = holes.filter((h) => !mine.fills[h]?.trim()).length;
-  const tabs: Tab<(typeof PARTS)[number]>[] = [];
-  if (now.titles.length > 1)
-    tabs.push({
+  const backs = kit.backs[piece.file] ?? [];
+  // Also with one title and one picture, as a Short has: the user can add their own.
+  const tabs: Tab<(typeof PARTS)[number]>[] = [
+    {
       id: 'title',
       name: 'Title',
       needs: now.title !== null && tooLong(now.title) && 'too long',
-    });
-  if (piece.pictures.length > 1) tabs.push({ id: 'thumbnail', name: 'Thumbnail' });
+    },
+  ];
+  if (piece.pictures.length || backs.length) tabs.push({ id: 'thumbnail', name: 'Thumbnail' });
   if (now.texts.length)
     tabs.push({
       id: 'texts',
@@ -153,22 +161,38 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
             <TabPanel id="title">
               <Titles
                 post={now}
+                own={mine.own[piece.file] ?? ''}
                 onChoose={(was) => {
                   settle({ titles: { ...mine.titles, [piece.file]: was } });
+                }}
+                onOwn={(text) => {
+                  // What is being written is what is wanted. Emptied, Claude's first is chosen again.
+                  setMine({
+                    ...mine,
+                    own: { ...mine.own, [piece.file]: text },
+                    titles: { ...mine.titles, [piece.file]: text.trim() },
+                  });
+                }}
+                onDone={() => {
+                  save.mutate(mine);
                 }}
               />
             </TabPanel>
           )}
           {shown === 'thumbnail' && (
             <TabPanel id="thumbnail">
-              <Pictures
-                id={v.id}
-                piece={piece}
-                chosen={now.picture}
-                onChoose={(f) => {
-                  settle({ pictures: { ...mine.pictures, [piece.file]: f } });
-                }}
-              />
+              {piece.pictures.length > 0 && (
+                <Pictures
+                  id={v.id}
+                  piece={piece}
+                  chosen={now.picture}
+                  upright={upright}
+                  onChoose={(f) => {
+                    settle({ pictures: { ...mine.pictures, [piece.file]: f } });
+                  }}
+                />
+              )}
+              {backs.length > 0 && <OwnPictures v={v} file={piece.file} backs={backs} />}
             </TabPanel>
           )}
           {shown === 'texts' && (

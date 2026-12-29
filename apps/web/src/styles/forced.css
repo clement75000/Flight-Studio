@@ -38,7 +38,7 @@
   }
   .clip.selected button,
   .modes label.on,
-  .titles label.on,
+  .titles .on,
   .pictures label.on {
     outline: var(--ring);
     outline-offset: -3px;

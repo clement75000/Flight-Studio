@@ -226,6 +226,7 @@ function Failure({ job, v }: { job: Job; v: FlightView }) {
       'opener',
       'short',
       'charts',
+      'pictures',
     ].includes(job.kind) && !(footage && there);
   const now = whatNow(job, v);
   const costs = COSTS[job.kind];
