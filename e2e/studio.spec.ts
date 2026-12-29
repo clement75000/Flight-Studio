@@ -1006,6 +1006,41 @@ for (const [name, width, height] of [
     }
   });
 
+test('what a kit lacks can be added while the film waits for a render', async ({ page }) => {
+  await page.goto(door());
+  const link = await page.getByRole('link', { name: /Lisbon to Madeira/ }).getAttribute('href');
+  const path = `${link?.replace(/\/publish$/, '') ?? ''}/publish`;
+  const id = path.split('/')[2] ?? '';
+  await page.route(`**/api/flights/${id}`, async (route) => {
+    const r = await route.fetch();
+    const v = (await r.json()) as { films: object[] };
+    await route.fulfill({
+      response: r,
+      json: { ...v, films: v.films.map((f) => ({ ...f, current: false })) },
+    });
+  });
+  await page.route(`**/api/flights/${id}/kit`, async (route) => {
+    const r = await route.fetch();
+    const videos = [
+      { of: 'highlight', name: 'Highlight', text: null, state: 'missing' },
+      { of: '1', name: 'So low?', text: null, state: 'missing' },
+    ];
+    await route.fulfill({ response: r, json: { ...((await r.json()) as object), videos } });
+  });
+  let sent: unknown = null;
+  await page.route(`**/api/flights/${id}/do/publish`, (route) => {
+    sent = route.request().postDataJSON();
+    return route.fulfill({ status: 409, json: { error: 'Not in this test.' } });
+  });
+  await page.goto(path);
+  await expect(page.getByRole('button', { name: 'Render again' }).first()).toBeVisible();
+  await expect(page.getByText(/nothing yet for the highlight and 1 Short/)).toBeVisible();
+  await shot(page, '09-publish-add');
+  await page.getByRole('button', { name: 'Add to the kit' }).click();
+  await expect(page.getByText('Not in this test.')).toBeVisible();
+  expect(sent).toMatchObject({ add: true });
+});
+
 test('the charts were found after landing, and are the user’s to change', async ({ page }) => {
   await enter(page);
   await page.getByRole('link', { name: /Lisbon to Madeira/ }).click();
