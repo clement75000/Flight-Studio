@@ -603,6 +603,18 @@ test('from the first start to the publish kit', async ({ page }) => {
   await expect(shortVideo).toHaveCount(0);
   await short.getByRole('button', { name: 'Video', exact: true }).click();
   await expect(shortVideo).toBeVisible();
+  // In a low window the fields go by; the list and the picture stay in sight beside them, under the tabs.
+  await page.setViewportSize({ width: 1440, height: 600 });
+  await page.evaluate(() => {
+    scrollTo(0, document.documentElement.scrollHeight);
+  });
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(60);
+  const tabs = await page.getByRole('tablist', { name: 'What to make' }).boundingBox();
+  const under = (tabs?.y ?? 0) + (tabs?.height ?? 0);
+  for (const stays of ['.pick-column', '.short-see'])
+    expect((await page.locator(stays).boundingBox())?.y).toBeGreaterThanOrEqual(under);
+  await page.screenshot({ path: 'test-results/shots/08g-short-scrolled.png' });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await short.getByRole('tab', { name: 'Words to post it with' }).click();
   await shot(page, '08g-short-made');
   const third = page
