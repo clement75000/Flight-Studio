@@ -17,6 +17,7 @@ const flight = (o: Partial<FlightSummary> = {}): FlightSummary => ({
   held: '',
   fresh: false,
   changes: 0,
+  changesOn: '/cut',
   ...o,
 });
 const job = (kind: JobKind, state: Job['state'], o: Partial<Job> = {}): Job => ({
@@ -38,6 +39,10 @@ describe('what comes next for a flight', () => {
       go: 'Watch the cut',
       page: '/cut',
       turn: 'pencil',
+    });
+    expect(next(flight({ changes: 1, changesOn: '/shorts' }), [])).toMatchObject({
+      go: 'Open the Shorts',
+      page: '/shorts',
     });
     expect(next(flight({ fresh: true }), []).turn).toBe('new');
     expect(next(flight({ stage: 'ready', held: 'why' }), []).turn).toBe('wrong');

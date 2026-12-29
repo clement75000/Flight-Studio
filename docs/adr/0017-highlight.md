@@ -7,6 +7,8 @@ The flight in one or two minutes, for the places where nobody watches the whole 
 - **Shots set up for the film may be shortened in it.** They are listed in its `dropShots`, so the engine lets them go.
 - **It is edited on a page of its own**, not in the cutting room: titles, edges, order, and what to leave out. That is enough
   for ten clips. It plays with the cutting room's player.
+- **A conversation may propose changes to it** ([0007](0007-conversations.md)), in the same form as to the film, played as
+  Before and After. What waits is dropped when another highlight takes its place, as its clips have the same names.
 - **There is one.** Another takes its place, with the user's changes, and the page says so before. The video stays until a new
   one is made.
 - **It opens on the map and closes on an end screen**, as the film does ([0025](0025-opening-and-end-screen.md)), with fewer

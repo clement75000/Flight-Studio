@@ -94,9 +94,16 @@ export function next(
   if (f.changes)
     return is(
       f.changes === 1 ? '1 change to look at' : `${f.changes} changes to look at`,
-      '/cut',
+      f.changesOn,
       'pencil',
-      { go: 'Watch the cut' },
+      {
+        go:
+          f.changesOn === '/cut'
+            ? 'Watch the cut'
+            : f.changesOn === '/shorts'
+              ? 'Open the Shorts'
+              : 'Open the highlight',
+      },
     );
   if (f.fresh && f.stage === 'rendered')
     return is('A film is waiting', '/publish', 'new', { go: 'Watch the film' });

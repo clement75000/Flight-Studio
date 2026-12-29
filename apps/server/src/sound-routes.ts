@@ -98,6 +98,7 @@ export function soundRoutes(app: FastifyInstance, p: Parts, events: Events): voi
     if (jobs.list.some((j) => j.flight === id && j.kind === 'short' && j.state === 'running'))
       throw new Refused(409, 'A Short is being made. Let it finish, or stop it.');
     shortFilms.remove(id, short);
+    studio.withoutShort(id, short);
     events.send(id);
     return { ok: true };
   });

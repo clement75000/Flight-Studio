@@ -189,8 +189,10 @@ export interface FlightSummary {
   readonly held: string;
   /** Claude made this cut by itself, and nobody has looked at it yet. */
   readonly fresh: boolean;
-  /** Changes to the film that wait for an answer. */
+  /** Changes that wait for an answer: to the film, its highlight and its Shorts. */
   readonly changes: number;
+  /** The page of the flight on which they are seen. */
+  readonly changesOn: string;
 }
 export interface FlightView extends FlightSummary {
   readonly folder: string;

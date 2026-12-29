@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import type { FlightView, Job, ShortsView } from '@flight-studio/core';
+import { checkShort, type FlightView, type Job, type ShortsView } from '@flight-studio/core';
 import { blocks, call, flightUrl, isOn, keys, post, queries, useDo, useJob } from '../shared/api';
 import { TabPanel, Tabs, useTab } from '../shared/Tabs';
 import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
@@ -9,7 +9,9 @@ import { Usual } from '../usage/Usual';
 import { useDraft } from './draft';
 import { useView } from './FlightFrame';
 import { HighlightPart } from './HighlightPart';
+import { shortsQuery, shortTakes, useReview } from './review';
 import { ShortCard } from './ShortCard';
+import { Sides } from './Sides';
 import { Icon } from '../shared/Icon';
 
 const PARTS = [
@@ -33,10 +35,7 @@ export function ShortsPage() {
 
 /** Claude's ideas, the user's changes, and the videos made of them. */
 function ShortsPart({ v }: { v: FlightView }) {
-  const { data, error } = useQuery({
-    queryKey: keys.shorts(v.id),
-    queryFn: () => call<ShortsView>('GET', `${flightUrl(v.id)}/shorts`),
-  });
+  const { data, error } = useQuery(shortsQuery(v.id));
   if (blocks(error, data)) return <Trouble>{errorText(error)}</Trouble>;
   if (!data) return null;
   if (!v.cut && data.shorts.list.length === 0)
@@ -56,6 +55,21 @@ function ShortsPart({ v }: { v: FlightView }) {
 function Listed({ v, saved }: { v: FlightView; saved: ShortsView }) {
   const edit = useDraft(v.id, 'shorts', saved.shorts);
   const { list } = edit.value;
+  const { side, goal, waiting, turn } = useReview(v);
+  const proposed = waiting?.shorts ?? null;
+  const after = side === 'after' && proposed !== null;
+  const takes = shortTakes(v, saved.apps);
+  /** What Claude proposes for one of them. */
+  const forShort = (id: string) => {
+    const to = proposed?.after.find((x) => x.id === id);
+    if (!proposed || !to || !waiting?.proposal.shorts.some((c) => c.op.short === id)) return null;
+    return {
+      to: after ? to : null,
+      ...(after ? checkShort(to, takes, waiting.cut) : { seconds: 0, problems: [] }),
+      changed: proposed.changed[after ? 'after' : 'before'],
+      goal: goal?.on === 'shorts' && goal.short === id ? goal : null,
+    };
+  };
   const make = useMutation({
     mutationFn: (which: readonly string[]) =>
       post<Job>(`${flightUrl(v.id)}/shorts/make`, { which }),
@@ -78,6 +92,15 @@ function Listed({ v, saved }: { v: FlightView; saved: ShortsView }) {
           <h2 id="shorts" className="grow">
             Shorts of this flight
           </h2>
+          {proposed && (
+            <Sides
+              label="Which Shorts are shown"
+              side={after ? 'after' : 'before'}
+              change={(to) => {
+                turn(to);
+              }}
+            />
+          )}
           {wait.length > 1 && (
             <Key
               icon="film"
@@ -91,6 +114,12 @@ function Listed({ v, saved }: { v: FlightView; saved: ShortsView }) {
             </Key>
           )}
         </div>
+        {after && (
+          <p>
+            <strong>With Claude’s changes, in yellow.</strong>{' '}
+            <span className="quiet">To edit, go back to Before.</span>
+          </p>
+        )}
         {edit.error && <Trouble>Your last change is not saved. {errorText(edit.error)}</Trouble>}
         {make.error && <Trouble>{errorText(make.error)}</Trouble>}
         {remove.error && <Trouble>It was not deleted. {errorText(remove.error)}</Trouble>}
@@ -104,6 +133,7 @@ function Listed({ v, saved }: { v: FlightView; saved: ShortsView }) {
               v={v}
               s={s}
               view={saved.views.find((x) => x.id === s.id)}
+              proposed={forShort(s.id)}
               apps={saved.apps}
               music={saved.music}
               noBranding={saved.noBranding}

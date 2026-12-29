@@ -13,6 +13,7 @@ import {
   type Problem,
 } from './edl';
 import { calledIn } from './proposal-names';
+import { shortChangeSchema, shortOpSchema } from './short-changes';
 import { soundChangeSchema, soundOpSchema } from './sound-changes';
 
 /** What Claude may set on a clip. A closed list: nothing else it writes reaches the cut. */
@@ -46,21 +47,35 @@ export const opSchema = z.discriminatedUnion('op', [
   }),
 ]);
 export type Op = z.infer<typeof opSchema>;
-const answer = { say: z.string(), ops: z.array(opSchema).max(60) };
+const answer = {
+  say: z.string(),
+  /** Changes to the film. */
+  ops: z.array(opSchema).max(60),
+  /** The same to its highlight, which is a cut of its own. */
+  highlight: z.array(opSchema).max(60).default([]),
+};
 /** What Claude answers in a conversation. */
 export const answerSchema = z.object({
   ...answer,
   sounds: z.array(soundOpSchema).max(30).default([]),
+  shorts: z.array(shortOpSchema).max(60).default([]),
 });
-/** What waits for the user. Older proposals have no sounds. */
+/** What waits for the user. Older proposals have only changes to the film. */
 export const proposalSchema = z.object({
   ...answer,
   sounds: z.array(soundChangeSchema).max(30).default([]),
+  shorts: z.array(shortChangeSchema).max(60).default([]),
 });
 export type Proposal = z.infer<typeof proposalSchema>;
-/** How many changes wait, to the cut and to its sounds. */
-export const changesIn = (p: Proposal | null | undefined): number =>
+/** How many changes wait to the film itself: its cut and its sounds. */
+export const changesToFilm = (p: Proposal | null | undefined): number =>
   p ? p.ops.length + p.sounds.length : 0;
+/** How many wait in all, with those to the highlight and the Shorts. */
+export const changesIn = (p: Proposal | null | undefined): number =>
+  p ? changesToFilm(p) + p.highlight.length + p.shorts.length : 0;
+/** The page of a flight on which the first of them is seen. */
+export const pageOfChanges = (p: Proposal | null | undefined): string =>
+  !p || changesToFilm(p) ? '/cut' : p.shorts.length ? '/shorts' : '/shorts?part=highlight';
 
 export const findingSchema = z.object({
   clip: z.string().nullable(),

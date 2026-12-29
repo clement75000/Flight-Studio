@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  applyOps,
   asFilmed,
   cameraOf,
   filmBytes,
@@ -12,6 +13,7 @@ import {
   type Cut,
   type Highlight as Kept,
   type HighlightView,
+  type Op,
 } from '@flight-studio/core';
 import { renderCut, type Step } from '@flight-studio/media';
 import type { Bookends } from './bookends';
@@ -50,6 +52,11 @@ export class Highlight {
     if (this.get(id)?.story !== h.story)
       throw new Refused(409, 'Claude has made another highlight. Load the page again.');
     this.put(id, h);
+  }
+  /** Makes the changes the user accepted. */
+  accept(id: string, ops: readonly Op[]): void {
+    const h = this.get(id);
+    if (h && ops.length) this.put(id, { ...h, cut: applyOps(h.cut, ops) });
   }
   private key(h: Kept, stamp: string): string {
     return createHash('sha256')

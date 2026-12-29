@@ -424,7 +424,7 @@ if (schema.includes('"want"') && schema.includes('"flown"')) {
       box: i === 1 ? null : { left: 700, top: 400, right: 1100, bottom: 640 },
     })),
   });
-} else if (schema.includes('"shorts"')) {
+} else if (schema.includes('"shorts"') && !schema.includes('"ops"')) {
   const seg = /^- (\S+): (\d+) s/m.exec(text);
   const last = existsSync('studio/fake.json')
     ? JSON.parse(readFileSync('studio/fake.json', 'utf8'))
@@ -583,6 +583,50 @@ if (schema.includes('"want"') && schema.includes('"flown"')) {
     await speak(say);
     end(undefined, { result: say });
   }
+} else if (schema.includes('"ops"') && /\bshorts?\b|highlight/i.test(words ?? '')) {
+  // What is not there is not in the form, and is not proposed.
+  const shorts = [...text.matchAll(/^\{"id":"\d+","name":.*$/gm)].map((m) => JSON.parse(m[0]));
+  const [one] = shorts;
+  const [first, second] = one?.shots ?? [];
+  await answer({
+    say: 'The question comes sooner, and the coast is seen from another side.',
+    ops: [],
+    ...(schema.includes('"highlight"')
+      ? {
+          highlight: /highlight/i.test(words)
+            ? [
+                {
+                  ...{ op: 'change', clip: 'c1', set: { title: 'Only one runway' } },
+                  why: 'It says what is at stake.',
+                },
+                { op: 'remove', clip: 'c2', why: 'The film without it is quicker.' },
+                { op: 'change', clip: 'c99', set: { title: 'Gone' }, why: 'It is not there.' },
+              ]
+            : [],
+        }
+      : {}),
+    ...(schema.includes('"shorts"')
+      ? {
+          shorts: /\bshorts?\b/i.test(words)
+            ? [
+                {
+                  ...{ op: 'change', short: one.id, shot: first.id, set: { title: 'One try' } },
+                  why: 'The question is in two words.',
+                },
+                {
+                  ...{ op: 'add', short: one.id, after: second.id },
+                  set: {
+                    ...{ seg: first.seg, in: 1, out: 3, layout: 'full', inside: false },
+                    ...{ title: '', sub: '', text: 'From the other side' },
+                  },
+                  why: 'The turn is seen whole.',
+                },
+                { op: 'remove', short: one.id, shot: 's99', why: 'It is not there.' },
+              ]
+            : [],
+        }
+      : {}),
+  });
 } else if (schema.includes('"ops"') && /slowly|what is best/i.test(words ?? '')) {
   await answer({ say: reply, ops: [] }, pace);
 } else if (schema.includes('"ops"') && words !== null && !/shorter|title|change/i.test(words)) {

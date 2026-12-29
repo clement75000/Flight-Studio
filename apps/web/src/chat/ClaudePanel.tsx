@@ -179,7 +179,7 @@ function Conversation({
         {flight === NEXT
           ? 'When Claude plans the shots of your flight, you can read it and answer here.'
           : v?.cut
-            ? 'Say what you would change. Claude answers with changes you can look at in the film, and nothing is changed until you accept.'
+            ? 'Say what you would change in the film, its highlight or its Shorts. Claude answers with changes you can look at, and nothing is changed until you accept.'
             : 'Ask anything about this flight. Claude knows its moments and what was filmed.'}
       </p>
       {flight !== NEXT && (

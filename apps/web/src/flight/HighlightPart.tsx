@@ -10,23 +10,14 @@ import {
   type HighlightView,
   type Job,
 } from '@flight-studio/core';
-import {
-  blocks,
-  call,
-  flightUrl,
-  isOn,
-  keys,
-  media,
-  post,
-  queries,
-  useDo,
-  useJob,
-} from '../shared/api';
+import { blocks, flightUrl, isOn, keys, media, post, queries, useDo, useJob } from '../shared/api';
 import { Fold } from '../shared/Fold';
 import { clock, size } from '../shared/format';
 import { errorText, Field, Key, Panel, Trouble } from '../shared/ui';
 import { Usual } from '../usage/Usual';
 import { useDraft } from './draft';
+import { highlightQuery, reached, useReview } from './review';
+import { Sides } from './Sides';
 import { HighlightClips } from './HighlightClips';
 import { useDrawnPages } from './pages';
 import { useCutPlayer } from './player';
@@ -38,10 +29,7 @@ import { Icon } from '../shared/Icon';
 
 /** The highlight: a short film with a cut of its own, that plays here before it is made. */
 export function HighlightPart({ v }: { v: FlightView }) {
-  const { data, error } = useQuery({
-    queryKey: keys.highlight(v.id),
-    queryFn: () => call<HighlightView>('GET', `${flightUrl(v.id)}/highlight`),
-  });
+  const { data, error } = useQuery(highlightQuery(v.id));
   if (blocks(error, data)) return <Trouble>{errorText(error)}</Trouble>;
   if (!data) return null;
   if (!v.cut && !data.highlight)
@@ -68,7 +56,11 @@ function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Hig
   const edit = useDraft<Highlight>(v.id, 'highlight', now);
   const { cut, music } = edit.value;
   const tune = music ? saved.tune : null;
-  const p = useCutPlayer(v, cut, tune ? UNDER_MUSIC : 1);
+  const { side, goal, waiting, turn } = useReview(v);
+  const proposed = waiting?.highlight ?? null;
+  const after = side === 'after' && proposed !== null;
+  const film = after ? proposed.after : cut;
+  const p = useCutPlayer(v, film, tune ? UNDER_MUSIC : 1);
   // The pages of the highlight, not those of the film.
   const own = { ...v, cut: now.cut, screens: saved.screens };
   useDrawnPages(own);
@@ -80,7 +72,7 @@ function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Hig
   // The finished video plays while it is up to date, until the user asks for the preview of that same video.
   const [previewOf, setPreviewOf] = useState<number | null>(null);
   const ready = saved.current ? saved.file : null;
-  const finished = previewOf === saved.at ? null : ready;
+  const finished = after || previewOf === saved.at ? null : ready;
   const toPreview = () => {
     setPreviewOf(saved.at);
   };
@@ -90,6 +82,17 @@ function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Hig
     if (finished) pause();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when what plays changes
   }, [finished]);
+  // Claude's panel asks for a clip, or the other one is chosen: it is shown once that one plays.
+  if (goal?.on === 'highlight' && previewOf !== saved.at) setPreviewOf(saved.at);
+  useEffect(() => {
+    if (goal?.on !== 'highlight') return;
+    const at = p.placed.find((x) => x.id === goal.clip);
+    if (at) {
+      p.pause();
+      p.show({ kind: 'film', at: Math.max(at.from, Math.min(at.to - 0.05, at.from + goal.into)) });
+    }
+    reached();
+  });
   const set = (to: Cut) => {
     p.pause();
     toPreview();
@@ -102,7 +105,7 @@ function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Hig
         <div className="highlight-player">
           {/* Only hidden: the player keeps its footage and its place. */}
           <div className="highlight-screen" hidden={finished !== null}>
-            <Screen v={own} cut={cut} p={p} said="" />
+            <Screen v={own} cut={film} p={p} said="" />
           </div>
           {finished && (
             <div className="highlight-screen">
@@ -132,7 +135,21 @@ function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Hig
                 </span>
               </>
             )}
-            {ready && (
+            {proposed && (
+              <Sides
+                label="Which highlight plays"
+                side={after ? 'after' : 'before'}
+                change={(to) => {
+                  const here = p.current;
+                  toPreview();
+                  turn(
+                    to,
+                    here && { on: 'highlight', clip: here.id, into: p.where.at - here.from },
+                  );
+                }}
+              />
+            )}
+            {ready && !after && (
               <div className="tabs highlight-which" role="group" aria-label="What plays">
                 <button type="button" aria-pressed={!finished} onClick={toPreview}>
                   Preview
@@ -152,7 +169,8 @@ function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Hig
         </div>
         {tune && <PreviewMusic id={v.id} tune={tune} p={p} />}
         {edit.error && <Trouble>Your last change is not saved. {errorText(edit.error)}</Trouble>}
-        {(!saved.current || saved.file) && (
+        {/* What these are about is the highlight as it is, not as Claude would have it. */}
+        {!after && (!saved.current || saved.file) && (
           <div className="row">
             {!saved.current && (
               <Key
@@ -175,7 +193,7 @@ function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Hig
           </div>
         )}
         {make.error && <Trouble>{errorText(make.error)}</Trouble>}
-        {(saved.problems.length > 0 || length) && (
+        {!after && (saved.problems.length > 0 || length) && (
           <Trouble>
             <strong>
               {saved.problems.length ? 'It can’t be made like this' : 'It could be stronger'}
@@ -209,7 +227,7 @@ function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Hig
           )}
         </p>
         {saved.file && saved.credit && <Words words={[saved.credit]} />}
-        {saved.music && (
+        {saved.music && !after && (
           <label className="tick">
             <input
               type="checkbox"
@@ -226,9 +244,17 @@ function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Hig
       <section className="stack" aria-labelledby="highlight">
         <h2 id="highlight">Highlight of this flight</h2>
         <p>{now.story}</p>
+        {after && (
+          <p>
+            <strong>With Claude’s changes, in yellow.</strong>{' '}
+            <span className="quiet">To edit, go back to Before.</span>
+          </p>
+        )}
         <HighlightClips
           v={v}
-          cut={cut}
+          cut={film}
+          locked={after}
+          changed={proposed?.changed[after ? 'after' : 'before']}
           on={finished ? undefined : p.current?.id}
           set={set}
           show={(id) => {
