@@ -53,6 +53,7 @@ afterAll(() => {
 it('is made for the film alone while no other video is made', async () => {
   expect((await s.run(id, 'publish')).error).toBe('');
   expect(asked()).toContain('no Shorts, no highlight');
+  expect(asked()).toContain('with 5 distinct thumbnails of the 16:9 film');
   expect(await kit()).toMatchObject({ videos: [], problems: {} });
   expect((await kit()).pieces).toHaveLength(1);
   // There is nothing to add.
@@ -69,7 +70,11 @@ it('gets the highlight and the Shorts that were made since, and keeps the rest',
   ]);
   const film = join(dir, 'publish', 'youtube-lisbon-madeira.md');
   writeFileSync(film, `${readFileSync(film, 'utf8')}\nPosted already.\n`);
+  // As many thumbnails as the user chose for each kind of video.
+  s.config.save({ thumbnails: { film: 5, highlight: 4, short: 1 } });
   expect((await work('do/publish', { add: true })).error).toBe('');
+  expect(asked()).toContain('make 4 distinct thumbnails with thumb.mjs');
+  expect(asked()).toContain('make one upright cover (1080 × 1920)');
   expect(asked()).not.toContain('The slug is');
   expect(readFileSync(film, 'utf8')).toContain('Posted already.');
   expect((await states()).every(([, state]) => state === 'in')).toBe(true);

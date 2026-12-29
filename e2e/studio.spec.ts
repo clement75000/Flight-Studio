@@ -911,6 +911,16 @@ test('the parts of Settings are tabs, by pointer, keyboard and link', async ({ p
 
   // What is folded says what is chosen in it, and opens by keyboard.
   await tab('Claude').click();
+  const each = page.getByLabel('Each Short');
+  await expect(each).toHaveValue('3');
+  await each.selectOption('4');
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.locator('.foot-bar').getByText('Settings saved')).toBeVisible();
+  await page.reload();
+  await expect(each).toHaveValue('4');
+  await expect(page.getByLabel('The highlight')).toHaveValue('3');
+  await each.scrollIntoViewIfNeeded();
+  await shot(page, 'settings-thumbnails');
   const web = page.locator('.fold').filter({ hasText: 'Look things up on the web' });
   await expect(web.locator('summary')).toContainText('On');
   await expect(web.getByRole('radio').first()).toBeHidden();

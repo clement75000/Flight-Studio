@@ -11,6 +11,8 @@ of their own, the highlight had none, and the Publish page did not say so.
   It adds to them for YouTube: a few sentences about the flight, a placeholder for the link to the full flight, the same as the
   highlight's, so it is filled in once, and 15 to 25 tags. It makes three covers, each on another moment, so that there is a
   choice (it was one at first). The highlight gets five titles and three thumbnails, fewer than the film, as each one costs.
+- **How many thumbnails is the user's choice**, under Settings, for the film, the highlight and each Short: from one to eight.
+  Five, three and three are only what it starts with.
 - **The names of the files say which video they belong to**: `highlight-…`, `short-<number>-…`. Nothing else is kept, so a kit
   made with the skill in Claude Code reads the same. A video that is newer than its copy in `publish/videos` was made again.
 - **A picture belongs to the post that names it**, or whose name it begins with. What is left belongs to the film.
