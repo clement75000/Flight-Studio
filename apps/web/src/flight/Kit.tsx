@@ -10,7 +10,7 @@ import { call, flightUrl, keys, media, queries } from '../shared/api';
 import { size } from '../shared/format';
 import { TabPanel, tabPanel, Tabs, useTab, type Tab } from '../shared/Tabs';
 import { errorText, Trouble } from '../shared/ui';
-import { Before, Pictures, Text, Titles } from './Choose';
+import { Before, Links, Pictures, Text, Titles } from './Choose';
 import { Files } from './Files';
 import { DoKey, KitCost } from './KitKeys';
 import { leftOut, toAdd } from './kit-videos';
@@ -19,7 +19,7 @@ import { PostList, type PostFilm } from './PostList';
 import { Subtitles } from './Subtitles';
 import { textsName } from './desk';
 import { OwnPictures } from './OwnPictures';
-import { postingNotes, settled, takes, tooLong } from './posting';
+import { isLink, postingNotes, settled, takes, tooLong, wholeLinks } from './posting';
 
 const PARTS = ['title', 'thumbnail', 'texts', 'before'] as const;
 
@@ -43,6 +43,15 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
     const next = { ...mine, ...to };
     setMine(next);
     save.mutate(next);
+  };
+  const filling = {
+    fills: mine.fills,
+    onFill: (hole: string, by: string) => {
+      setMine({ ...mine, fills: { ...mine.fills, [hole]: by } });
+    },
+    onDone: () => {
+      settle({ fills: wholeLinks(mine.fills) });
+    },
   };
   /** The first blank still to fill in, wherever it is asked for from. */
   const wanted = useRef(false);
@@ -210,6 +219,12 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
           )}
           {shown === 'texts' && (
             <TabPanel id="texts">
+              <Links
+                {...filling}
+                holes={piece.holes.filter(
+                  (h) => isLink(h) && now.texts.some((x) => x.was.includes(h)),
+                )}
+              />
               {now.texts.map((x) => (
                 <Text key={x.label} text={x} />
               ))}
@@ -217,18 +232,7 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
           )}
           {shown === 'before' && (
             <TabPanel id="before">
-              <Before
-                ref={blanks}
-                holes={holes}
-                fills={mine.fills}
-                notes={notes}
-                onFill={(hole, by) => {
-                  setMine({ ...mine, fills: { ...mine.fills, [hole]: by } });
-                }}
-                onDone={() => {
-                  save.mutate(mine);
-                }}
-              />
+              <Before {...filling} ref={blanks} holes={holes} notes={notes} />
             </TabPanel>
           )}
           <Files id={v.id} piece={piece} />

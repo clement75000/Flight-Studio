@@ -79,14 +79,17 @@ it('gets the highlight and the Shorts that were made since, and keeps the rest',
   expect(pieces.map((p) => [p.file.split('-')[0], p.pictures.length])).toEqual([
     ['youtube', 5],
     ['highlight', 2],
-    ['short', 1],
-    ['short', 1],
+    ['short', 3],
+    ['short', 3],
   ]);
   // A Short is posted with the words it has on its own page.
   const [first] = (await s.call<ShortsView>('GET', url('shorts'))).body.shorts.list;
   const parts = pieces.find((p) => p.file.startsWith('short-1-'))!.parts;
   expect(parts.find((x) => x.label === 'Title')?.text).toBe(first!.name);
   expect(parts.find((x) => x.label === 'Description')?.text).toContain(first!.caption);
+  // The link to the full flight is filled in once, for the highlight and every Short.
+  expect(asked()).toContain('Watch the full flight: [LINK TO THE FULL FLIGHT]');
+  for (const p of pieces.slice(1)) expect(p.holes).toEqual(['[LINK TO THE FULL FLIGHT]']);
 }, 90_000);
 
 it('makes pictures with the user’s words beside those that are there', async () => {
