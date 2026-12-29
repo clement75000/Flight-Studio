@@ -697,6 +697,7 @@ test('from the first start to the publish kit', async ({ page }) => {
   await dragsAsFile(page.getByRole('img', { name: 'Thumbnail 1' }), '01.jpg');
   await expect(page.getByRole('radio', { name: 'Thumbnail 3' })).toBeChecked();
   await dragsAsFile(page.getByRole('img', { name: 'Thumbnail to post' }), '03.jpg');
+  const wide = await page.getByRole('img', { name: 'Thumbnail 1' }).boundingBox();
   await shot(page, '09-publish-thumbnail');
   await tab('Description and tags').click();
   await expect(page.getByText('Livery by Ana Lima')).toBeVisible();
@@ -743,7 +744,16 @@ test('from the first start to the publish kit', async ({ page }) => {
   await shot(page, '09-publish-short');
   await page.setViewportSize({ width: 390, height: 900 });
   await shot(page, '09-publish-short-390');
+  await tab('Thumbnail').click();
+  await shot(page, '09-publish-short-thumbnail-390');
   await page.setViewportSize({ width: 1440, height: 900 });
+  // An upright picture takes about as much room as a wide one.
+  const tall = await page.getByRole('img', { name: 'Thumbnail 1' }).boundingBox();
+  if (!wide || !tall) throw new Error('no thumbnails');
+  const room = (tall.width * tall.height) / (wide.width * wide.height);
+  expect(room).toBeGreaterThan(0.8);
+  expect(room).toBeLessThan(1.25);
+  await shot(page, '09-publish-short-thumbnail');
   await tab('YouTube: Lisbon to Madeira').click();
   await tab('Title').click();
   await page.getByRole('radio', { name: /^Lisbon to Madeira in one/ }).check();
