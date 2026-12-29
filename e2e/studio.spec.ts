@@ -1080,11 +1080,13 @@ test('a post takes a title and pictures with the user’s own words', async ({ p
 
   await tab('Thumbnail').click();
   const pictures = page.getByRole('radio', { name: /^Thumbnail \d/ });
+  await expect(pictures.first()).toBeVisible();
   const before = await pictures.count();
   const make = page.getByRole('form', { name: 'Make more with your words' });
   await expect(make.getByRole('button', { name: 'Make the picture' })).toBeDisabled();
-  await make.getByRole('textbox', { name: /^Title/ }).fill('Night or day?');
-  await make.getByLabel('Subtitle, if you want one').fill('Lisbon to Madeira');
+  await make.getByRole('textbox', { name: /^First line/ }).fill('Night');
+  await make.getByRole('textbox', { name: /^Second line/ }).fill('or day?');
+  await make.getByRole('textbox', { name: /^Small line/ }).fill('Lisbon to Madeira');
   await make.getByRole('checkbox').nth(1).check();
   await shot(page, '09-publish-own-pictures');
   await page.setViewportSize({ width: 390, height: 900 });
@@ -1098,6 +1100,12 @@ test('a post takes a title and pictures with the user’s own words', async ({ p
     .last()
     .click();
   await expect(pictures.last()).toBeChecked();
+  // One that is not wanted is deleted after a second press, and Claude's pick is chosen again.
+  await page.getByRole('button', { name: /^Delete thumbnail/ }).click();
+  await shot(page, '09-publish-delete');
+  await page.getByRole('button', { name: 'Yes, delete it' }).click();
+  await expect(pictures).toHaveCount(before + 1);
+  await expect(page.getByRole('radio', { name: 'Thumbnail 2' })).toBeChecked();
 });
 
 test('the charts were found after landing, and are the user’s to change', async ({ page }) => {

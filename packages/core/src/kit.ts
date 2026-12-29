@@ -42,21 +42,14 @@ export const MOST_PICTURES = 6;
 export const kitPicturesSchema = z.object({
   /** The texts of the video they are for. */
   file: z.string().max(200),
-  title: z.string().trim().min(1).max(60),
+  /** The large lines, the first in white and the second in yellow, then the small one under them. */
+  first: z.string().trim().min(1).max(60),
+  second: z.string().trim().max(60).default(''),
   sub: z.string().trim().max(60).default(''),
   /** One picture is made on each of these. */
   on: z.array(z.string().max(500)).min(1).max(MOST_PICTURES),
 });
 export type KitPictures = z.infer<typeof kitPicturesSchema>;
-/** The two large lines of a picture, about equally long. One word is one line. */
-export function headlineOf(title: string): string[] {
-  const words = title.toUpperCase().split(/\s+/).filter(Boolean);
-  const cuts = words
-    .slice(1)
-    .map((_, i) => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')]);
-  const longest = (rows: readonly string[]) => Math.max(...rows.map((r) => r.length));
-  return cuts.length ? cuts.reduce((a, b) => (longest(b) < longest(a) ? b : a)) : words;
-}
 /** Whether a post is for an upright video. `of` is the video it was made for, when that is known. */
 export const isUpright = (file: string, of: string | undefined): boolean =>
   of === undefined ? file.startsWith('short-') : of !== 'highlight';

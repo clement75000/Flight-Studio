@@ -198,6 +198,11 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
                   onChoose={(f) => {
                     settle({ pictures: { ...mine.pictures, [piece.file]: f } });
                   }}
+                  onRemoved={(f) => {
+                    // Its name may be given to a new one, which nobody has chosen.
+                    const { [piece.file]: was, ...rest } = mine.pictures;
+                    if (was === f) settle({ pictures: rest });
+                  }}
                 />
               )}
               {backs.length > 0 && <OwnPictures v={v} file={piece.file} backs={backs} />}

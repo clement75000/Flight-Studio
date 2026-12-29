@@ -21,7 +21,6 @@ import {
   phasesInTake,
   profileOf,
   proposalSchema,
-  headlineOf,
   isUpright,
   readCopy,
   fillIn,
@@ -555,10 +554,7 @@ describe('looking at changes before they are taken', () => {
   });
 });
 
-it('lays the user’s words out in two lines', () => {
-  expect(headlineOf(' Night  or day? ')).toEqual(['NIGHT', 'OR DAY?']);
-  expect(headlineOf('Tenerife to Agadir at dawn')).toEqual(['TENERIFE TO', 'AGADIR AT DAWN']);
-  expect(headlineOf('Madeira')).toEqual(['MADEIRA']);
+it('knows which posts are for an upright video', () => {
   expect(isUpright('short-1-x.md', undefined)).toBe(true);
   expect(isUpright('highlight-x.md', 'highlight')).toBe(false);
   expect(isUpright('x.md', '2')).toBe(true);
