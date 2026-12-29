@@ -1,0 +1,237 @@
+/* A flight as a route: its footage, and a branch for each video. The columns are as wide in every flight, so the
+   steps stand under each other over the whole page. What a mark means is told by its shape, not by a colour. */
+.routes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.routes h2 {
+  padding-block: var(--space-2);
+}
+.route-flight {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3.6fr);
+  gap: var(--space-2) var(--space-6);
+  padding-block: var(--space-3);
+}
+.routes li.route-flight {
+  border-block-start: 1px solid var(--line);
+}
+.route-name {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.route-name > a {
+  display: flex;
+  align-items: center;
+  min-height: var(--target);
+  text-decoration: none;
+}
+.route-name strong {
+  font-size: var(--text-xl);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.route-name progress {
+  max-width: 240px;
+}
+/* The names of the steps stay in sight over a long list. */
+.route-head {
+  font-size: var(--text-s);
+}
+.routes > .route-head {
+  position: sticky;
+  inset-block-start: var(--under-bar);
+  z-index: var(--layer-raised);
+  padding-block: var(--space-2);
+  background: var(--suite);
+}
+.route-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+  font-size: var(--text-s);
+}
+.route-legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.route {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+}
+.route-trunk {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+:not(.route-head) > .route > .route-trunk {
+  align-items: center;
+  height: var(--route-row);
+}
+.route,
+.route-alone {
+  --route-row: var(--target); /* its links are pressed with a finger too */
+  --route-middle: calc(var(--route-row) / 2 - 1px);
+}
+.route-line {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr)) minmax(14em, 1.6fr);
+  align-items: center;
+  padding-inline-start: var(--space-6);
+}
+.route-line > span {
+  text-align: center;
+}
+.route li.route-line {
+  min-height: var(--route-row);
+}
+/* From the footage to the first branch, and down to the others. */
+.route-trunk > .route-mark::after {
+  content: '';
+  position: absolute;
+  inset-block-start: calc(50% - 1px);
+  inset-inline: calc(50% + var(--space-2)) 0;
+  border-block-start: 2px solid var(--edge);
+}
+.route li.route-line::before,
+.route li.route-line::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+}
+.route li.route-line::before {
+  inset-block: 0;
+  border-inline-start: 2px solid var(--edge);
+}
+.route li.route-line:first-child::before {
+  inset-block-start: var(--route-middle);
+}
+.route li.route-line:last-child::before {
+  inset-block-end: auto;
+  height: var(--route-middle);
+}
+.route li.route-line:only-child::before {
+  content: none;
+}
+.route li.route-line::after {
+  inset-block-start: var(--route-middle);
+  width: var(--space-4);
+  border-block-start: 2px solid var(--edge);
+}
+.route li > .route-video {
+  line-height: var(--route-row);
+}
+.route-line > .route-video {
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.route-step {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: var(--route-row);
+}
+/* The way from the step before. What comes after the next step is still far. */
+.route-step + .route-step::before {
+  content: '';
+  position: absolute;
+  inset-block-start: calc(50% - 1px);
+  inset-inline: calc(-50% + var(--space-3)) calc(50% + var(--space-3));
+  border-block-start: 2px solid var(--edge);
+}
+.route-step.far::before {
+  border-color: var(--line);
+}
+.route-line > .route-next {
+  padding-inline-start: var(--space-3);
+  text-align: start;
+}
+.route-next a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--route-row);
+}
+.route-line.none {
+  color: var(--quiet);
+}
+.route-line.none > .route-next {
+  grid-column: 6;
+}
+
+.route-mark {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-round);
+  box-shadow: inset 0 0 0 2px var(--edge);
+}
+.route-mark.done {
+  background: var(--ink);
+  box-shadow: none;
+}
+.route-mark.half {
+  background: linear-gradient(to right, var(--ink) 50%, transparent 50%);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.route-mark.old {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-s);
+  background: var(--ink);
+  box-shadow: none;
+  color: var(--on-ink);
+  font-size: var(--text-s);
+  font-weight: 750;
+  line-height: 1;
+}
+
+.route-all > summary {
+  gap: var(--space-3);
+}
+/* Over the log of its flight: no wider than it can be read across. */
+.route-alone {
+  max-width: 1100px;
+}
+
+@container page (max-width: 840px) {
+  .route-flight {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .route-head.route-flight > span {
+    display: none;
+  }
+}
+/* On a phone the next step goes under its branch, and a finger needs more room. */
+@container page (max-width: 700px) {
+  .route {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+  .route-head .route-trunk {
+    font-size: 0;
+  }
+  .route-line {
+    grid-template-columns: minmax(0, 1fr) repeat(4, 46px);
+    padding-inline-start: var(--space-5);
+  }
+  .route li.route-line {
+    padding-block-end: var(--space-1);
+  }
+  .route-head .route-line {
+    font-size: var(--text-xs);
+  }
+  .route-line > .route-next,
+  .route-line.none > .route-next {
+    grid-column: 1 / -1;
+    padding-inline-start: 0;
+  }
+}

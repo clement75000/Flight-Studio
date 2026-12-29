@@ -945,6 +945,7 @@ for (const [name, width, height] of [
     const flight = link?.replace(/\/publish$/, '') ?? '';
     for (const path of [
       '/',
+      '/?view=progress',
       '/record',
       '/settings',
       '/settings?part=formats',
@@ -974,6 +975,7 @@ for (const [name, width, height] of [
         page,
         `${name}-${
           path
+            .replace('/?view=', '/flights-')
             .replace(/\W*part=/, '-')
             .split('/')
             .slice(1)
@@ -1173,6 +1175,30 @@ test('a posted video is marked, and the others lead to it', async ({ page }) => 
   const posted = page.getByRole('region', { name: 'Posted' });
   await expect(posted.getByRole('link', { name: 'https://youtu.be/full' })).toBeVisible();
   await shot(page, '09-publish-posted');
+
+  // The same on Flights, as one branch of the flight's route.
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Progress' }).click();
+  const flights = page.getByRole('main');
+  const film = flights
+    .getByRole('listitem')
+    .filter({ has: page.locator('a[href="https://youtu.be/full"]') })
+    .last();
+  await expect(film).toContainText('Film');
+  await expect(film).toContainText('Posted done');
+  await shot(page, '10-progress');
+  await page.setViewportSize({ width: 390, height: 900 });
+  await shot(page, '10-progress-390');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // It stays the way the flights are shown, until the pictures are asked for again.
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Progress' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.getByRole('button', { name: 'Pictures' }).click();
+  await expect(page.locator('.hero, .flights').first()).toBeVisible();
+  await page.goto(path);
   await page.reload();
   await posted.getByRole('button', { name: 'Not posted after all' }).click();
   await expect(address).toHaveValue('https://youtu.be/full');

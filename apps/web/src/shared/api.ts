@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import {
   THE_PC,
   type AppState,
+  type FlightProgress,
   type ChatEvent,
   type FlightSummary,
   type FlightView,
@@ -34,6 +35,7 @@ export const keys = {
   viewing: (id: string) => ['flight', id, 'charts', 'chartfox'] as const,
   chartFox: ['chartfox'] as const,
   kit: (id: string) => ['flight', id, 'kit'] as const,
+  progress: (id: string) => ['flight', id, 'progress'] as const,
 };
 
 export class ApiError extends Error {
@@ -125,6 +127,14 @@ export const useFlight = (id: string, enabled = true) =>
   });
 export const useKit = (id: string) =>
   useQuery({ queryKey: keys.kit(id), queryFn: () => call<Kit>('GET', `${flightUrl(id)}/kit`) });
+
+/** How far each video of a flight is. */
+export const useProgress = (id: string, enabled = true) =>
+  useQuery({
+    queryKey: keys.progress(id),
+    queryFn: () => call<FlightProgress>('GET', `${flightUrl(id)}/progress`),
+    enabled,
+  });
 
 /** The newest job of a flight: of one kind, or any but talk, which has its own window. */
 export function useJob(id: string, kind?: JobKind): Job | null {

@@ -10,6 +10,7 @@
 @import './topbar/topbar.css' layer(page);
 @import './shared/appearance.css' layer(page);
 @import './flights/flights.css' layer(page);
+@import './flights/route.css' layer(page);
 @import './record/record.css' layer(page);
 @import './settings/settings.css' layer(page);
 @import './usage/usage.css' layer(page);
