@@ -145,6 +145,22 @@ it('makes pictures with the user’s words beside those that are there', async (
     'miniatures/lisbon-madeira-own-1.jpg',
   ]);
 
+  // The long video and the highlight have the same three lines, each as it was written.
+  for (const post of [film, before.pieces.find((p) => p.file.startsWith('highlight-'))!]) {
+    const own = { first: 'World Tour', second: 'Tenerife to Agadir', sub: 'First leg' };
+    const shot = (await kit()).backs[post.file]!.find((b) => 'seg' in b)!;
+    const wanted = { file: post.file, ...own, on: [shot.id] };
+    expect((await work('kit/pictures', wanted)).error, post.file).toBe('');
+    expect(JSON.parse(asked()), post.file).toMatchObject({
+      format: 'thumbnail',
+      headline: ['WORLD TOUR', 'TENERIFE TO AGADIR'],
+      sub: 'FIRST LEG',
+    });
+    const [last] = (await pictures(post.file)).slice(-1);
+    expect(last).toMatch(/-own-\d+\.jpg$/);
+    expect((await s.call('DELETE', url('kit/pictures'), { picture: last })).status).toBe(200);
+  }
+
   // One that is not wanted goes, and only a picture of the kit can.
   const remove = async (picture: string) =>
     (await s.call('DELETE', url('kit/pictures'), { picture })).status;
@@ -160,6 +176,26 @@ it('makes pictures with the user’s words beside those that are there', async (
   expect((await s.call('POST', url('kit/pictures'), none)).status).toBe(409);
   const gone = { ...again, file: 'x.md' };
   expect((await s.call('POST', url('kit/pictures'), gone)).status).toBe(404);
+}, 60_000);
+
+it('puts the same three lines on a picture of every kind of video', async () => {
+  const { pieces, backs } = await kit();
+  for (const [kind, format] of [
+    ['youtube', 'thumbnail'],
+    ['highlight', 'thumbnail'],
+    ['short', 'cover'],
+  ] as const) {
+    const { file } = pieces.find((p) => p.file.startsWith(`${kind}-`))!;
+    const shot = backs[file]!.find((b) => 'seg' in b)!;
+    const lines = { first: 'World tour', second: 'Tenerife to Agadir', sub: 'First leg' };
+    const made = await work('kit/pictures', { file, ...lines, on: [shot.id] });
+    expect(made.error, kind).toBe('');
+    expect(JSON.parse(asked()), kind).toMatchObject({
+      format,
+      headline: ['WORLD TOUR', 'TENERIFE TO AGADIR'],
+      sub: 'FIRST LEG',
+    });
+  }
 }, 60_000);
 
 it('knows a video that was made again, and leaves out one that is not up to date', async () => {
