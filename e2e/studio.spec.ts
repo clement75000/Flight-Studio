@@ -616,7 +616,28 @@ test('from the first start to the publish kit', async ({ page }) => {
   await inThemes(page, '08h-highlight');
   await page.getByRole('button', { name: 'Make the video', exact: true }).click();
   await expect(page.getByText('The video is up to date')).toBeVisible();
+  // One player: the video that was made, and the preview by the switch, a clip or a change.
+  const which = page.getByRole('group', { name: 'What plays' });
+  const made = page.getByLabel('The highlight', { exact: true });
+  await expect(made).toBeVisible();
+  await expect
+    .poll(() => made.evaluate((e) => (e as HTMLVideoElement).readyState))
+    .toBeGreaterThan(0);
+  await expect(page.locator('.highlight-screen:visible')).toHaveCount(1);
   await shot(page, '08i-highlight-made');
+  await which.getByRole('button', { name: 'Preview' }).click();
+  await expect(made).toHaveCount(0);
+  await expect(page.locator('.highlight-screen')).toBeVisible();
+  await shot(page, '08j-highlight-preview');
+  await which.getByRole('button', { name: 'Finished video' }).click();
+  await expect(made).toBeVisible();
+  await best.getByRole('button', { name: /^Clip 2/ }).click();
+  await expect(made).toHaveCount(0);
+  await best.getByLabel('Title on the picture').fill('Over the bay');
+  await best.getByLabel('Title on the picture').press('Tab');
+  await expect(page.getByText('Something changed since the video was made')).toBeVisible();
+  await expect(which).toHaveCount(0);
+  await shot(page, '08k-highlight-changed');
   await page.getByRole('link', { name: 'Publish' }).click();
   await expect(page.getByText('This is your latest cut.')).toBeVisible();
   await page.getByRole('button', { name: 'Make the publish kit' }).click();

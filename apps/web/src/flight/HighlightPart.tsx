@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import {
   highlightLength,
@@ -77,8 +77,22 @@ function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Hig
     onSettled: () => queries.invalidateQueries({ queryKey: keys.state }),
   });
   const busy = isOn(useJob(v.id)) || make.isPending;
+  // The finished video plays while it is up to date, until the user asks for the preview of that same video.
+  const [previewOf, setPreviewOf] = useState<number | null>(null);
+  const ready = saved.current ? saved.file : null;
+  const finished = previewOf === saved.at ? null : ready;
+  const toPreview = () => {
+    setPreviewOf(saved.at);
+  };
+  // Also when a video is done while its preview plays: they would be heard together.
+  const { pause } = p;
+  useEffect(() => {
+    if (finished) pause();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when what plays changes
+  }, [finished]);
   const set = (to: Cut) => {
     p.pause();
+    toPreview();
     edit.change({ cut: to });
   };
   const length = highlightLength(cut, v);
@@ -86,22 +100,54 @@ function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Hig
     <div className="highlight">
       <section className="highlight-main" aria-label="Highlight of this flight">
         <div className="highlight-player">
-          <div className="highlight-screen">
+          {/* Only hidden: the player keeps its footage and its place. */}
+          <div className="highlight-screen" hidden={finished !== null}>
             <Screen v={own} cut={cut} p={p} said="" />
           </div>
+          {finished && (
+            <div className="highlight-screen">
+              <video
+                controls
+                playsInline
+                preload="metadata"
+                aria-label="The highlight"
+                src={media(v.id, finished, Math.round(saved.at))}
+              />
+            </div>
+          )}
           <div className="row">
-            <Key
-              icon={p.playing ? 'pause' : 'play'}
-              onClick={() => {
-                if (p.playing) p.pause();
-                else p.play();
-              }}
-            >
-              {p.playing ? 'Pause' : 'Play'}
-            </Key>
-            <span className="time">
-              {clock(p.where.at)} of {clock(p.seconds)}
-            </span>
+            {!finished && (
+              <>
+                <Key
+                  icon={p.playing ? 'pause' : 'play'}
+                  onClick={() => {
+                    if (p.playing) p.pause();
+                    else p.play();
+                  }}
+                >
+                  {p.playing ? 'Pause' : 'Play'}
+                </Key>
+                <span className="time">
+                  {clock(p.where.at)} of {clock(p.seconds)}
+                </span>
+              </>
+            )}
+            {ready && (
+              <div className="tabs highlight-which" role="group" aria-label="What plays">
+                <button type="button" aria-pressed={!finished} onClick={toPreview}>
+                  Preview
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={finished !== null}
+                  onClick={() => {
+                    setPreviewOf(null);
+                  }}
+                >
+                  Finished video
+                </button>
+              </div>
+            )}
           </div>
         </div>
         {tune && <PreviewMusic id={v.id} tune={tune} p={p} />}
@@ -121,7 +167,10 @@ function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Hig
               </Key>
             )}
             {saved.file && (
-              <FileKey id={v.id} path={saved.file} at={saved.at} name="the highlight" />
+              <>
+                <FileKey id={v.id} path={saved.file} at={saved.at} name="the highlight" />
+                <span className="quiet time">{size(saved.bytes)}</span>
+              </>
             )}
           </div>
         )}
@@ -145,20 +194,28 @@ function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Hig
             : saved.current
               ? 'The video is up to date'
               : 'Something changed since the video was made'}
-          . This plays the previews
-          {tune
-            ? tuneAt(tune, 0, p.seconds, 0).repeats
-              ? ' with the music repeated. The video has it made to fit'
-              : ' with the music'
-            : saved.music && music && ', and the music once the video has been made'}
           .
+          {!finished && (
+            <>
+              {' '}
+              This plays the previews
+              {tune
+                ? tuneAt(tune, 0, p.seconds, 0).repeats
+                  ? ' with the music repeated. The video has it made to fit'
+                  : ' with the music'
+                : saved.music && music && ', and the music once the video has been made'}
+              .
+            </>
+          )}
         </p>
+        {saved.file && saved.credit && <Words words={[saved.credit]} />}
         {saved.music && (
           <label className="tick">
             <input
               type="checkbox"
               checked={music}
               onChange={(e) => {
+                toPreview();
                 edit.change({ music: e.target.checked });
               }}
             />
@@ -172,25 +229,15 @@ function Made({ v, saved, now }: { v: FlightView; saved: HighlightView; now: Hig
         <HighlightClips
           v={v}
           cut={cut}
-          on={p.current?.id}
+          on={finished ? undefined : p.current?.id}
           set={set}
           show={(id) => {
             const at = p.placed.find((x) => x.id === id);
-            if (at) p.show({ kind: 'film', at: at.from });
+            if (!at) return;
+            toPreview();
+            p.show({ kind: 'film', at: at.from });
           }}
         />
-        {saved.file && (
-          <Fold panel title="The finished video" says={size(saved.bytes)}>
-            <video
-              className="screen"
-              controls
-              preload="metadata"
-              aria-label="The highlight"
-              src={media(v.id, saved.file, Math.round(saved.at))}
-            />
-            {saved.credit && <Words words={[saved.credit]} />}
-          </Fold>
-        )}
         <Ask v={v} again />
       </section>
     </div>

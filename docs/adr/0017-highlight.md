@@ -15,6 +15,8 @@ The flight in one or two minutes, for the places where nobody watches the whole 
 - **It has the film’s music in front**, as a Short does ([0016](0016-shorts.md)), from the phrase where the track is
   strongest, and neither effects nor narration. Its preview plays the same track from the same place beside the footage.
   A track that is too short, or composed, is only repeated there: it is made to fit with the video.
+- **One player.** While the video is up to date it plays there, with a switch to the preview. After a change, or when a clip
+  is pressed, the preview plays: an old video beside it would only look like a second copy.
 
 It is in `studio/highlight.json`, the video is `shorts/highlight.mp4`. The studio skill writes a `highlight.mp4` beside the
 film: that one is the user's, and is never replaced.
