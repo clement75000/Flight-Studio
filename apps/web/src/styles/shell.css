@@ -4,13 +4,15 @@
   display: flex;
   flex-direction: column;
 }
-/* What is scrolled to stops under the bar. */
+/* What is scrolled to stops under the bar, and under the tabs that stay there. */
 html {
-  scroll-padding-block-start: var(--bar);
+  scroll-padding-block-start: calc(var(--bar) + var(--tabs-height));
 }
 /* Pages ask how wide they are, not how wide the window is: Claude's panel beside them takes room. */
 .content {
-  --under-bar: var(--bar); /* where what sticks to the top of a page stops */
+  --page-top: var(--bar); /* where the page starts in what scrolls */
+  --under-bar: calc(var(--page-top) + var(--tabs-height)); /* where what sticks to its top stops */
+  scroll-padding-block-start: var(--under-bar); /* while it scrolls by itself */
   container: page / inline-size;
   flex: 1;
   min-width: 0;
@@ -50,6 +52,7 @@ html {
   text-decoration: none;
   font-weight: 700;
   font-stretch: 112%;
+  line-height: 1.2; /* on two lines it is no higher than the bar */
 }
 nav {
   display: flex;
@@ -111,7 +114,30 @@ nav a.active {
   grid-template-columns: minmax(0, 1fr) clamp(300px, 28cqi, 760px);
   gap: var(--space-6);
 }
+/* The tabs of a page stay in sight, and what is on them goes by under them. */
+.tabs.stays-page {
+  position: sticky;
+  inset-block-start: var(--page-top);
+  z-index: var(--layer-dock);
+  background: var(--suite);
+}
+[role='tabpanel'] {
+  scroll-margin-block-start: var(--space-4);
+}
 @container page (max-width: 840px) {
+  /* One line, however many there are: it goes sideways. */
+  .tabs.stays-page {
+    flex-wrap: nowrap;
+    overflow: auto hidden;
+    scrollbar-width: none;
+  }
+  .tabs.stays-page button {
+    flex: none;
+    white-space: nowrap;
+  }
+  .tabs.stays-page button:focus-visible {
+    outline-offset: -3px;
+  }
   /* The words alone say it where room is short. */
   .tabs[role='tablist'] .icon {
     display: none;
@@ -136,5 +162,17 @@ nav a.active {
     padding-inline: max(var(--space-2), env(safe-area-inset-left))
       max(var(--space-2), env(safe-area-inset-right));
     justify-content: space-between;
+  }
+}
+/* A phone on its side has no height to spare. */
+@media (max-height: 500px) {
+  html {
+    scroll-padding-block-start: var(--bar);
+  }
+  .content {
+    --under-bar: var(--page-top);
+  }
+  .tabs.stays-page {
+    position: static;
   }
 }

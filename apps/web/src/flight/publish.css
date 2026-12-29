@@ -24,6 +24,17 @@
 .desk-choose {
   gap: var(--space-4);
 }
+/* Level with the film. The shadow covers what goes by in the room over it. */
+.tabs.stays-column {
+  position: sticky;
+  inset-block-start: calc(var(--under-bar) + var(--space-4));
+  z-index: var(--layer-raised);
+  background: var(--suite);
+  box-shadow: 0 calc(-1 * var(--space-4)) var(--suite);
+}
+.desk-choose :is([role='tabpanel'], [role='tabpanel'] :is(button, input, summary, a)) {
+  scroll-margin-block-start: calc(var(--column-tabs-height) + 2 * var(--space-4));
+}
 
 .post-list {
   background: var(--panel);
@@ -257,7 +268,8 @@
   .desk {
     grid-template-columns: minmax(0, 1fr);
   }
-  .desk-post {
+  .desk-post,
+  .tabs.stays-column {
     position: static;
   }
 }
@@ -270,7 +282,8 @@
   }
 }
 @media (max-height: 500px) {
-  .desk-post {
+  .desk-post,
+  .tabs.stays-column {
     position: static;
   }
 }
