@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import type { Step } from '@flight-studio/media';
 import {
   isUpright,
+  progressOf,
+  type FlightProgress,
   type FlightView,
   kitChoicesSchema,
   readCopy,
@@ -142,6 +144,17 @@ export class PublishKit {
       throw new Refused(404, 'That video is not in the kit any more.');
     if (link === null) this.posted.forget(id, of);
     else this.posted.mark(id, of, link);
+  }
+  /** How far each video of the flight is, from the cut to the site. */
+  progress(id: string): FlightProgress {
+    // Read once: each look at a flight goes through all its logs.
+    const v = this.flights.view(id);
+    return progressOf({
+      v,
+      kit: this.contents(v),
+      highlight: this.highlight.view(id, v),
+      shorts: this.shorts.view(id, v),
+    });
   }
   /** Before a Short is deleted: that it was posted stays with its texts. */
   leaveShort(id: string, short: string): void {

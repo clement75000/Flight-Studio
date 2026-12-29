@@ -1,15 +1,17 @@
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import type { FlightSummary, LandingChoice } from '@flight-studio/core';
+import type { LandingChoice } from '@flight-studio/core';
 import { ApiError, coverUrl, media, useAppState, useFlights } from '../shared/api';
-import { day, minutes } from '../shared/format';
+import { day } from '../shared/format';
 import { skyline, withRoom } from '../shared/sky';
 import { errorText, Field, Key, Trouble } from '../shared/ui';
 import { useStorage } from '../storage/data';
 import { space } from '../storage/words';
 import { FolderGone, FolderSetup, useFolder } from './FolderSetup';
 import { OpenFootage } from './OpenFootage';
-import { found, isLive, sorted, type Listed, type Next } from './words';
+import { filmed, NextWords, to } from './Flown';
+import { ProgressList, useShownAs, ViewSwitch } from './Progress';
+import { found, isLive, sorted, type Listed } from './words';
 import { Icon } from '../shared/Icon';
 
 /** From here on a list is too long to look through. */
@@ -26,6 +28,7 @@ export function FlightsPage() {
   const [opening, setOpening] = useState(false);
   const openKey = useRef<HTMLSpanElement>(null);
   const folder = useFolder();
+  const [as, showAs] = useShownAs();
   if (!state || folder === 'none') return <FolderSetup />;
   if (folder === 'gone') return <FolderGone />;
 
@@ -35,20 +38,30 @@ export function FlightsPage() {
   const none = flights?.length === 0;
   const many = (flights?.length ?? 0) > MANY;
   // What is being recorded has no picture yet: it leads only when there is nothing else.
-  const first = words
-    ? undefined
-    : [...turn, ...going, ...done].toSorted(
-        (a, b) => Number(Boolean(a.n.live)) - Number(Boolean(b.n.live)),
-      )[0];
+  const first =
+    words || as === 'progress'
+      ? undefined
+      : [...turn, ...going, ...done].toSorted(
+          (a, b) => Number(Boolean(a.n.live)) - Number(Boolean(b.n.live)),
+        )[0];
   const others = (l: readonly Listed[]) => l.filter((x) => x !== first);
   // The large picture has the page's keys in its sky, unless there is a list to look through.
   const plain = many || Boolean(words) || !first;
   const look = (text: string) => {
     setFind(text);
-    setParams(text ? { find: text } : {}, { replace: true });
+    setParams(
+      (was) => {
+        const now = new URLSearchParams(was);
+        if (text) now.set('find', text);
+        else now.delete('find');
+        return now;
+      },
+      { replace: true },
+    );
   };
   const keys = (
     <div className="row">
+      {!none && <ViewSwitch as={as} onChange={showAs} />}
       <Link className={`key ${opening || first ? '' : 'main'}`} to="/record">
         <Icon name="record" />
         {isLive(state.recording) ? 'Go to the recording' : 'Record a flight'}
@@ -138,8 +151,17 @@ export function FlightsPage() {
         </div>
       )}
       {first && <First {...first}>{!plain && keys}</First>}
-      <Group title="Waiting for you" list={others(turn)} />
-      {many ? (
+      {as === 'progress' ? (
+        <ProgressList
+          groups={[
+            { title: 'Waiting for you', list: turn },
+            { title: turn.length ? 'Other flights' : 'Your flights', list: [...going, ...done] },
+          ]}
+        />
+      ) : (
+        <Group title="Waiting for you" list={others(turn)} />
+      )}
+      {as === 'progress' ? null : many ? (
         <>
           <Group title="To go on with" list={others(going)} />
           <Group title="Finished" list={others(done)} />
@@ -222,11 +244,6 @@ const Group = ({ title, list }: { title: string; list: readonly Listed[] }) =>
     </section>
   );
 
-const to = ({ f, n }: Listed) =>
-  n.live ? '/record' : `/flight/${encodeURIComponent(f.id)}${n.page}`;
-const filmed = (f: FlightSummary) =>
-  `${day(f.at)}${f.seconds > 0 ? `, ${minutes(f.seconds)}` : ''}`;
-
 /** The large one: its words are in the sky before the climb. */
 const First = ({ f, n, children }: Listed & { children: ReactNode }) => (
   <section
@@ -272,32 +289,6 @@ const Flight = ({ f, n }: Listed) => {
     </li>
   );
 };
-
-const NextWords = ({ n }: { n: Next }) => (
-  <>
-    <span className={`next ${n.turn}`}>
-      {n.turn === 'wrong' && (
-        <span className="sign" aria-hidden="true">
-          !
-        </span>
-      )}
-      {n.live ? (
-        <span className="rec">
-          <i aria-hidden="true" />
-          {n.text}
-        </span>
-      ) : (
-        <span>{n.text}</span>
-      )}
-    </span>
-    {n.job && (
-      <progress
-        aria-label={n.text}
-        {...(n.job.progress === null ? {} : { value: n.job.progress })}
-      />
-    )}
-  </>
-);
 
 /** A picture under the flight's altitude. One that is not there, or can't be read, leaves its shape. */
 function Picture({

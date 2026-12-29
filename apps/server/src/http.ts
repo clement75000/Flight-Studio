@@ -492,6 +492,7 @@ export async function appRoutes(
     studio.kit.settle(id, parse(kitChoicesSchema, q.body));
     return { ok: true };
   });
+  app.get('/api/flights/:id/progress', (q) => studio.kit.progress(parse(at, q.params).id));
   app.put('/api/flights/:id/posted/:of', (q) => {
     const { id, of } = parse(at.extend({ of: z.string().max(200) }), q.params);
     const { link } = parse(z.object({ link: z.string().max(500).default('') }), q.body);

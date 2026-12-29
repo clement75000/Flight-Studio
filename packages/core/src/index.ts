@@ -22,6 +22,7 @@ export * from './sound-changes';
 export * from './shorts';
 export * from './short-changes';
 export * from './highlight';
+export * from './progress';
 export * from './by-hand';
 export * from './format';
 export * from './charts';
