@@ -700,6 +700,21 @@ test('from the first start to the publish kit', async ({ page }) => {
     expect(beside || words.y + words.height <= folder.y, `at ${width}`).toBe(true);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
+  // The Short that was made has a post of its own. The highlight changed since its video, so it is left out.
+  await expect(page.getByText(/^The highlight changed since the video was made/)).toBeVisible();
+  await tab('Short: Why is this approach so low?').click();
+  await expect(page.getByLabel('The video', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Download the video' })).toBeVisible();
+  // What the film lacks is said with the film only.
+  await expect(page.getByText(/must be credited/)).toHaveCount(0);
+  await expect(page.getByText(/^Subtitles for what is spoken/)).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await shot(page, '09-publish-short');
+  await page.setViewportSize({ width: 390, height: 900 });
+  await shot(page, '09-publish-short-390');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await tab('YouTube: Lisbon to Madeira').click();
+  await tab('Title').click();
   await page.getByRole('radio', { name: /^Lisbon to Madeira in one/ }).check();
   await expect(taken).toHaveCount(0);
   // The PC has both: the folder, and a copy to download.

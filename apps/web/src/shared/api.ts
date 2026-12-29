@@ -143,16 +143,19 @@ export const useDo = (id: string) =>
       text = '',
       format,
       film,
+      add,
     }: {
       kind: JobKind;
       text?: string;
       format?: string | null;
       film?: boolean;
+      add?: boolean;
     }) =>
       post<Job>(`${flightUrl(id)}/do/${kind}`, {
         text,
         ...(format === undefined ? {} : { format }),
         ...(film ? { film } : {}),
+        ...(add ? { add } : {}),
       }),
     onSettled: () => queries.invalidateQueries({ queryKey: keys.state }),
   });

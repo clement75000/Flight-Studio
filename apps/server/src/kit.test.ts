@@ -1,0 +1,115 @@
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import type { Job, Kit, ShortsView } from '@flight-studio/core';
+import { TestServer, until } from './testing';
+
+const s = new TestServer();
+let id = '';
+let dir = '';
+let log = '';
+const url = (what: string) => `/api/flights/${id}/${what}`;
+const kit = async () => (await s.call<Kit>('GET', url('kit'))).body;
+const states = async () => (await kit()).videos.map((x) => [x.of, x.state]);
+const work = async (what: string, body: object = {}) => {
+  const { id: job } = (await s.call<Job>('POST', url(what), body)).body;
+  return until(() =>
+    s.jobs.list.find((j) => j.id === job && !['waiting', 'running'].includes(j.state)),
+  );
+};
+/** What Claude was asked last. */
+const asked = () => readFileSync(log, 'utf8').trim().split('\n').at(-1) ?? '';
+
+beforeAll(async () => {
+  await s.start();
+  log = join(s.tmp, 'asked.jsonl');
+  process.env['FAKE_LOG'] = log;
+  const video = join(s.tmp, 'Evening.mp4');
+  execFileSync(s.config.tools.ffmpeg, [
+    ...['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=30:duration=20'],
+    ...['-f', 'lavfi', '-i', 'sine=duration=20', '-c:v', 'libx264', '-preset', 'ultrafast', video],
+  ]);
+  id = (await s.call<{ id: string }>('POST', '/api/open', { path: video, takes: ['Evening'] })).body
+    .id;
+  dir = s.flights.folder(id);
+  await s.ready(id);
+  for (const kind of ['cut', 'render', 'highlight', 'shorts'])
+    expect((await s.run(id, kind)).error, kind).toBe('');
+}, 90_000);
+afterAll(() => {
+  delete process.env['FAKE_LOG'];
+  return s.clear();
+});
+
+it('is made for the film alone while no other video is made', async () => {
+  expect((await s.run(id, 'publish')).error).toBe('');
+  expect(asked()).toContain('no Shorts, no highlight');
+  expect(await kit()).toMatchObject({ videos: [], problems: {} });
+  expect((await kit()).pieces).toHaveLength(1);
+  // There is nothing to add.
+  expect((await work('do/publish', { add: true })).error).toContain('already has every video');
+}, 60_000);
+
+it('gets the highlight and the Shorts that were made since, and keeps the rest', async () => {
+  expect((await work('highlight/make')).error).toBe('');
+  expect((await work('shorts/make', { which: ['1', '2'] })).error).toBe('');
+  expect(await states()).toEqual([
+    ['highlight', 'missing'],
+    ['1', 'missing'],
+    ['2', 'missing'],
+  ]);
+  const film = join(dir, 'publish', 'youtube-lisbon-madeira.md');
+  writeFileSync(film, `${readFileSync(film, 'utf8')}\nPosted already.\n`);
+  expect((await work('do/publish', { add: true })).error).toBe('');
+  expect(asked()).not.toContain('The slug is');
+  expect(readFileSync(film, 'utf8')).toContain('Posted already.');
+  expect((await states()).every(([, state]) => state === 'in')).toBe(true);
+
+  // Each post has its own pictures, and the film keeps its five.
+  const { pieces } = await kit();
+  expect(pieces.map((p) => [p.file.split('-')[0], p.pictures.length])).toEqual([
+    ['youtube', 5],
+    ['highlight', 2],
+    ['short', 1],
+    ['short', 1],
+  ]);
+  // A Short is posted with the words it has on its own page.
+  const [first] = (await s.call<ShortsView>('GET', url('shorts'))).body.shorts.list;
+  const parts = pieces.find((p) => p.file.startsWith('short-1-'))!.parts;
+  expect(parts.find((x) => x.label === 'Title')?.text).toBe(first!.name);
+  expect(parts.find((x) => x.label === 'Description')?.text).toContain(first!.caption);
+}, 90_000);
+
+it('knows a video that was made again, and leaves out one that is not up to date', async () => {
+  // Another size, and newer than the copy in the kit.
+  appendFileSync(join(dir, 'shorts', 'short-1.mp4'), 'x');
+  const made = join(dir, 'studio', 'shorts-made.json');
+  const all = JSON.parse(readFileSync(made, 'utf8')) as Record<string, { bytes: number }>;
+  all['1']!.bytes++;
+  writeFileSync(made, JSON.stringify(all));
+  const { list } = (await s.call<ShortsView>('GET', url('shorts'))).body.shorts;
+  await s.call('PUT', url('shorts'), {
+    list: list.map((x) => (x.id === '2' ? { ...x, branding: !x.branding } : x)),
+  });
+  expect(await states()).toEqual([
+    ['highlight', 'in'],
+    ['1', 'changed'],
+    ['2', 'old'],
+  ]);
+  expect((await work('do/publish', { add: true })).error).toBe('');
+  expect(asked()).toContain('short-1-');
+  expect(asked()).not.toContain('short-2-');
+  expect((await states())[1]).toEqual(['1', 'in']);
+}, 60_000);
+
+it('is made for every video at once when nothing is there', async () => {
+  rmSync(join(dir, 'publish'), { recursive: true });
+  expect((await s.run(id, 'publish')).error).toBe('');
+  expect((await kit()).pieces.map((p) => p.file.split('-')[0])).toEqual([
+    'youtube',
+    'highlight',
+    'short',
+  ]);
+  expect(existsSync(join(dir, 'publish', 'videos', 'lisbon-madeira.mp4'))).toBe(true);
+}, 60_000);

@@ -28,7 +28,7 @@ import {
 } from '@flight-studio/core';
 import { chartRoutes } from './chart-routes';
 import type { ChartFox } from './chartfox';
-import { chatRoutes, FIRST_WORDS, type AskedKind } from './chat-routes';
+import { ADD_WORDS, chatRoutes, FIRST_WORDS, type AskedKind } from './chat-routes';
 import { NEXT, type Chats } from './chats';
 import type { Config } from './config';
 import { cutRoutes } from './cut-routes';
@@ -484,10 +484,10 @@ export async function appRoutes(
     events.send(id);
     return { ok: true };
   });
-  app.get('/api/flights/:id/kit', (q) => studio.kit(parse(at, q.params).id));
+  app.get('/api/flights/:id/kit', (q) => studio.kit.view(parse(at, q.params).id));
   app.put('/api/flights/:id/kit', (q) => {
     const { id } = parse(at, q.params);
-    studio.settleKit(id, parse(kitChoicesSchema, q.body));
+    studio.kit.settle(id, parse(kitChoicesSchema, q.body));
     return { ok: true };
   });
 
@@ -497,6 +497,8 @@ export async function appRoutes(
     format: z.string().nullable().optional(),
     /** Only for a first cut: render the film when it is made. */
     film: z.boolean().default(false),
+    /** Only for a kit: just the videos that it doesn't have yet. */
+    add: z.boolean().default(false),
     /** Only for a note: the page it is written on. */
     looking: z.enum(LOOKING).nullable().default(null),
   });
@@ -522,7 +524,7 @@ export async function appRoutes(
     effects: (id, w, s, t) => studio.ideas(id, w, s, t),
     narrate: (id, w, s, t) => studio.narrate(id, w, s, t),
     charts: (id, _w, s, t) => studio.findCharts(id, s, t),
-    publish: (id, _w, s, t) => studio.publish(id, s, t),
+    publish: (id, _w, s, t) => studio.publish(id, false, s, t),
   };
   app.post('/api/flights/:id/do/:kind', async (q) => {
     const { id, kind } = parse(
@@ -546,7 +548,7 @@ export async function appRoutes(
       }),
       q.params,
     );
-    const { text: said, format, film, looking } = parse(text, q.body);
+    const { text: said, format, film, looking, add } = parse(text, q.body);
     const words = said.trim();
     flights.folder(id);
     if (kind === 'note' && !words) throw new Refused(422, 'Write what to change.');
@@ -557,7 +559,8 @@ export async function appRoutes(
     }
     // Found by comparing: what the address says is never used as a name itself.
     const answer = Object.entries(asked).find(([name]) => name === kind)?.[1];
-    if (!answer) throw new Refused(404, 'The studio can’t do that.');
+    const opening = Object.entries(FIRST_WORDS).find(([name]) => name === kind)?.[1];
+    if (!answer || !opening) throw new Refused(404, 'The studio can’t do that.');
     // Each request to Claude is a conversation, kept from the moment it is asked for.
     jobs.check(id, kind);
     if (kind === 'cut') {
@@ -567,9 +570,13 @@ export async function appRoutes(
       if (chosen) flights.setMeta(id, chosen);
       if (words) flights.setMeta(id, { brief: words.slice(0, 2000) });
     }
-    const first = FIRST_WORDS[kind](words);
+    const adds = kind === 'publish' && add;
+    const first = adds ? ADD_WORDS : opening(words);
     const chat = chats.open(id, kind, first.title, first.text);
-    const turn = (s: S) => chats.turn(id, chat, s, (t) => answer(id, words, s, t, looking));
+    const turn = (s: S) =>
+      chats.turn(id, chat, s, (t) =>
+        adds ? studio.publish(id, true, s, t) : answer(id, words, s, t, looking),
+      );
     const begin = kind === 'cut' && film ? landing.film(id, chat, words) : turn;
     return jobs.add(id, kind, begin, chat);
   });

@@ -66,7 +66,6 @@ import {
   newChoices,
   PHASES,
   proposalSchema,
-  readCopy,
   shotPlanSchema,
   styleOfferSchema,
   transcript,
@@ -79,9 +78,6 @@ import {
   type FlightView,
   type SetupId,
   type TakeInfo,
-  kitChoicesSchema,
-  type Kit,
-  type KitChoices,
   type Move,
   type NextPlan,
   cameraOf,
@@ -144,6 +140,7 @@ import { Effects } from './effects';
 import { Narration } from './narration';
 import { checkRoom } from './room';
 import { Highlight } from './highlight';
+import { PublishKit, slugOf } from './kit';
 import { MadeVideos } from './made';
 import { Shorts } from './shorts';
 import { Sound } from './sound';
@@ -264,6 +261,7 @@ export class Studio {
   readonly narration: Narration;
   readonly shortFilms: Shorts;
   readonly highlights: Highlight;
+  readonly kit: PublishKit;
   readonly charts: Charts;
   readonly covers: Covers;
   readonly bookends: Bookends;
@@ -285,6 +283,7 @@ export class Studio {
     this.shortFilms = new Shorts(config, flights, this.sound, made);
     this.highlightEnds = new Bookends(config, flights, 'highlight');
     this.highlights = new Highlight(config, flights, this.sound, made, this.highlightEnds);
+    this.kit = new PublishKit(flights, this.highlights, this.shortFilms);
     flights.laidOn = (id) =>
       together(this.sound.stamp(id), this.effects.stamp(id), this.narration.stamp(id));
   }
@@ -1522,103 +1521,44 @@ export class Studio {
     );
   }
 
-  async publish(id: string, step: Step, talk: Talk): Promise<void> {
+  /** The kit for the film, the highlight and the Shorts. `add`: only for the videos that it doesn't have yet. */
+  async publish(id: string, add: boolean, step: Step, talk: Talk): Promise<void> {
     const v = this.flights.view(id);
     if (!v.films.length) throw new Refused(409, 'Render the film first.');
-    const slug =
-      v.title
-        .normalize('NFKD')
-        .replace(/[^\w]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .toLowerCase()
-        .slice(0, 50) || 'flight';
+    // Without a kit there is nothing to add to.
+    const only = add && this.kit.view(id).pieces.length > 0;
+    const others = this.kit.toPost(id, only);
+    if (only && !others.length)
+      throw new Refused(409, 'The kit already has every video that is up to date.');
+    const stills = [
+      ...(only ? [] : (v.cut?.clips ?? [])),
+      ...(others.some((x) => x.words === null) ? (this.highlights.get(id)?.cut.clips ?? []) : []),
+    ];
     await ask(this.config, v.folder, {
       flight: id,
       kind: 'publish',
       what: 'Publish kit',
-      text: publishPrompt(
-        v,
-        slug,
-        v.takes.some((t) => t.hasApp) ? 'remote-cockpit' : 'shot-director',
-        this.credit(v.id),
-        this.charts.sources(
+      text: publishPrompt(v, {
+        film: only ? null : slugOf(v.title),
+        others,
+        product: v.takes.some((t) => t.hasApp) ? 'remote-cockpit' : 'shot-director',
+        credit: this.kit.credit(v.id),
+        charts: this.charts.sources(
           v.id,
-          (v.cut?.clips ?? []).flatMap((c) => stillOf(c)?.file.replaceAll('\\', '/') ?? []),
+          stills.flatMap((c) => stillOf(c)?.file.replaceAll('\\', '/') ?? []),
         ),
-      ),
+      }),
       may: 'publish',
       product: v.takes.some((t) => t.hasApp) ? 'remote-cockpit' : 'shot-director',
       step,
       talk,
     });
-    if (!this.kit(id).pieces.length)
-      throw new Error('Claude ended without writing the texts. Try again.');
-  }
-
-  /** The credit that the music in the rendered film asks for. */
-  private credit(id: string): string {
-    const file = join(this.flights.folder(id), 'studio', 'rendered.json');
-    const r = renderedSchema.safeParse(readJson(file));
-    return r.success ? r.data.credit : '';
-  }
-
-  /** What the user chose for posting. `publish/` stays as Claude made it. */
-  settleKit(id: string, choices: KitChoices): void {
-    writeWhole(this.choicesFile(id), JSON.stringify(choices, null, 2));
-  }
-  private choicesFile = (id: string) => join(this.flights.folder(id), 'studio', 'kit.json');
-
-  kit(id: string): Kit {
-    const dir = join(this.flights.folder(id), 'publish');
-    const read = (n: string) => readFileSync(join(dir, n), 'utf8');
-    // The long film first: it is what the pictures and the film belong to.
-    const long = (n: string) => Number(!n.startsWith('youtube-'));
-    const files = (existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.md')) : []).sort(
-      (a, b) => long(a) - long(b) || a.localeCompare(b),
-    );
-    const pictures = existsSync(join(dir, 'miniatures'))
-      ? readdirSync(join(dir, 'miniatures'))
-          .filter((n) => /\.(jpe?g|png)$/i.test(n))
-          .sort()
-      : [];
-    const kept = kitChoicesSchema.safeParse(readJson(this.choicesFile(id)) ?? {});
-    const there = (f: string | null) => (f && existsSync(join(dir, f)) ? f : null);
-    const pieces = files
-      .filter((n) => n !== 'README.md')
-      .map((n) => readCopy(n, read(n)))
-      .map((p, i) => ({
-        ...p,
-        // Every miniature is shown, named in the text or not.
-        pictures: i === 0 ? pictures.map((n) => `miniatures/${n}`) : p.pictures.filter(there),
-        pick: there(p.pick),
-        video: there(p.video),
-      }));
-    // The kit has its own copy of the film it was made for. A film with music mixed in has another
-    // size than final.mp4, so only a later render leaves the kit behind.
-    const film = join(this.flights.folder(id), 'final.mp4');
-    const copy = pieces[0]?.video;
-    const credit = this.credit(id);
-    const flat = (s: string) => s.replace(/\s+/g, ' ').trim();
-    const credited =
-      !credit ||
-      !files[0] ||
-      files[0] === 'README.md' ||
-      credit.split('\n').every((line) => flat(read(files[0] ?? '')).includes(flat(line)));
-    // A film without music can be a picture that was made earlier: then the time of the render counts.
-    const rendered = join(this.flights.folder(id), 'studio', 'rendered.json');
-    const outdated = (own: string) => {
-      const [now, then] = [statSync(film), statSync(own)];
-      const at = Math.max(now.mtimeMs, existsSync(rendered) ? statSync(rendered).mtimeMs : 0);
-      return now.size !== then.size && at >= then.mtimeMs;
-    };
-    return {
-      pieces,
-      stale: Boolean(copy && existsSync(film) && outdated(join(dir, copy))),
-      choices: kept.success ? kept.data : kitChoicesSchema.parse({}),
-      index: files.includes('README.md') ? read('README.md') : '',
-      problems: credited
-        ? ''
-        : `Its music and sounds must be credited. Add this to the description: ${credit}`,
-    };
+    const { pieces } = this.kit.view(id);
+    if (!pieces.length) throw new Error('Claude ended without writing the texts. Try again.');
+    const without = others.filter((x) => !pieces.some((p) => p.file === `${x.stem}.md`));
+    if (without.length)
+      throw new Error(
+        `Claude ended without the texts for ${without.map((x) => `“${x.name}”`).join(', ')}. The rest of the kit is there: add what is missing on the Publish page.`,
+      );
   }
 }

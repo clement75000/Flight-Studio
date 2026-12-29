@@ -32,6 +32,7 @@ import {
   type ShotPlan,
   type Track,
 } from '@flight-studio/core';
+import type { VideoToPost } from './kit';
 import type { Laid } from './effects';
 
 const RULES = `Rules of the cut. The edit engine refuses a cut that breaks the first five.
@@ -626,22 +627,63 @@ ${choices
 "style" is the whole new house style. "say" tells the pilot in one or two sentences what you learned.`;
 }
 
-export function publishPrompt(
-  v: FlightView,
-  slug: string,
-  product: string,
-  credit = '',
-  charts: readonly string[] = [],
-): string {
+/** What a kit is made for. */
+export interface KitWanted {
+  /** The name of the long film's files; null when the kit has the film already. */
+  readonly film: string | null;
+  readonly others: readonly VideoToPost[];
+  readonly product: string;
+  /** What the music in the long film asks for. */
+  readonly credit: string;
+  readonly charts: readonly string[];
+}
+export function publishPrompt(v: FlightView, k: KitWanted): string {
+  const { film, others, product, credit, charts } = k;
+  const highlight = others.find((x) => x.words === null);
+  const shorts = others.filter((x) => x.words !== null);
+  const facts = (x: VideoToPost) =>
+    JSON.stringify({
+      video: x.file,
+      copyTo: `publish/videos/${x.stem}.mp4`,
+      texts: `publish/${x.stem}.md`,
+      ...(x.words ? { title: x.name, ...x.words } : {}),
+      ...(x.credit ? { credit: x.credit } : {}),
+    });
+  const credits = others.some((x) => x.credit);
   return `/media:studio publish
 
-Make the publish kit for the finished film \`final.mp4\` in this folder (the project folder is the current folder, \`.\`; the edit is \`edl.json\`, its chapters are in \`final.chapters.txt\`). The slug is \`${slug}\`. Product profile: ${product}.
+${
+  film
+    ? `Make the publish kit for the finished film \`final.mp4\` in this folder (the project folder is the current folder, \`.\`; the edit is \`edl.json\`, its chapters are in \`final.chapters.txt\`). The slug is \`${film}\`. Product profile: ${product}.`
+    : `Add the videos below to the publish kit in \`publish/\` (the project folder is the current folder, \`.\`). Product profile: ${product}. Leave the files that are there for other videos as they are: the pilot may have posted them.`
+}
 
-- Make publish/ as references/publish-layout.md says: README.md, videos/${slug}.mp4 (a copy of final.mp4), miniatures/ with five distinct thumbnails of the 16:9 film made with thumb.mjs, and youtube-${slug}.md. Only the long film: no Shorts, no highlight, no other posts.
-- youtube-${slug}.md has the headings "Titles" (a numbered list of ten, the best first), "Description" (between --- lines, with the chapters) and "Tags" (in a code block).
-- Above those headings, name the thumbnail you would use, as \`Thumbnail: miniatures/<file>\`, then in a few short lines what to know before posting: YouTube's settings, licences, what you could not check.
+- ${
+    film
+      ? `Make publish/ as references/publish-layout.md says: README.md, videos/${film}.mp4 (a copy of final.mp4), miniatures/ with five distinct thumbnails of the 16:9 film made with thumb.mjs, and youtube-${film}.md.${others.length ? ' Then the same for the other videos below.' : ''}`
+      : 'Follow references/publish-layout.md. In README.md, keep what is there and add a row for each new video.'
+  } Only these videos: ${film && !others.length ? 'no Shorts, no highlight, ' : ''}no other posts, no social.md.
+${
+  film
+    ? `- youtube-${film}.md has the headings "Titles" (a numbered list of ten, the best first), "Description" (between --- lines, with the chapters) and "Tags" (in a code block).
+`
+    : ''
+}${
+    highlight
+      ? `- THE HIGHLIGHT, the flight in a minute or two (16:9; its edit is \`studio/highlight.json\`): ${facts(highlight)}
+  Copy the video, make three distinct thumbnails with thumb.mjs, named miniatures/${highlight.stem}-thumb-N-<concept>.jpg, from its own shots${film ? ' and other than those of the film' : ''}. Its texts have "Titles" (a numbered list of five, the best first), "Description" (between --- lines, with a line [LINK TO THE FULL FLIGHT]) and "Tags" (in a code block).
+`
+      : ''
+  }${
+    shorts.length
+      ? `- THE SHORTS, vertical videos (their shots are in \`studio/shorts.json\`):
+${shorts.map((x) => `  - SHORT: ${facts(x)}`).join('\n')}
+  For each, copy the video and make one upright cover (1080 × 1920), named miniatures/<name of its texts>-cover.png, from its own shots. The pilot has approved its words: use them as they are and write no others. Its texts have "Title" (a numbered list of one: that title), "Description" (between --- lines: that text, then its tags as hashtags) and "Tags" (in a code block).
+`
+      : ''
+  }- Begin each file of texts with a # heading that says in a few words which video it is, such as "YouTube: …", "Highlight: …" or "Short: …". Above the other headings, name its video as \`Video: videos/<file>\` and the picture you would use, as \`Thumbnail: miniatures/<file>\`, then in a few short lines what to know before posting: YouTube's settings, licences, what you could not check.
 - ${product === 'remote-cockpit' ? 'The app on screen is Remote Cockpit.' : 'This film shows a flight, not a product: no product name, logo or download link in the thumbnails or the copy.'}
-${credit ? `- The film has music or sounds by somebody else. Their licences ask for this credit: put it in the description, word for word, each part on a line of its own: ${JSON.stringify(credit)}\n` : ''}${charts.length ? `- The film shows aeronautical charts. Credit who publishes them, in one line at the end of the description: ${JSON.stringify(`Charts: ${charts.join(', ')}. For simulation only.`)}\n` : ''}- Nobody can answer you: decide, and leave what only the pilot knows (livery author, scenery) as a placeholder in capitals between brackets.
+${film && credit ? `- The film has music or sounds by somebody else. Their licences ask for this credit: put it in the description, word for word, each part on a line of its own: ${JSON.stringify(credit)}\n` : ''}${credits ? `- Where a video above has a "credit", its music asks for it: put it in that video's description in the same way, word for word.\n` : ''}${charts.length ? `- ${film ? 'The film shows' : 'The highlight shows'} aeronautical charts. Credit who publishes them, in one line at the end of the description: ${JSON.stringify(`Charts: ${charts.join(', ')}. For simulation only.`)}\n` : ''}- Nobody can answer you: decide, and leave what only the pilot knows (livery author, scenery) as a placeholder in capitals between brackets.
 - State only what the edit, the log and the frames show. Never upload anything, and change nothing outside publish/ and package/.
 - Finish by running the skill's publish.mjs on this folder and fixing its faults.
 

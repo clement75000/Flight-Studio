@@ -661,27 +661,37 @@ if (schema.includes('"want"') && schema.includes('"flown"')) {
   await tool('Bash', { command: 'node thumb.mjs', description: 'Making the thumbnails' });
   mkdirSync('publish/videos', { recursive: true });
   mkdirSync('publish/miniatures', { recursive: true });
-  copyFileSync('final.mp4', 'publish/videos/lisbon-madeira.mp4');
-  for (let i = 1; i <= 5; i++)
+  // With no slug, the kit has the film already.
+  const film = /The slug is `/.test(text);
+  const still = (from, at, to) =>
     execFileSync(process.env.FFMPEG, [
-      '-v',
-      'error',
-      '-y',
-      '-ss',
-      String(i),
-      '-i',
-      'final.mp4',
-      '-frames:v',
-      '1',
-      '-update',
-      '1',
-      `publish/miniatures/0${i}.jpg`,
+      ...['-v', 'error', '-y', '-ss', String(at), '-i', from],
+      ...['-frames:v', '1', '-update', '1', to],
     ]);
-  writeFileSync('publish/README.md', '# Publish kit\n\nOne long film.\n');
-  writeFileSync(
-    'publish/youtube-lisbon-madeira.md',
-    `# YouTube: Lisbon to Madeira\n\nVideo: videos/lisbon-madeira.mp4\n\nThumbnail: miniatures/02.jpg\n\n- Altered or synthetic content: yes, it is a simulator.\n\n## Titles\n\n1. Lisbon to Madeira in one quiet evening\n2. The approach pilots talk about\n\n## Description\n\n---\nFrom Lisbon to Madeira, in real time.\n\nLivery by [LIVERY AUTHOR]\n\n0:00 Lisbon – Madeira\n---\n\n## Tags\n\n\`\`\`\nmsfs, madeira approach, flight simulator\n\`\`\`\n`,
-  );
+  if (film) {
+    copyFileSync('final.mp4', 'publish/videos/lisbon-madeira.mp4');
+    for (let i = 1; i <= 5; i++) still('final.mp4', i, `publish/miniatures/0${i}.jpg`);
+    writeFileSync('publish/README.md', '# Publish kit\n\nOne long film.\n');
+    writeFileSync(
+      'publish/youtube-lisbon-madeira.md',
+      `# YouTube: Lisbon to Madeira\n\nVideo: videos/lisbon-madeira.mp4\n\nThumbnail: miniatures/02.jpg\n\n- Altered or synthetic content: yes, it is a simulator.\n\n## Titles\n\n1. Lisbon to Madeira in one quiet evening\n2. The approach pilots talk about\n\n## Description\n\n---\nFrom Lisbon to Madeira, in real time.\n\nLivery by [LIVERY AUTHOR]\n\n0:00 Lisbon – Madeira\n---\n\n## Tags\n\n\`\`\`\nmsfs, madeira approach, flight simulator\n\`\`\`\n`,
+    );
+  }
+  for (const [, json] of text.matchAll(/(?:THE HIGHLIGHT.*?|- SHORT): (\{.*\})$/gm)) {
+    const x = JSON.parse(json);
+    const name = x.texts.slice('publish/'.length, -'.md'.length);
+    const picture = x.title ? `${name}-cover.png` : `${name}-thumb-1-coast.jpg`;
+    copyFileSync(x.video, x.copyTo);
+    still(x.video, 1, `publish/miniatures/${picture}`);
+    if (!x.title) still(x.video, 2, `publish/miniatures/${name}-thumb-2-turn.jpg`);
+    const words = x.title
+      ? `${x.text}\n\n${x.tags.map((t) => `#${t}`).join(' ')}`
+      : 'The flight in one minute.\n\n[LINK TO THE FULL FLIGHT]';
+    writeFileSync(
+      x.texts,
+      `# ${x.title ? `Short: ${x.title}` : 'Highlight'}\n\nVideo: videos/${name}.mp4\n\nThumbnail: miniatures/${picture}\n\n## Title\n\n1. ${x.title ?? 'Lisbon to Madeira in one minute'}\n\n## Description\n\n---\n${words}${x.credit ? `\n\n${x.credit}` : ''}\n---\n\n## Tags\n\n\`\`\`\n${(x.tags ?? ['msfs']).join(', ')}\n\`\`\`\n`,
+    );
+  }
   await speak('The kit is in **publish/**: five thumbnails and the texts.');
   end(undefined, { result: 'The kit is in **publish/**: five thumbnails and the texts.' });
 }

@@ -24,4 +24,4 @@ A Short is a story of its own, 25 to 60 seconds, from all the footage of a fligh
 - **The music is the film's** ([0012](0012-music.md)), in front and in one piece. Effects and narration belong to the clips
   of the cut, so a Short has none.
 
-They are in `studio/shorts.json`, the videos in `shorts/`. Nothing posts them.
+They are in `studio/shorts.json`, the videos in `shorts/`. The publish kit has a post for each ([0026](0026-kit-for-every-video.md)). Nothing posts them.

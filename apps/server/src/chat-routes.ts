@@ -37,7 +37,12 @@ export const FIRST_WORDS: Record<AskedKind, (words: string) => { title: string; 
     title: 'Charts',
     text: 'Find the charts of this flight, and draw the route on them.',
   }),
-  publish: () => ({ title: 'Publish kit', text: 'Make the publish kit for the finished film.' }),
+  publish: () => ({ title: 'Publish kit', text: 'Make the publish kit for the finished videos.' }),
+};
+/** What is said for a kit that only gets the videos it doesn't have yet. */
+export const ADD_WORDS = {
+  title: 'Publish kit',
+  text: 'Add the new videos to the publish kit.',
 };
 
 /** Reading conversations, answering in them and asking new questions. Only on this computer's own server. */
