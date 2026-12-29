@@ -11,6 +11,7 @@ import {
   highlightSchema,
   layout,
   type Cut,
+  type FlightView,
   type Highlight as Kept,
   type HighlightView,
   type Op,
@@ -64,8 +65,8 @@ export class Highlight {
       .digest('hex')
       .slice(0, 16);
   }
-  view(id: string): HighlightView {
-    const v = this.flights.view(id);
+  /** `v`: the flight, when it was read already. */
+  view(id: string, v: FlightView = this.flights.view(id)): HighlightView {
     const highlight = this.get(id);
     const stamp = this.sound.stamp(id);
     return {

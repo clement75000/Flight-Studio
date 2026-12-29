@@ -17,6 +17,7 @@ import {
   frameSchema,
   kitChoicesSchema,
   kitPicturesSchema,
+  postedLinkSchema,
   LOOKING,
   PING,
   SETUPS,
@@ -489,6 +490,25 @@ export async function appRoutes(
   app.put('/api/flights/:id/kit', (q) => {
     const { id } = parse(at, q.params);
     studio.kit.settle(id, parse(kitChoicesSchema, q.body));
+    return { ok: true };
+  });
+  app.put('/api/flights/:id/posted/:of', (q) => {
+    const { id, of } = parse(at.extend({ of: z.string().max(200) }), q.params);
+    const { link } = parse(z.object({ link: z.string().max(500).default('') }), q.body);
+    const whole = postedLinkSchema.safeParse(link);
+    if (!whole.success)
+      throw new Refused(
+        422,
+        'This is not an address on the web. Copy it from the site, or leave it empty.',
+      );
+    studio.kit.setPosted(id, of, whole.data);
+    events.send(id);
+    return { ok: true };
+  });
+  app.delete('/api/flights/:id/posted/:of', (q) => {
+    const { id, of } = parse(at.extend({ of: z.string().max(200) }), q.params);
+    studio.kit.setPosted(id, of, null);
+    events.send(id);
     return { ok: true };
   });
   app.delete('/api/flights/:id/kit/pictures', (q) => {

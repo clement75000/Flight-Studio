@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { Step } from '@flight-studio/media';
 import {
   isUpright,
+  type FlightView,
   kitChoicesSchema,
   readCopy,
   type Kit,
@@ -10,11 +11,13 @@ import {
   type KitChoices,
   type KitPictures as Wanted,
   type KitVideo,
+  videoOf,
 } from '@flight-studio/core';
 import { readJson, writeWhole, type Config } from './config';
 import { renderedSchema, type Flights } from './flights';
 import type { Highlight } from './highlight';
 import { isOwn, KitPictures } from './kit-pictures';
+import { PostedVideos } from './posted';
 import { Refused } from './refused';
 import type { Shorts } from './shorts';
 
@@ -48,6 +51,7 @@ export const slugOf = (title: string): string =>
 /** The publish kit of a flight: what Claude wrote in `publish/`, what the user chose, and which videos it is for. */
 export class PublishKit {
   private readonly own: KitPictures;
+  private readonly posted: PostedVideos;
   constructor(
     config: Config,
     private readonly flights: Flights,
@@ -55,6 +59,7 @@ export class PublishKit {
     private readonly shorts: Shorts,
   ) {
     this.own = new KitPictures(config, flights);
+    this.posted = new PostedVideos(flights, highlight);
   }
   private choicesFile = (id: string) => join(this.flights.folder(id), 'studio', 'kit.json');
   private texts(id: string): string[] {
@@ -79,13 +84,14 @@ export class PublishKit {
   }
 
   /** The highlight and the Shorts that have a video, and whether it is what is on their page. */
-  private finished(id: string): (VideoToPost & { at: number; current: boolean })[] {
-    const slug = slugOf(this.flights.view(id).title);
+  private finished(v: FlightView): (VideoToPost & { at: number; current: boolean })[] {
+    const { id } = v;
+    const slug = slugOf(v.title);
     const files = this.texts(id);
     const stem = (of: string) =>
       files.find((n) => n.startsWith(startOf(of)))?.replace(/\.md$/, '') ?? startOf(of) + slug;
-    const h = this.highlight.view(id);
-    const { shorts, views } = this.shorts.view(id);
+    const h = this.highlight.view(id, v);
+    const { shorts, views } = this.shorts.view(id, v);
     return [
       { of: HIGHLIGHT, name: 'Highlight', words: null, video: h },
       ...shorts.list.map((s) => ({
@@ -105,10 +111,11 @@ export class PublishKit {
         : [],
     );
   }
-  private videos(id: string): (VideoToPost & KitVideo)[] {
+  private videos(v: FlightView): (VideoToPost & KitVideo)[] {
+    const { id } = v;
     const dir = join(this.flights.folder(id), 'publish');
     const files = this.texts(id);
-    return this.finished(id).map(({ at, current, ...x }) => {
+    return this.finished(v).map(({ at, current, ...x }) => {
       const text = files.find((n) => n === `${x.stem}.md`) ?? null;
       const own = text && readCopy(text, readFileSync(join(dir, text), 'utf8')).video;
       const copy = own && existsSync(join(dir, own)) ? statSync(join(dir, own)) : null;
@@ -123,14 +130,31 @@ export class PublishKit {
   }
   /** What a kit is made for beside the film. `left`: only what it doesn't have as it is now. */
   toPost(id: string, left: boolean): VideoToPost[] {
-    return this.videos(id).filter((x) => x.state !== 'old' && (!left || x.state !== 'in'));
+    return this.videos(this.flights.view(id)).filter(
+      (x) => x.state !== 'old' && (!left || x.state !== 'in'),
+    );
+  }
+
+  /** The user posted a video, or says that they did not after all: then `link` is null. */
+  setPosted(id: string, of: string, link: string | null): void {
+    const kit = this.view(id);
+    if (!kit.pieces.some((p) => videoOf(kit, p.file) === of))
+      throw new Refused(404, 'That video is not in the kit any more.');
+    if (link === null) this.posted.forget(id, of);
+    else this.posted.mark(id, of, link);
+  }
+  /** Before a Short is deleted: that it was posted stays with its texts. */
+  leaveShort(id: string, short: string): void {
+    const text = this.videos(this.flights.view(id)).find((x) => x.of === short)?.text ?? null;
+    this.posted.move(id, short, text);
   }
 
   /** What the pictures of a post can show: Claude's own, as far as they can be made again, then its shots. */
-  private backs(id: string, pictures: readonly string[], of: string | undefined): KitBack[] {
+  private backs(v: FlightView, pictures: readonly string[], of: string | undefined): KitBack[] {
+    const { id } = v;
     const clips =
       of === undefined
-        ? this.flights.view(id).cut?.clips
+        ? v.cut?.clips
         : of === HIGHLIGHT
           ? this.highlight.get(id)?.cut.clips
           : this.shorts.all(id).list.find((s) => s.id === of)?.clips;
@@ -171,6 +195,19 @@ export class PublishKit {
   }
 
   view(id: string): Kit {
+    const v = this.flights.view(id);
+    const kit = this.contents(v);
+    const of = (file: string) => kit.videos.find((x) => x.text === file)?.of;
+    return {
+      ...kit,
+      backs: Object.fromEntries(
+        kit.pieces.map((p) => [p.file, this.backs(v, p.pictures, of(p.file))]),
+      ),
+    };
+  }
+  /** The kit, without looking for what the user's words can go on. */
+  private contents(v: FlightView): Omit<Kit, 'backs'> {
+    const { id } = v;
     const folder = this.flights.folder(id);
     const dir = join(folder, 'publish');
     const read = (n: string) => readFileSync(join(dir, n), 'utf8');
@@ -214,7 +251,7 @@ export class PublishKit {
       const at = Math.max(now.mtimeMs, existsSync(rendered) ? statSync(rendered).mtimeMs : 0);
       return now.size !== then.size && at >= then.mtimeMs;
     };
-    const videos = this.videos(id);
+    const videos = this.videos(v);
     const credited = (file: string, credit: string) =>
       !credit || credit.split('\n').every((line) => flat(read(file)).includes(flat(line)));
     const credits = [
@@ -233,13 +270,8 @@ export class PublishKit {
     );
     return {
       pieces,
-      backs: Object.fromEntries(
-        pieces.map((p) => [
-          p.file,
-          this.backs(id, p.pictures, videos.find((x) => x.text === p.file)?.of),
-        ]),
-      ),
       videos: videos.map(({ of, name, text, state }) => ({ of, name, text, state })),
+      posted: this.posted.all(id),
       stale: Boolean(copy && existsSync(film) && outdated(join(dir, copy))),
       choices: kept.success ? kept.data : kitChoicesSchema.parse({}),
       index: existsSync(join(dir, 'README.md')) ? read('README.md') : '',

@@ -233,3 +233,41 @@ it('is made for every video at once when nothing is there', async () => {
   ]);
   expect(existsSync(join(dir, 'publish', 'videos', 'lisbon-madeira.mp4'))).toBe(true);
 }, 60_000);
+
+it('keeps which videos the user posted, and where', async () => {
+  const posted = async () => (await kit()).posted;
+  const mark = (of: string, link = '') =>
+    s.call<{ error?: string }>('PUT', url(`posted/${of}`), { link });
+  expect(await posted()).toEqual({});
+  await mark('film', 'youtu.be/abc');
+  await mark('highlight');
+  await mark('1');
+  const first = await posted();
+  expect(first).toMatchObject({
+    film: { link: 'https://youtu.be/abc' },
+    highlight: { link: '' },
+    1: { link: '' },
+  });
+  // Another address, the same day it was posted.
+  await mark('film', 'https://youtu.be/def');
+  expect((await posted())['film']).toEqual({ at: first['film']!.at, link: 'https://youtu.be/def' });
+  expect((await mark('film', 'javascript:alert(1)')).status).toBe(422);
+  expect((await mark('99')).status).toBe(404);
+  await s.call('DELETE', url('posted/film'));
+  expect((await posted())['film']).toBeUndefined();
+
+  // Another highlight in its place is not posted; the same one is.
+  const file = join(dir, 'studio', 'highlight.json');
+  const was = readFileSync(file, 'utf8');
+  writeFileSync(file, JSON.stringify({ ...(JSON.parse(was) as object), story: 'Another one' }));
+  expect((await posted())['highlight']).toBeUndefined();
+  writeFileSync(file, was);
+  expect((await posted())['highlight']).toBeDefined();
+
+  // The number of a deleted Short may be used again. Its texts stay in the kit, and so does that it was posted.
+  const text = (await kit()).videos.find((x) => x.of === '1')!.text!;
+  await s.call('DELETE', url('shorts/1'));
+  const left = await posted();
+  expect(left['1']).toBeUndefined();
+  expect(left[text]).toEqual(first['1']);
+}, 60_000);

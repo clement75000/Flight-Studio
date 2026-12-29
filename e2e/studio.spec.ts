@@ -1145,6 +1145,40 @@ test('the link to the full video goes into the texts that ask for it', async ({ 
   await expect(field).toHaveValue('https://youtu.be/abc123');
 });
 
+test('a posted video is marked, and the others lead to it', async ({ page }) => {
+  await page.goto(door());
+  const link = await page.getByRole('link', { name: /Lisbon to Madeira/ }).getAttribute('href');
+  const path = `${link?.replace(/\/publish$/, '') ?? ''}/publish`;
+  // As if the link to the film was given nowhere yet.
+  const kit = `/api${path.replace('/flight/', '/flights/').replace(/publish$/, 'kit')}`;
+  const cleared = await page.evaluate(async (url) => {
+    const { choices } = (await (await fetch(url)).json()) as { choices: object };
+    const body = JSON.stringify({ ...choices, fills: {} });
+    const headers = { 'content-type': 'application/json' };
+    return (await fetch(url, { method: 'PUT', headers, body })).ok;
+  }, kit);
+  expect(cleared).toBe(true);
+  await page.goto(path);
+  const form = page.getByRole('form', { name: 'Mark as posted' });
+  const address = form.getByRole('textbox');
+  await address.fill('javascript:alert(1)');
+  await form.getByRole('button', { name: 'Mark as posted' }).click();
+  await expect(form.getByText('This is not an address on the web')).toBeVisible();
+  await address.fill('youtu.be/full');
+  const saves = page.waitForRequest((r) => r.url().endsWith('/kit') && r.method() === 'PUT');
+  await form.getByRole('button', { name: 'Mark as posted' }).click();
+  expect((await saves).postDataJSON()).toMatchObject({
+    fills: { '[LINK TO THE FULL FLIGHT]': 'https://youtu.be/full' },
+  });
+  const posted = page.getByRole('region', { name: 'Posted' });
+  await expect(posted.getByRole('link', { name: 'https://youtu.be/full' })).toBeVisible();
+  await shot(page, '09-publish-posted');
+  await page.reload();
+  await posted.getByRole('button', { name: 'Not posted after all' }).click();
+  await expect(address).toHaveValue('https://youtu.be/full');
+  await shot(page, '09-publish-not-posted');
+});
+
 test('the charts were found after landing, and are the user’s to change', async ({ page }) => {
   await enter(page);
   await page.getByRole('link', { name: /Lisbon to Madeira/ }).click();

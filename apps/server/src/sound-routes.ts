@@ -97,6 +97,7 @@ export function soundRoutes(app: FastifyInstance, p: Parts, events: Events): voi
     const { id, short } = parse(at.extend({ short: z.string() }), q.params);
     if (jobs.list.some((j) => j.flight === id && j.kind === 'short' && j.state === 'running'))
       throw new Refused(409, 'A Short is being made. Let it finish, or stop it.');
+    studio.kit.leaveShort(id, short);
     shortFilms.remove(id, short);
     studio.withoutShort(id, short);
     events.send(id);

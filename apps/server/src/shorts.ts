@@ -121,8 +121,8 @@ export class Shorts {
       .digest('hex')
       .slice(0, 16);
   }
-  view(id: string): ShortsView {
-    const v = this.flights.view(id);
+  /** `v`: the flight, when it was read already. */
+  view(id: string, v: FlightView = this.flights.view(id)): ShortsView {
     const takes = this.takes(v);
     const shorts = this.all(id);
     const stamp = this.sound.stamp(id);
