@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import {
   FILM,
   FULL_FLIGHT,
@@ -11,12 +12,13 @@ import {
 } from '@flight-studio/core';
 import { call, flightUrl, keys, media, queries } from '../shared/api';
 import { size } from '../shared/format';
+import { Icon } from '../shared/Icon';
 import { TabPanel, tabPanel, Tabs, useTab, type Tab } from '../shared/Tabs';
 import { errorText, Trouble } from '../shared/ui';
 import { Before, Links, Pictures, Text, Titles } from './Choose';
 import { Files } from './Files';
 import { DoKey, KitCost } from './KitKeys';
-import { leftOut, toAdd } from './kit-videos';
+import { leftOut, toAdd, whereOld } from './kit-videos';
 import { tooShort } from './music';
 import { PostList, type PostFilm } from './PostList';
 import { PostedPart } from './PostedPart';
@@ -106,9 +108,14 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
   const shown = (tabs.find((t) => t.id === part) ?? tabs[0])?.id;
   return (
     <>
-      {old && <Outdated id={v.id} what={old} />}
-      {/* The highlight and the Shorts don't wait for the film: they have videos of their own. */}
-      <Lacking id={v.id} videos={kit.videos} main={!old} />
+      {(old || toAdd(kit.videos) || leftOut(kit.videos)) && (
+        <div className="notices">
+          {old && <Outdated id={v.id} what={old} />}
+          {/* The highlight and the Shorts don't wait for the film: they have videos of their own. */}
+          <Lacking id={v.id} videos={kit.videos} main={!old} />
+          <Left id={v.id} videos={kit.videos} />
+        </div>
+      )}
       {kit.pieces.length > 1 && (
         <Tabs
           label="What to post"
@@ -300,8 +307,7 @@ function Outdated({ id, what }: { id: string; what: 'render' | 'publish' }) {
 /** Videos that were made after the kit. Only they are asked for: what is there may be posted already. */
 function Lacking({ id, videos, main }: { id: string; videos: KitView['videos']; main: boolean }) {
   const add = toAdd(videos);
-  const left = leftOut(videos);
-  if (!add) return left ? <p className="quiet">{left}</p> : null;
+  if (!add) return null;
   return (
     <div className="verdict" role="status">
       <span className="sign" aria-hidden="true">
@@ -309,10 +315,23 @@ function Lacking({ id, videos, main }: { id: string; videos: KitView['videos']; 
       </span>
       <div className="grow">
         <p>{add} Claude can add them, and leaves the rest of the kit as it is.</p>
-        {left && <p>{left}</p>}
         <KitCost />
       </div>
       <DoKey id={id} kind="publish" add main={main} />
+    </div>
+  );
+}
+/** Videos that are behind their own clips, and the way to where they are made again. */
+function Left({ id, videos }: { id: string; videos: KitView['videos'] }) {
+  const left = leftOut(videos);
+  if (!left) return null;
+  return (
+    <div className="verdict" role="status">
+      <p>{left}</p>
+      <Link className="key" to={`/flight/${encodeURIComponent(id)}/${whereOld(videos)}`}>
+        <Icon name="shorts" />
+        Go to Shorts
+      </Link>
     </div>
   );
 }

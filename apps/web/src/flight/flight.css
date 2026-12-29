@@ -36,22 +36,38 @@
   box-shadow: inset 0 -3px var(--accent);
   font-weight: 600;
 }
+/* The bar of a flight has the flight's own shape: its climb, cruise and descent, behind its name and pages. */
+.flight-bar,
+.flight-bar > :is(h1, nav) {
+  position: relative; /* the shape comes first, so these lie on it */
+}
+.bar-shape {
+  position: absolute;
+  inset: 0;
+  background: var(--picked);
+}
 .flight-bar h1 {
-  flex: 1;
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   min-width: 0;
 }
+/* It can be written in: the pencil says so, and the field shows itself under the pointer. */
+.flight-bar h1 > .icon {
+  color: var(--quiet);
+  pointer-events: none;
+}
 input.title:not([type]) {
-  /* It can be written in: a line under the name, clear of the bar's own edge. */
-  background: linear-gradient(var(--edge), var(--edge)) 0 calc(100% - 7px) / 100% 1px no-repeat;
+  background: none;
   border-color: transparent;
   /* As wide as the name is. */
   field-sizing: content;
   width: auto;
-  min-width: 8em;
+  min-width: 4em;
   max-width: 100%;
   font-size: var(--text-2xl);
-  padding-block: 0;
-  padding-inline-start: 0;
+  padding: 0;
   text-overflow: ellipsis;
 }
 /* In the top bar it takes what the app's own parts leave, on their one line. */
@@ -65,17 +81,15 @@ input.title:not([type]) {
   background: none;
   border: 0;
 }
-.bar-flight h1 {
-  flex: 0 1 auto;
-}
-.bar-flight input.title:not([type]) {
-  min-width: 4em;
+/* Down to the edge of the bar around it, which is darker, and from a little before the name. */
+.bar-flight .bar-shape {
+  inset: calc(-1 * var(--space-1)) calc(-1 * var(--space-2));
+  background: var(--panel);
 }
 .bar-flight nav .icon {
   display: none;
 }
 .bar-flight .cost {
-  margin-inline-start: auto;
   white-space: nowrap;
 }
 .bar.in-flight {
@@ -91,10 +105,12 @@ input.title:not([type]) {
 input.title:not([type]):focus {
   background: var(--well);
   border-color: var(--edge);
-  padding-inline-start: var(--space-3);
+  padding-inline: var(--space-2);
+  outline-offset: -3px; /* it is as high as the bar */
 }
 .cost {
   position: relative;
+  margin-inline-start: auto;
 }
 .cost summary {
   justify-content: flex-end;
@@ -433,6 +449,9 @@ input.title:not([type]):focus {
   .flight-bar {
     flex-wrap: wrap;
     gap: 0 var(--space-2);
+  }
+  .flight-bar h1 {
+    flex: 1 1 0;
   }
   /* The cost is beside the name, and the pages have the line under them. */
   .flight-bar nav {

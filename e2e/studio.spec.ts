@@ -703,6 +703,10 @@ test('from the first start to the publish kit', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   // The Short that was made has a post of its own. The highlight changed since its video, so it is left out.
   await expect(page.getByText(/^The highlight changed since the video was made/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Go to Shorts' })).toHaveAttribute(
+    'href',
+    /\/shorts\?part=highlight$/,
+  );
   await tab('Short: Why is this approach so low?').click();
   await expect(page.getByLabel('The video', { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Download the video' })).toBeVisible();
