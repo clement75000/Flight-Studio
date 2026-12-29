@@ -10,6 +10,7 @@ import { useHeights } from './heights';
 import { nameIn } from './names';
 import type { Player } from './player';
 import type { Side } from './review';
+import { Sides } from './Sides';
 import { clipOf, dropAt, keepInSight, moveEdge, moves, times } from './ruler';
 import { Shortcuts } from './Shortcuts';
 import { useTimelineShown } from './timeline-shown';
@@ -74,29 +75,7 @@ export function Timeline({
             </button>
           </div>
         )}
-        {sides && (
-          <div className="tabs sides" role="group" aria-label="Which film plays">
-            <button
-              type="button"
-              aria-pressed={sides.side === 'before'}
-              onClick={() => {
-                sides.change('before');
-              }}
-            >
-              Before
-            </button>
-            <button
-              type="button"
-              className="yellow"
-              aria-pressed={sides.side === 'after'}
-              onClick={() => {
-                sides.change('after');
-              }}
-            >
-              After
-            </button>
-          </div>
-        )}
+        {sides && <Sides label="Which film plays" {...sides} />}
         <p className="quiet timeline-hint">
           {shown && whole && 'Bright parts are in the film. Slide to look at the rest.'}
         </p>

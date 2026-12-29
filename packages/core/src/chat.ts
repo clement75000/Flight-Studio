@@ -2,9 +2,12 @@ import { z } from 'zod';
 import { SETUPS, type SetupId } from './api';
 import { ABILITIES, CHAT_KINDS, PERMITS, type Ability, type ChatKind, type Permit } from './may';
 
-/** Conversations whose replies may propose changes to the film. */
+/** Conversations whose replies may propose changes to the film, its highlight and its Shorts. */
 export const mayPropose = (k: ChatKind): boolean =>
-  k === 'cut' || k === 'note' || k === 'critic' || k === 'question';
+  ['cut', 'note', 'critic', 'question', 'shorts', 'highlight'].includes(k);
+/** The page the user writes from, when it is not about the film itself: what "it" means there. */
+export const LOOKING = ['shorts', 'highlight'] as const;
+export type Looking = (typeof LOOKING)[number];
 
 export const CHAT_TEXT = 4000;
 const at = z.number();

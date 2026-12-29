@@ -55,6 +55,10 @@
   background: var(--picked);
   box-shadow: inset 3px 0 var(--accent);
 }
+/* What Claude would change, as in the list of the cut. */
+.highlight-clip.pencil > button {
+  box-shadow: inset 4px 0 var(--pencil);
+}
 @media (hover: hover) {
   .highlight-clip > button:hover {
     background: var(--picked);
@@ -156,6 +160,25 @@
   object-fit: contain;
   background: var(--screen);
   border-radius: var(--radius-m);
+}
+/* The shots of a Short while Claude proposes something for it. */
+.short-strip {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-2);
+  overflow-x: auto;
+}
+.short-strip > li {
+  flex: 0 0 104px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-m);
+}
+.short-strip > .pencil {
+  outline: 3px solid var(--pencil);
+  box-shadow: 0 0 0 4px var(--pencil-line);
 }
 /* Its text keeps the size it has in the video, whatever the size of the picture. */
 .framed {

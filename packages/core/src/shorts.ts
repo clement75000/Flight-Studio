@@ -7,7 +7,7 @@ import { isDrawn } from './foreign';
 /** Vertical Shorts: a story of its own from the footage, with the aircraft whole in the frame (ADR 0016). */
 
 /** The aircraft in the picture over a whole clip: left, top, right and bottom, in pixels of 1920 × 1080. */
-const boxSchema = z.object({
+export const boxSchema = z.object({
   left: z.number().min(0).max(1920),
   top: z.number().min(0).max(1080),
   right: z.number().min(0).max(1920),
@@ -31,12 +31,16 @@ const shot = {
   sub: words,
   text: words,
 };
+export const shortShotSchema = z.object(shot);
 const post = {
   name: z.string().trim().min(1).max(100),
   /** To paste under the video. */
   caption: z.string().trim().max(2000),
   tags: z.array(z.string().trim().max(60)).max(15),
 };
+export const shortPostSchema = z.object(post);
+/** How many shots a Short may have: a file with more is not read. */
+export const MOST_SHORT_SHOTS = 20;
 /** What Claude answers. */
 export const shortIdeasSchema = z.object({
   say: z.string(),
@@ -53,13 +57,34 @@ export const shortSchema = z.object({
   music: z.boolean(),
   /** The product's logo on the first shot, and an end screen. Shorts from before there was one have none. */
   branding: z.boolean().default(false),
-  clips: z.array(z.object({ ...shot, box: boxSchema.nullable() })).max(20),
+  clips: z
+    .array(
+      z.object({
+        /** Names the shot in a proposal. Files from before there were any have none: see `withShotIds`. */
+        id: z.string().default(''),
+        ...shot,
+        box: boxSchema.nullable(),
+      }),
+    )
+    .max(MOST_SHORT_SHOTS),
 });
 export type Short = z.infer<typeof shortSchema>;
 export type ShortClip = Short['clips'][number];
 /** In studio/shorts.json. */
 export const shortsSchema = z.object({ list: z.array(shortSchema).max(30).default([]) });
 export type Shorts = z.infer<typeof shortsSchema>;
+/** Gives every shot a stable id, as the clips of a cut have. */
+export function withShotIds(s: Short): Short {
+  const used = new Set<string>();
+  let n = s.clips.length;
+  const clips = s.clips.map((c, i) => {
+    let id = c.id || `s${i + 1}`;
+    while (used.has(id)) id = `s${++n}`;
+    used.add(id);
+    return { ...c, id };
+  });
+  return { ...s, clips };
+}
 
 /** Where Claude saw the aircraft. Null: it is not whole in every picture, or there is none. */
 export const framesSchema = z.object({
@@ -152,7 +177,7 @@ export const withEnd = <T extends Omit<Short, 'id'>>(s: T, end: ShotRange | null
         clips: [
           ...s.clips,
           {
-            ...{ seg: end.seg, in: end.in, out: end.out, layout: 'full', inside: false },
+            ...{ id: '', seg: end.seg, in: end.in, out: end.out, layout: 'full', inside: false },
             ...{ title: '', sub: '', text: '', box: WHOLE },
           },
         ],

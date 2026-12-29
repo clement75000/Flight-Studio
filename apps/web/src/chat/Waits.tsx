@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 import {
   changesIn,
   describeOp,
+  describeShortChange,
   describeSound,
   STYLE_TEXT,
   type Critique,
@@ -12,7 +13,7 @@ import {
   type StyleOffer,
 } from '@flight-studio/core';
 import { nameIn } from '../flight/names';
-import { showClip, type Waiting } from '../flight/review';
+import { showClip, type Brings, type Waiting } from '../flight/review';
 import { flightUrl, keys, post, queries } from '../shared/api';
 import { errorText, Key, Trouble } from '../shared/ui';
 import { useBegin } from './data';
@@ -54,8 +55,8 @@ export function Waits({
 function useRoom(v: FlightView) {
   const go = useNavigate();
   const { place, show } = usePanel(v.id);
-  return () => {
-    void go(`/flight/${encodeURIComponent(v.id)}/cut`);
+  return (page = '/cut') => {
+    void go(`/flight/${encodeURIComponent(v.id)}${page}`);
     if (place === 'sheet') show(false);
   };
 }
@@ -77,6 +78,55 @@ function grouped(ops: readonly Op[], critique: Critique | null) {
   return rest.length ? [...groups, { finding: null, at: rest }] : groups;
 }
 
+/** One change: take it or not, why it is there, what it would bring, and a key that shows it. */
+function Change({
+  what,
+  why,
+  on,
+  brings,
+  tick,
+  show,
+}: {
+  what: string;
+  why: string;
+  on: boolean;
+  brings: readonly Brings[];
+  tick: (on: boolean) => void;
+  /** Not there for what can't be seen. */
+  show?: () => void;
+}) {
+  return (
+    <li>
+      <label className="tick">
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={(e) => {
+            tick(e.target.checked);
+          }}
+        />
+        <span>
+          <strong>{what}</strong>
+          <span className="quiet">{why}</span>
+          {brings.map((p) => (
+            <span key={p.text} className="flagged">
+              <span className="sign" aria-hidden="true">
+                !
+              </span>
+              <span>{p.text}</span>
+            </span>
+          ))}
+        </span>
+      </label>
+      {show && (
+        <Key look="quiet" aria-label={`Show: ${what}`} onClick={show}>
+          Show
+        </Key>
+      )}
+    </li>
+  );
+}
+
 function Changes({
   v,
   waiting,
@@ -86,14 +136,14 @@ function Changes({
   waiting: Waiting;
   decided: () => void;
 }) {
-  const { proposal, off, brings } = waiting;
+  const { proposal, first } = waiting;
   const room = useRoom(v);
   const [error, setError] = useState('');
   // Twice would add its clips twice.
   const [deciding, setDeciding] = useState(false);
   const reject = useClaude((s) => s.reject);
   const all = changesIn(proposal);
-  const count = all - off.length;
+  const count = all - waiting.off.length;
   const decide = (accept: boolean) => {
     setDeciding(true);
     waiting.decide(accept).then(
@@ -107,6 +157,28 @@ function Changes({
       },
     );
   };
+  const best = waiting.highlight?.now;
+  const shorts = (waiting.shorts?.now ?? []).filter((s) =>
+    proposal.shorts.some((c) => c.op.short === s.id),
+  );
+  const row = (i: number, what: string, why: string, shown = true) => (
+    <Change
+      key={i}
+      {...{ what, why }}
+      on={!waiting.off.includes(i)}
+      brings={waiting.brings[i] ?? []}
+      tick={(on) => {
+        waiting.tick(i, on);
+      }}
+      {...(shown
+        ? {
+            show: () => {
+              room(waiting.look(i));
+            },
+          }
+        : {})}
+    />
+  );
   return (
     <section className="proposed" aria-label="Claude’s proposal">
       <div className="proposed-in">
@@ -117,42 +189,10 @@ function Changes({
             <ul>
               {at.map((i) => {
                 const o = proposal.ops[i]!;
-                const problems = brings[i] ?? [];
-                const what = describeOp(waiting.cut, o, (c) => nameIn(v, waiting.cut, c.id));
-                return (
-                  <li key={i}>
-                    <label className="tick">
-                      <input
-                        type="checkbox"
-                        checked={!off.includes(i)}
-                        onChange={(e) => {
-                          waiting.tick(i, e.target.checked);
-                        }}
-                      />
-                      <span>
-                        <strong>{what}</strong>
-                        <span className="quiet">{o.why}</span>
-                        {problems.map((p) => (
-                          <span key={p.text} className="flagged">
-                            <span className="sign" aria-hidden="true">
-                              !
-                            </span>
-                            <span>{p.text}</span>
-                          </span>
-                        ))}
-                      </span>
-                    </label>
-                    <Key
-                      look="quiet"
-                      aria-label={`Show: ${what}`}
-                      onClick={() => {
-                        waiting.look(i);
-                        room();
-                      }}
-                    >
-                      Show
-                    </Key>
-                  </li>
+                return row(
+                  i,
+                  describeOp(waiting.cut, o, (c) => nameIn(v, waiting.cut, c.id)),
+                  o.why,
                 );
               })}
             </ul>
@@ -162,32 +202,44 @@ function Changes({
           <div className="change-group">
             <h3>Sounds</h3>
             <ul>
-              {proposal.sounds.map((c, n) => {
-                const i = proposal.ops.length + n;
-                return (
-                  <li key={c.was.id}>
-                    <label className="tick">
-                      <input
-                        type="checkbox"
-                        checked={!off.includes(i)}
-                        onChange={(e) => {
-                          waiting.tick(i, e.target.checked);
-                        }}
-                      />
-                      <span>
-                        <strong>
-                          {describeSound(waiting.cut, c, (x) => nameIn(v, waiting.cut, x.id))}
-                        </strong>
-                        <span className="quiet">{c.why}</span>
-                      </span>
-                    </label>
-                  </li>
-                );
-              })}
+              {proposal.sounds.map((c, n) =>
+                row(
+                  first.sounds + n,
+                  describeSound(waiting.cut, c, (x) => nameIn(v, waiting.cut, x.id)),
+                  c.why,
+                  false,
+                ),
+              )}
             </ul>
             <p className="quiet">You hear changes to sounds after the next render.</p>
           </div>
         )}
+        {best && (
+          <div className="change-group">
+            <h3>The highlight</h3>
+            <ul>
+              {proposal.highlight.map((o, n) =>
+                row(
+                  first.highlight + n,
+                  describeOp(best, o, (c) => nameIn(v, best, c.id)),
+                  o.why,
+                ),
+              )}
+            </ul>
+          </div>
+        )}
+        {shorts.map((s) => (
+          <div key={s.id} className="change-group">
+            <h3>Short “{s.name}”</h3>
+            <ul>
+              {proposal.shorts.map((c, n) =>
+                c.op.short === s.id
+                  ? row(first.shorts + n, describeShortChange(shorts, c), c.op.why)
+                  : null,
+              )}
+            </ul>
+          </div>
+        ))}
       </div>
       {error && <Trouble>{error}</Trouble>}
       <div className="row">

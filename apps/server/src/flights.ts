@@ -34,6 +34,7 @@ import {
   outlineOf,
   phasesInTake,
   profileOf,
+  pageOfChanges,
   proposalSchema,
   sampleSchema,
   shiftOf,
@@ -399,6 +400,7 @@ export class Flights {
       held: stage === 'ready' ? meta.held : '',
       fresh: meta.fresh && (stage === 'cut' || stage === 'rendered'),
       changes: changesIn(this.proposal(id)),
+      changesOn: pageOfChanges(this.proposal(id)),
     };
   }
 

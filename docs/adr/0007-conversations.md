@@ -17,6 +17,9 @@ Code session with its running totals, and how it ended.
 - **Chat never edits the cut.** In every conversation about the film (first cut, note, critic, question) a reply may hold a
   proposal, checked by the same schema and accepted change by change in the cutting room, where it can be watched before
   it is taken. The conversations of the shot plan and the publish kit hold words only.
+- **The same goes for the highlight and the Shorts.** One proposal may hold changes to all three. They are looked at, and
+  taken or left, in the same list; those to the highlight and the Shorts are made by the server, as those to sounds are.
+  A message says when it is written on the Shorts page, so that "it" means what is on the screen.
 - **Replies wait in the job queue** like other work: one at a time, and none while recording.
 - **What Claude writes is not trusted**: it may repeat words from files. Its Markdown becomes plain data, then React
   elements. There is no HTML and no remote picture, and a link goes only to the web and shows where it leads. A flight

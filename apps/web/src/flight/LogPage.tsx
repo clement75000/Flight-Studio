@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
-import type { FlightView, Moment } from '@flight-studio/core';
+import { changesToFilm, type FlightView, type Moment } from '@flight-studio/core';
 import { isOn, useAppState, useDo, useJob } from '../shared/api';
 import { errorText, Key, Panel, Trouble } from '../shared/ui';
 import { FirstCut } from './FirstCut';
@@ -207,23 +207,24 @@ function Next({ v, live, preparing }: { v: FlightView; live: boolean; preparing:
 
 function Story({ v }: { v: FlightView }) {
   const rendered = v.films[0]?.current === true;
+  const changes = changesToFilm(v.proposal);
   return (
     <Panel icon="scissors" title="The story">
       <p>{v.story || 'This flight has a cut.'}</p>
-      {v.changes > 0 ? (
+      {changes > 0 ? (
         <p>
-          Claude proposes {v.changes === 1 ? '1 change' : `${v.changes} changes`} to it. Nothing
-          changes until you accept.
+          Claude proposes {changes === 1 ? '1 change' : `${changes} changes`} to it. Nothing changes
+          until you accept.
         </p>
       ) : (
         rendered && <p>Your latest cut is rendered.</p>
       )}
       <div className="row">
-        <Link className={rendered && !v.changes ? 'key' : 'key main'} to="cut">
+        <Link className={rendered && !changes ? 'key' : 'key main'} to="cut">
           <Icon name="scissors" />
           Open the cut
         </Link>
-        {rendered && !v.changes && (
+        {rendered && !changes && (
           <Link className="key main" to="publish">
             <Icon name="upload" />
             {v.stage === 'published' ? 'Open the publish kit' : 'Go to Publish'}

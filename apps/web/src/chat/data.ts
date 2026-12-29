@@ -6,6 +6,7 @@ import {
   type ChatSummary,
   type ChatView,
   type Job,
+  type Looking,
   type Permit,
 } from '@flight-studio/core';
 import { useEditor } from '../flight/editor';
@@ -21,6 +22,13 @@ export function useCurrentFlight(): string | null {
   if (!pathname.startsWith('/record')) return null;
   const on = recording && ['starting', 'recording', 'finishing'].includes(recording.state);
   return on && !recording.test ? recording.flight : NEXT;
+}
+
+/** Which film beside the film the page is about: what "it" means in a message written there. */
+export function useLooking(): Looking | null {
+  const { pathname, search } = useLocation();
+  if (!/^\/flight\/[^/]+\/shorts\/?$/.test(pathname)) return null;
+  return new URLSearchParams(search).get('part') === 'highlight' ? 'highlight' : 'shorts';
 }
 
 // Under the flight's own key: when one of its jobs starts or ends, these are read again with it.
@@ -85,23 +93,27 @@ async function saved(flight: string): Promise<void> {
   if (!(await useEditor.getState().flush({ id: flight })))
     throw new Error('Your last change to the cut is not saved. Save it, then send again.');
 }
-export const useReply = (flight: string, id: string) =>
-  useMutation({
+export function useReply(flight: string, id: string) {
+  const looking = useLooking();
+  return useMutation({
     mutationFn: async (o: { text: string; fresh: boolean }) => {
       await saved(flight);
-      return post<Job>(`${url(flight, id)}/reply`, o);
+      return post<Job>(`${url(flight, id)}/reply`, { ...o, looking });
     },
     onSettled: settled(flight),
   });
+}
 /** Begins a conversation: a note about the cut, a look by the critic, or a question where there is no cut. */
-export const useBegin = (flight: string) =>
-  useMutation({
+export function useBegin(flight: string) {
+  const looking = useLooking();
+  return useMutation({
     mutationFn: async (o: { kind: 'note' | 'critic' | 'question' | 'style'; text?: string }) => {
       await saved(flight);
       const text = o.text ?? '';
       return o.kind === 'question'
-        ? post<Job>(url(flight), { text })
-        : post<Job>(`${flightUrl(flight)}/do/${o.kind}`, { text });
+        ? post<Job>(url(flight), { text, looking })
+        : post<Job>(`${flightUrl(flight)}/do/${o.kind}`, { text, looking });
     },
     onSettled: settled(flight),
   });
+}

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { CHAT_TEXT, PERMITS, type ChatKind } from '@flight-studio/core';
+import { CHAT_TEXT, LOOKING, PERMITS, type ChatKind, type Looking } from '@flight-studio/core';
 import { NEXT } from './chats';
 import { parse, type Parts } from './http';
 import { setUpAsked } from './setup';
@@ -49,14 +49,16 @@ export function chatRoutes(app: FastifyInstance, p: Parts): void {
     text: z.string().trim().min(1).max(CHAT_TEXT),
     /** Starts a new session from what was said, when Claude Code no longer has the old one. */
     fresh: z.boolean().default(false),
+    /** The page it is written on, when that is about a film beside the film. */
+    looking: z.enum(LOOKING).nullable().default(null),
   });
-  const reply = (id: string, chat: string, fresh: boolean) =>
+  const reply = (id: string, chat: string, fresh: boolean, looking: Looking | null) =>
     jobs.add(
       id,
       'chat',
       (s) =>
         chats.turn(id, chat, s, async (t) => {
-          setUpAsked(p, await studio.reply(id, chat, chats, fresh, s, t), t);
+          setUpAsked(p, await studio.reply(id, chat, chats, fresh, looking, s, t), t);
         }),
       chat,
     );
@@ -74,17 +76,17 @@ export function chatRoutes(app: FastifyInstance, p: Parts): void {
   });
   app.post('/api/flights/:id/chats', (q) => {
     const { id } = parse(flight, q.params);
-    const { text } = parse(words, q.body);
+    const { text, looking } = parse(words, q.body);
     // A question is about footage. Before the flight there is only the plan.
     if (id === NEXT) p.flights.folder(id);
-    return reply(id, chats.open(id, 'question', text, text), true);
+    return reply(id, chats.open(id, 'question', text, text), true, looking);
   });
   app.post('/api/flights/:id/chats/:chat/reply', (q) => {
     const { id, chat } = parse(one, q.params);
-    const { text, fresh } = parse(words, q.body);
+    const { text, fresh, looking } = parse(words, q.body);
     jobs.check(id, 'chat', chat);
     chats.ask(id, chat, text);
-    return reply(id, chat, fresh);
+    return reply(id, chat, fresh, looking);
   });
   app.post('/api/flights/:id/chats/:chat/permit', (q) => {
     const { id, chat } = parse(one, q.params);
