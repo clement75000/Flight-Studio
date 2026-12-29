@@ -23,11 +23,17 @@ export function HighlightClips({
   v,
   cut,
   on,
+  locked,
+  changed,
   set,
   show,
 }: {
   v: FlightView;
   cut: Cut;
+  /** Only to look at: these are not the user's clips, but what Claude would make of them. */
+  locked: boolean;
+  /** The clips that Claude's changes are about. */
+  changed: ReadonlySet<string> | undefined;
   /** The clip in the picture. */
   on: string | undefined;
   set: (to: Cut) => void;
@@ -37,9 +43,11 @@ export function HighlightClips({
   const row = (id: string) => ({
     v,
     on: on === id,
-    open: open === id,
+    open: !locked && open === id,
+    locked,
+    pencil: changed?.has(id) ?? false,
     press: () => {
-      setOpen(open === id ? '' : id);
+      if (!locked) setOpen(open === id ? '' : id);
       show(id);
     },
   });
@@ -117,6 +125,8 @@ function Clip({
   c,
   on,
   open,
+  locked,
+  pencil,
   press,
   needed = false,
   screen,
@@ -135,6 +145,9 @@ function Clip({
   };
   on: boolean;
   open: boolean;
+  locked: boolean;
+  /** Claude would change it. */
+  pencil: boolean;
   press: () => void;
   /** It can't be without a title. */
   needed?: boolean;
@@ -151,10 +164,10 @@ function Clip({
     if (open) box.current?.scrollIntoView({ block: 'nearest' });
   }, [open]);
   return (
-    <li className="highlight-clip" ref={box}>
+    <li className={`highlight-clip ${pencil ? 'pencil' : ''}`} ref={box}>
       <button
         type="button"
-        aria-expanded={open}
+        {...(locked ? {} : { 'aria-expanded': open })}
         aria-controls={open ? fields : undefined}
         aria-current={on}
         onClick={press}
@@ -166,6 +179,7 @@ function Clip({
           <span>
             <strong>{name}</strong>{' '}
             <span className="quiet time">{clock(screen?.seconds ?? c.out - c.in, true)}</span>
+            {pencil && <span className="only-spoken">, changed by Claude</span>}
           </span>
           {c.title && <span>“{c.title}”</span>}
           {(c.why || screen) && <span className="quiet">{c.why || `${screen?.says ?? ''}.`}</span>}

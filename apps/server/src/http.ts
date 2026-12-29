@@ -16,6 +16,7 @@ import {
   edlSchema,
   frameSchema,
   kitChoicesSchema,
+  LOOKING,
   PING,
   SETUPS,
   STYLE_TEXT,
@@ -23,6 +24,7 @@ import {
   withIds,
   type AppState,
   type ChatEvent,
+  type Looking,
 } from '@flight-studio/core';
 import { chartRoutes } from './chart-routes';
 import type { ChartFox } from './chartfox';
@@ -454,8 +456,9 @@ export async function appRoutes(
   app.post('/api/flights/:id/proposal/decide', (q) => {
     const { id } = parse(at, q.params);
     const some = z.array(z.number()).max(60);
-    const b = parse(z.object({ accepted: some, sounds: some.default([]) }), q.body);
-    studio.decide(id, b.accepted, b.sounds);
+    const none = some.default([]);
+    const taken = z.object({ accepted: some, sounds: none, highlight: none, shorts: none });
+    studio.decide(id, parse(taken, q.body));
     events.send(id);
     return { ok: true };
   });
@@ -494,16 +497,21 @@ export async function appRoutes(
     format: z.string().nullable().optional(),
     /** Only for a first cut: render the film when it is made. */
     film: z.boolean().default(false),
+    /** Only for a note: the page it is written on. */
+    looking: z.enum(LOOKING).nullable().default(null),
   });
   type S = Parameters<Studio['prepare']>[1];
   const work = {
     prepare: (id: string, s: S) => landing.prepare(id, s, true),
     render: (id: string, s: S) => studio.render(id, s),
   };
-  const asked: Record<AskedKind, (id: string, w: string, s: S, t: Talk) => Promise<void>> = {
+  const asked: Record<
+    AskedKind,
+    (id: string, w: string, s: S, t: Talk, looking: Looking | null) => Promise<void>
+  > = {
     cut: (id, w, s, t) => studio.firstCut(id, w, s, t),
-    note: async (id, w, s, t) => {
-      setUpAsked(p, await studio.note(id, w, s, t), t);
+    note: async (id, w, s, t, looking) => {
+      setUpAsked(p, await studio.note(id, w, looking, s, t), t);
     },
     critic: (id, _w, s, t) => studio.critic(id, s, t),
     style: (id, _w, s, t) => studio.learnStyle(id, s, t),
@@ -538,7 +546,7 @@ export async function appRoutes(
       }),
       q.params,
     );
-    const { text: said, format, film } = parse(text, q.body);
+    const { text: said, format, film, looking } = parse(text, q.body);
     const words = said.trim();
     flights.folder(id);
     if (kind === 'note' && !words) throw new Refused(422, 'Write what to change.');
@@ -561,7 +569,7 @@ export async function appRoutes(
     }
     const first = FIRST_WORDS[kind](words);
     const chat = chats.open(id, kind, first.title, first.text);
-    const turn = (s: S) => chats.turn(id, chat, s, (t) => answer(id, words, s, t));
+    const turn = (s: S) => chats.turn(id, chat, s, (t) => answer(id, words, s, t, looking));
     const begin = kind === 'cut' && film ? landing.film(id, chat, words) : turn;
     return jobs.add(id, kind, begin, chat);
   });

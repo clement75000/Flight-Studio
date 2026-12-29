@@ -143,7 +143,7 @@ function Steps({ of }: { of: readonly Of<'step'>[] }) {
   );
 }
 
-/** Changes to the film are looked at where they wait, never taken from the conversation. */
+/** Changes are looked at where they wait, never taken from the conversation. */
 function Offer({ flight, changes }: { flight: string; changes: number }) {
   const waits = useFlight(flight).data?.proposal;
   return (
@@ -152,7 +152,7 @@ function Offer({ flight, changes }: { flight: string; changes: number }) {
         <strong>
           {changes === 1 ? '1 change is proposed.' : `${changes} changes are proposed.`}
         </strong>{' '}
-        Your film stays as it is until you accept them.
+        Nothing is changed until you accept.
       </p>
       {waits && (
         <Key

@@ -14,7 +14,7 @@ import {
 } from './shorts';
 
 const clip = (x: Partial<ShortClip>): ShortClip => ({
-  ...{ seg: 'a', in: 0, out: 2, layout: 'full', inside: false },
+  ...{ id: '', seg: 'a', in: 0, out: 2, layout: 'full', inside: false },
   ...{ title: '', sub: '', text: '', box: null },
   ...x,
 });

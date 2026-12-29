@@ -302,3 +302,70 @@ test('asks before Claude reads the files of the flight', async ({ page }) => {
   const line = page.locator('.fold > summary').filter({ hasText: 'Read the files of the flight' });
   await expect(line).toContainText('Off');
 });
+
+test('proposes changes to the highlight and the Shorts, seen before they are taken', async ({
+  page,
+}) => {
+  await open(page, '/shorts');
+  if (!(await claude(page).isVisible())) await page.locator('#claude-key').click();
+  await tab(page, 'Earlier').click();
+  await page.getByRole('button', { name: 'Start a new conversation' }).click();
+  await page.getByLabel('Tell Claude what to change').fill('Change the highlight and one Short');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  const proposal = page.getByRole('region', { name: 'Claude’s proposal' });
+  await expect(proposal.getByRole('heading', { name: 'The highlight' })).toBeVisible();
+  await expect(proposal.getByRole('heading', { name: /^Short “/ })).toBeVisible();
+  await expect(proposal.getByRole('checkbox')).toHaveCount(4);
+
+  // A Short: its shots as they are, and with the changes.
+  const strip = page.getByRole('list', { name: /^The shots of/ });
+  await expect(strip.getByRole('listitem')).toHaveCount(3);
+  await proposal.getByRole('button', { name: /^Show: Add / }).click();
+  const which = page.getByRole('group', { name: 'Which Shorts are shown' });
+  await expect(which.getByRole('button', { name: 'After' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(strip.getByRole('listitem')).toHaveCount(4);
+  await expect(strip.getByText(', changed by Claude')).toHaveCount(2);
+  await page.waitForTimeout(500);
+  await shot(page, '10-short-after');
+  await which.getByRole('button', { name: 'Before' }).click();
+  await expect(strip.getByRole('listitem')).toHaveCount(3);
+  await shot(page, '10b-short-before');
+
+  // The highlight, on its own part of the page. What is taken out is seen as it was.
+  await proposal.getByRole('button', { name: /^Show: Remove / }).click();
+  const clips = page.getByRole('list', { name: 'Clips of the highlight' });
+  await expect(clips.getByRole('listitem')).toHaveCount(4);
+  await expect(clips.locator('[aria-current=true]')).toContainText('Clip 2');
+  await proposal.getByRole('button', { name: /^Show: .*Only one runway/ }).click();
+  await expect(clips.getByRole('listitem')).toHaveCount(3);
+  await expect(clips.locator('[aria-current=true]')).toContainText('Only one runway');
+  await page.waitForTimeout(500);
+  // A video is made of the highlight as it is, so its key is not beside the other one.
+  await expect(page.getByRole('button', { name: /^Make the video/ })).toHaveCount(0);
+  await shot(page, '11-highlight-after');
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.waitForTimeout(500);
+  await shot(page, '11b-highlight-phone');
+  for (const part of ['Shorts', 'Highlight']) {
+    await page.getByRole('tab', { name: part }).click();
+    await page.waitForTimeout(300);
+    await shot(page, `12-phone-${part}`);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    ).toBeLessThanOrEqual(0);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // Only what is ticked is made.
+  await proposal.getByRole('checkbox', { name: /^Remove / }).uncheck();
+  await proposal.getByRole('button', { name: 'Accept 3 changes' }).click();
+  await expect(proposal).toBeHidden();
+  await expect(clips.getByRole('listitem')).toHaveCount(4);
+  await expect(clips.getByText('Only one runway')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Which highlight plays' })).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Shorts' }).click();
+  await expect(page.getByText('4 shots')).toBeVisible();
+});

@@ -169,7 +169,7 @@ function Room({ v, cut }: { v: FlightView; cut: Cut }) {
   }, [shown, selected, select, p.playing, p.placed]);
   // The panel asks for a clip, or the other film is chosen: the room goes there once it plays that film.
   useEffect(() => {
-    if (!goal) return;
+    if (goal?.on !== 'film') return;
     const at = p.placed.find((c) => c.id === goal.clip);
     if (at) {
       select(goal.clip);
@@ -181,7 +181,7 @@ function Room({ v, cut }: { v: FlightView; cut: Cut }) {
   const change = (to: Side) => {
     if (to === side) return;
     const here = p.current;
-    turn(to, here && { clip: here.id, into: p.where.at - here.from });
+    turn(to, here && { on: 'film', clip: here.id, into: p.where.at - here.from });
   };
   const raw = p.where.kind === 'raw';
   const free = !after && !raw;

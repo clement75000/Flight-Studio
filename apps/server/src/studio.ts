@@ -18,6 +18,11 @@ import {
   stillOf,
   answerSchema,
   changesFilm,
+  changesIn,
+  changesShorts,
+  describeShortChange,
+  toFrame,
+  shownOf,
   describeSound,
   checkCut,
   clipSchema,
@@ -47,7 +52,11 @@ import {
   shortEnd,
   shortProblems,
   shortSeconds,
+  type Looking,
+  type Op,
   type Short,
+  type ShortChange,
+  type ShortOp,
   musicBriefSchema,
   scriptSchema,
   MUSIC_STYLES,
@@ -127,6 +136,7 @@ import {
   stylePrompt,
   talkPrompt,
   type Around,
+  type Beside,
 } from './prompts';
 import { Refused, said } from './refused';
 import { Charts, type OfficialLinks } from './charts';
@@ -222,6 +232,22 @@ function textsOf(dir: string): { file: string; kb: number }[] {
 function withSetUp<T extends z.ZodRawShape>(answer: z.ZodObject<T>, parts: readonly Check[]) {
   const [first, ...rest] = canSetUp(parts);
   return first ? answer.extend({ setUp: z.array(z.enum([first, ...rest])).default([]) }) : answer;
+}
+/** What a conversation may answer. It is not asked about a highlight or Shorts that are not there. */
+const answerFor = ({ highlight, shorts }: Beside) =>
+  highlight && shorts.length
+    ? answerSchema
+    : highlight
+      ? answerSchema.omit({ shorts: true })
+      : shorts.length
+        ? answerSchema.omit({ highlight: true })
+        : answerSchema.omit({ highlight: true, shorts: true });
+/** Which changes the user took, by their place in each list of the proposal. */
+export interface Taken {
+  readonly accepted: readonly number[];
+  readonly sounds: readonly number[];
+  readonly highlight: readonly number[];
+  readonly shorts: readonly number[];
 }
 function setUpIn(data: unknown, parts: readonly Check[]): SetupId[] {
   const got = z.object({ setUp: z.array(z.string()).default([]) }).safeParse(data);
@@ -486,8 +512,9 @@ export class Studio {
     this.flights.saveCut(id, cut, null);
     this.flights.leftByClaude(id, cut);
     this.flights.setMeta(id, { story, held: '', fresh: false });
-    for (const f of ['proposal.json', 'rejected.json', 'critique.json'])
-      rmSync(join(dir, 'studio', f), { force: true });
+    rmSync(join(dir, 'studio', 'critique.json'), { force: true });
+    // What waits for the highlight and the Shorts is still about them.
+    this.keepWaiting(id, (p) => ({ ...p, ops: [], sounds: [] }));
     // The music followed the cut before this one.
     this.sound.dropPlan(id);
     if (this.sound.waiting(id).length && !this.sound.missing())
@@ -616,6 +643,8 @@ export class Studio {
     };
     const { story, cut } = await this.askCut(v, text, ways, step, talk);
     this.highlights.put(id, { story, music: true, cut });
+    // Its clips have the names of those before them.
+    this.keepWaiting(id, (p) => ({ ...p, highlight: [] }));
     await this.sound.ready(v, layout(cut, cameraOf(v.takes)), step);
   }
   renderHighlight(id: string, step: Step): Promise<void> {
@@ -787,25 +816,42 @@ export class Studio {
   }
 
   /** Returns the missing parts the pilot asked for. */
-  async note(id: string, note: string, step: Step, talk: Talk): Promise<SetupId[]> {
+  async note(
+    id: string,
+    note: string,
+    looking: Looking | null,
+    step: Step,
+    talk: Talk,
+  ): Promise<SetupId[]> {
     const { dir, around } = this.withCut(id);
     const allowed = this.allowed(dir, around.sheets.length > 0, true, talk);
     const { parts } = allowed;
+    const beside = this.beside(id, looking);
+    const sounds = await this.laid(id, around, step);
     this.flights.addChoices(id, [{ did: 'asked', what: note.slice(0, 1000), why: '' }]);
     const a = await ask(this.config, dir, {
       flight: id,
       kind: 'note',
       what: 'Note to the editor',
-      text: notePrompt(note.slice(0, 4000), around, allowed, await this.laid(id, around, step)),
+      text: notePrompt(note.slice(0, 4000), around, allowed, sounds, beside),
       may: 'talk',
       gate: allowed.gate,
       bare: true,
-      schema: withSetUp(answerSchema, parts),
+      schema: withSetUp(answerFor(beside), parts),
       step,
       talk,
     });
     await this.propose(id, a.data, step, talk);
     return setUpIn(a.data, parts);
+  }
+  /** The highlight and the Shorts, as a conversation is told about them. */
+  private beside(id: string, looking: Looking | null): Beside {
+    return {
+      highlight: this.highlights.get(id)?.cut ?? null,
+      shorts: this.shortFilms.all(id).list,
+      takes: this.shortFilms.takes(this.flights.view(id)),
+      looking,
+    };
   }
   private laid(id: string, { cut, camera }: Pick<Around, 'cut' | 'camera'>, step: Step) {
     return this.effects.laid(id, layout(cut, camera), step.signal);
@@ -823,7 +869,7 @@ export class Studio {
       .map(({ setup, ...c }): Check => (setup && may.install !== 'off' ? { ...c, setup } : c));
     return { may, gate, parts, files: flight && may.flight !== 'off' ? textsOf(dir) : [] };
   }
-  /** Changes to the film: kept for the user to accept, one by one. Nothing is changed here. */
+  /** Changes to the film and those beside it: kept for the user to accept, one by one. Nothing is changed here. */
   private async propose(id: string, data: unknown, step: Step, talk: Talk): Promise<void> {
     const got = answerSchema.safeParse(data);
     if (!got.success)
@@ -834,26 +880,89 @@ export class Studio {
     const v = this.flights.view(id);
     const film = v.cut ? layout(v.cut, cameraOf(v.takes)) : [];
     const sounds = await this.effects.proposed(id, got.data.sounds, film, step.signal);
-    this.offer(id, { ...got.data, sounds }, talk);
+    const shorts = await this.framed(id, v, got.data.shorts, step);
+    this.offer(id, { ...got.data, sounds, shorts }, talk);
+  }
+  /**
+   * Shots that would show other footage come with the place of the aircraft in it, so what the user looks at is what
+   * they get. Without one a shot shows the whole picture: nothing is cut off by a guess.
+   */
+  private async framed(
+    id: string,
+    v: FlightView,
+    ops: readonly ShortOp[],
+    step: Step,
+  ): Promise<ShortChange[]> {
+    const { list } = this.shortFilms.all(id);
+    const takes = this.shortFilms.takes(v);
+    const changes = ops.map((op): ShortChange => ({ op })).filter((c) => changesShorts(list, c));
+    const shots = changes.flatMap((change) => {
+      const shot = toFrame(list, change);
+      const take = takes.find((t) => t.seg === shot?.seg);
+      if (!shot) return [];
+      change.box = null;
+      const seen = shownOf(shot, take?.camera ?? []);
+      // There is no picture of footage that is not there.
+      return take && shot.out <= take.seconds + 0.05 && seen.out - seen.in >= 1
+        ? [{ change, shot }]
+        : [];
+    });
+    if (!shots.length) return changes;
+    const one = {
+      ...{ id: '0', name: 'New shots', caption: '', tags: [], why: '', music: false },
+      ...{ branding: false, clips: shots.map((x) => x.shot) },
+    };
+    try {
+      const [got] = await this.frameShorts(id, v.folder, [one], step);
+      shots.forEach(({ change }, i) => {
+        change.box = got?.clips[i]?.box ?? null;
+      });
+    } catch (e) {
+      // The answer is there and paid for.
+      if (step.signal.aborted) throw e;
+    }
+    return changes;
   }
   /** An answer without changes leaves what already waits where it is. */
   private offer(id: string, p: Proposal, talk: Talk): void {
     const cut = this.flights.cut(id);
-    const ops = p.ops.filter((o) => cut && changesFilm(cut, o));
-    const { say, sounds } = p;
-    if (!ops.length && !sounds.length) return;
+    const best = this.highlights.get(id)?.cut ?? null;
+    const does = (c: Cut | null, list: readonly Op[]) => list.filter((o) => c && changesFilm(c, o));
+    const { say, sounds, shorts } = p;
+    const kept = { say, ops: does(cut, p.ops), sounds, highlight: does(best, p.highlight), shorts };
+    if (!changesIn(kept)) return;
     writeWhole(
       join(this.flights.folder(id), 'studio', 'proposal.json'),
-      JSON.stringify({ say, ops, sounds }, null, 2),
+      JSON.stringify(kept, null, 2),
     );
     rmSync(join(this.flights.folder(id), 'studio', 'rejected.json'), { force: true });
-    talk.offer(ops.length + sounds.length);
+    talk.offer(changesIn(kept));
+  }
+  /** Takes out of what waits the changes to something that is not there any more. */
+  private keepWaiting(id: string, what: (p: Proposal) => Proposal): void {
+    const dir = join(this.flights.folder(id), 'studio');
+    const keep = (name: string, p: Proposal, whole: (left: Proposal) => object) => {
+      const left = what(p);
+      if (changesIn(left)) writeWhole(join(dir, name), JSON.stringify(whole(left), null, 2));
+      else rmSync(join(dir, name), { force: true });
+    };
+    const p = this.flights.proposal(id);
+    if (p) keep('proposal.json', p, (left) => left);
+    // The same for what was rejected, and can still be brought back.
+    const kept = rejectedSchema.safeParse(readJson(join(dir, 'rejected.json')));
+    if (kept.success)
+      keep('rejected.json', kept.data.proposal, (left) => ({ ...kept.data, proposal: left }));
+  }
+  /** A Short was deleted. */
+  withoutShort(id: string, short: string): void {
+    this.keepWaiting(id, (p) => ({ ...p, shorts: p.shorts.filter((c) => c.op.short !== short) }));
   }
   /**
-   * What the user took and left of a proposal. The page changes the cut itself, as one step to undo; the sounds are
-   * changed here. One that is rejected whole is kept until there is another, so it can be brought back.
+   * What the user took and left of a proposal. The page changes the cut itself, as one step to undo; the sounds, the
+   * highlight and the Shorts are changed here. One that is rejected whole is kept until there is another, so it can be brought back.
    */
-  decide(id: string, accepted: readonly number[], sounds: readonly number[]): void {
+  decide(id: string, taken: Taken): void {
+    const { accepted, sounds, highlight, shorts } = taken;
     const p = this.flights.proposal(id);
     const cut = this.flights.cut(id);
     if (!p || !cut) return;
@@ -861,6 +970,9 @@ export class Studio {
       id,
       p.sounds.filter((_, i) => sounds.includes(i)),
     );
+    const best = this.highlights.get(id)?.cut;
+    const { list } = this.shortFilms.all(id);
+    const short = (c: ShortChange) => list.find((s) => s.id === c.op.short)?.name ?? '';
     const at = this.flights.addChoices(
       id,
       [
@@ -872,7 +984,25 @@ export class Studio {
         ...p.sounds.map((c, i) => ({
           ...{ yes: sounds.includes(i), what: describeSound(cut, c), why: c.why },
         })),
+        ...p.highlight.map((o, i) => ({
+          yes: highlight.includes(i),
+          what: `In the highlight: ${best ? describeOp(best, o) : ''}`,
+          why: o.why,
+        })),
+        ...p.shorts.map((c, i) => ({
+          yes: shorts.includes(i),
+          what: `In the Short “${short(c)}”: ${describeShortChange(list, c)}`,
+          why: c.op.why,
+        })),
       ].map(({ yes, ...c }) => ({ did: yes ? 'accepted' : 'rejected', ...c })),
+    );
+    this.highlights.accept(
+      id,
+      p.highlight.filter((_, i) => highlight.includes(i)),
+    );
+    this.shortFilms.accept(
+      id,
+      p.shorts.filter((_, i) => shorts.includes(i)),
     );
     // What is accepted is Claude's too, not a change by hand.
     const claude = this.flights.byClaude(id);
@@ -882,7 +1012,8 @@ export class Studio {
         p.ops.filter((_, i) => accepted.includes(i)).reduce(applyOp, claude),
       );
     const dir = join(this.flights.folder(id), 'studio');
-    if (accepted.length || sounds.length) rmSync(join(dir, 'rejected.json'), { force: true });
+    if (accepted.length + sounds.length + highlight.length + shorts.length)
+      rmSync(join(dir, 'rejected.json'), { force: true });
     else writeWhole(join(dir, 'rejected.json'), JSON.stringify({ at, proposal: p }, null, 2));
     rmSync(join(dir, 'proposal.json'), { force: true });
   }
@@ -933,6 +1064,7 @@ export class Studio {
     chat: string,
     chats: Chats,
     fresh: boolean,
+    looking: Looking | null,
     step: Step,
     talk: Talk,
   ): Promise<SetupId[]> {
@@ -951,9 +1083,12 @@ export class Studio {
     const allowed = this.allowed(where, sheets.length > 0, home === 'flight', talk);
     const { parts } = allowed;
     const proposes = mayPropose(kind) && cut !== null;
+    const beside = proposes
+      ? this.beside(id, looking)
+      : { highlight: null, shorts: [], takes: [], looking };
     // Words need no form, until there is something to install.
     const schema = proposes
-      ? withSetUp(answerSchema, parts)
+      ? withSetUp(answerFor(beside), parts)
       : canSetUp(parts).length
         ? withSetUp(z.object({ say: z.string() }), parts)
         : null;
@@ -964,7 +1099,7 @@ export class Studio {
       kind: 'question',
       what: kind === 'question' && !before ? 'Question' : 'Reply in a chat',
       text: on
-        ? replyPrompt(kind, words, cut, camera, allowed, sounds)
+        ? replyPrompt(kind, words, cut, camera, allowed, sounds, beside)
         : talkPrompt(kind, words, {
             facts: flight?.facts ?? '',
             cut,
@@ -973,6 +1108,7 @@ export class Studio {
             before,
             allowed,
             sounds,
+            beside,
             style: this.config.settings.style,
             brief: flight?.v.brief ?? '',
             format: flight?.v.format ?? null,
@@ -989,7 +1125,7 @@ export class Studio {
     if (!schema) return [];
     if (proposes) {
       const got = answerSchema.safeParse(a.data);
-      if (got.success && got.data.ops.length + got.data.sounds.length)
+      if (got.success && Object.values(got.data).some((x) => Array.isArray(x) && x.length))
         this.flights.addChoices(id, [{ did: 'asked', what: words.slice(0, 1000), why: '' }]);
       await this.propose(id, a.data, step, talk);
     } else talk.say(z.object({ say: z.string() }).parse(a.data).say);
@@ -1028,7 +1164,10 @@ export class Studio {
     writeWhole(join(dir, 'studio', 'critique.json'), JSON.stringify(said, null, 2));
     this.offer(
       id,
-      { say: said.verdict, ops: said.findings.flatMap((f) => f.ops), sounds: [] },
+      {
+        ...{ say: said.verdict, ops: said.findings.flatMap((f) => f.ops) },
+        ...{ sounds: [], highlight: [], shorts: [] },
+      },
       talk,
     );
   }
@@ -1119,7 +1258,7 @@ export class Studio {
           ...s,
           music: true,
           branding: this.shortFilms.unable() === '',
-          clips: s.clips.map((c) => ({ ...c, box: null })),
+          clips: s.clips.map((c) => ({ ...c, id: '', box: null })),
         }));
         talk.say(
           [answer.data.say, ideas.map((s) => `- **${s.name}:** ${s.why}`).join('\n')].join('\n\n'),

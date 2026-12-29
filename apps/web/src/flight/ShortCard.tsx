@@ -1,19 +1,32 @@
 import { useState } from 'react';
-import type { FlightView, Short, ShortClip, ShortView } from '@flight-studio/core';
+import type { FlightView, Short, ShortClip, ShortProblem, ShortView } from '@flight-studio/core';
 import { media } from '../shared/api';
 import { clock } from '../shared/format';
 import { Key, Trouble } from '../shared/ui';
 import { FileKey } from './PostList';
 import { Framed } from './Framed';
+import type { Goal } from './review';
+import { ShortStrip } from './ShortStrip';
 import { Shot } from './Shot';
 import { TextField } from './TextField';
 import { Words } from './Words';
+
+/** What Claude proposes for a Short. */
+export interface Proposed {
+  /** With the ticked changes; null while the one there is is shown. */
+  readonly to: Short | null;
+  readonly seconds: number;
+  readonly problems: readonly ShortProblem[];
+  readonly changed: ReadonlySet<string>;
+  readonly goal: Goal | null;
+}
 
 /** One Short: how it looks, what it says, its shots, and the video made of it. */
 export function ShortCard({
   v,
   s,
   view,
+  proposed,
   apps,
   music,
   noBranding,
@@ -26,6 +39,7 @@ export function ShortCard({
   v: FlightView;
   s: Short;
   view: ShortView | undefined;
+  proposed: Proposed | null;
   apps: readonly string[];
   music: boolean;
   /** Why there can be no end screen; empty when there can. */
@@ -38,6 +52,7 @@ export function ShortCard({
   remove: () => void;
 }) {
   const [sure, setSure] = useState(false);
+  if (proposed?.to) return <After v={v} proposed={proposed} s={proposed.to} />;
   const problems = view?.problems ?? [];
   const stopped = problems.some((p) => p.stops);
   const [first] = s.clips;
@@ -74,19 +89,8 @@ export function ShortCard({
               : 'Something changed since the video was made'}
         </p>
         {s.why && <p>{s.why}</p>}
-        {problems.length > 0 && (
-          <Trouble>
-            <strong>{stopped ? 'It can’t be made like this' : 'It could be stronger'}</strong>
-            <ul>
-              {problems.map((p) => (
-                <li key={`${p.clip} ${p.text}`}>
-                  {p.clip === null ? '' : `Shot ${p.clip + 1}: `}
-                  {p.text}
-                </li>
-              ))}
-            </ul>
-          </Trouble>
-        )}
+        {proposed && <ShortStrip id={v.id} s={s} changed={proposed.changed} goal={proposed.goal} />}
+        <Problems list={problems} />
         <div className="row">
           {!view?.current && (
             <Key
@@ -208,6 +212,47 @@ export function ShortCard({
             />
             <span>With the music of the film</span>
           </label>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function Problems({ list }: { list: readonly ShortProblem[] }) {
+  if (!list.length) return null;
+  return (
+    <Trouble>
+      <strong>
+        {list.some((p) => p.stops) ? 'It can’t be made like this' : 'It could be stronger'}
+      </strong>
+      <ul>
+        {list.map((p) => (
+          <li key={`${p.clip} ${p.text}`}>
+            {p.clip === null ? '' : `Shot ${p.clip + 1}: `}
+            {p.text}
+          </li>
+        ))}
+      </ul>
+    </Trouble>
+  );
+}
+
+/** The Short as Claude's changes would make it: to look at, not to edit. */
+function After({ v, s, proposed }: { v: FlightView; s: Short; proposed: Proposed }) {
+  const [first] = s.clips;
+  return (
+    <li className="panel short">
+      <div className="short-picture">
+        {first && <Framed id={v.id} c={first} at={(first.in + first.out) / 2} />}
+      </div>
+      <div className="stack short-words">
+        <h3 className="wrap">{s.name}</h3>
+        <p className="quiet time">{clock(proposed.seconds)}</p>
+        <ShortStrip id={v.id} s={s} changed={proposed.changed} goal={proposed.goal} />
+        <Problems list={proposed.problems} />
+        {s.caption && <p className="wrap">{s.caption}</p>}
+        {s.tags.length > 0 && (
+          <p className="quiet wrap">{s.tags.map((t) => `#${t.replace(/^#/, '')}`).join(' ')}</p>
         )}
       </div>
     </li>

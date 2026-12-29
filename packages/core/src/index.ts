@@ -19,6 +19,7 @@ export * from './captions';
 export * from './effects';
 export * from './sound-changes';
 export * from './shorts';
+export * from './short-changes';
 export * from './highlight';
 export * from './by-hand';
 export * from './format';

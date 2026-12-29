@@ -82,6 +82,8 @@ it('says in words where a sound plays', () => {
 it('reads answers and proposals from before sounds could be changed', () => {
   expect(answerSchema.parse({ say: '', ops: [] }).sounds).toEqual([]);
   expect(changesIn(proposalSchema.parse({ say: '', ops: [] }))).toBe(0);
-  expect(changesIn({ say: '', ops: [], sounds: [made({ gain: 2 })!] })).toBe(1);
+  expect(changesIn(proposalSchema.parse({ say: '', ops: [], sounds: [made({ gain: 2 })!] }))).toBe(
+    1,
+  );
   expect(changesIn(null)).toBe(0);
 });

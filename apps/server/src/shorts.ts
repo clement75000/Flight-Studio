@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   filmBytes,
+  applyShortChanges,
   layoutShort,
   shortEnd,
   shortProblems,
@@ -10,12 +11,14 @@ import {
   shortSpec,
   shortsSchema,
   withEnd,
+  withShotIds,
   type FlightView,
   type Short,
   type Shorts as All,
   type ShortsView,
   type ShortTake,
   type ShotRange,
+  type ShortChange,
 } from '@flight-studio/core';
 import {
   brandShort,
@@ -49,7 +52,7 @@ export class Shorts {
   }
   all(id: string): All {
     const r = shortsSchema.safeParse(readJson(this.path(id, 'shorts.json')) ?? {});
-    return r.success ? r.data : shortsSchema.parse({});
+    return r.success ? { list: r.data.list.map(withShotIds) } : shortsSchema.parse({});
   }
   private keep(id: string, all: All): void {
     writeWhole(this.path(id, 'shorts.json'), JSON.stringify(all, null, 2));
@@ -78,6 +81,10 @@ export class Shorts {
     };
     this.keep(id, { list: [...list, ...ideas.map((s) => ({ ...s, id: next() }))] });
   }
+  /** Makes the changes the user accepted. */
+  accept(id: string, changes: readonly ShortChange[]): void {
+    if (changes.length) this.keep(id, { list: applyShortChanges(this.all(id).list, changes) });
+  }
   takes(v: FlightView): ShortTake[] {
     return v.takes.map((t) => ({
       ...{ seg: t.seg, seconds: t.seconds, camera: t.camera },
@@ -105,7 +112,9 @@ export class Shorts {
     return { app, end: { name: PLAIN.name, tagline, button: under, under: '', small: '' } };
   }
   private key(s: Short, stamp: string, end: ShotRange | null, v: FlightView): string {
-    const { id: _id, name: _name, caption: _caption, tags: _tags, why: _why, music, clips } = s;
+    const { music } = s;
+    // Not what its shots are called: a video from before they had names is as good.
+    const clips = s.clips.map(({ id: _id, ...c }) => c);
     const branding = end ? [end, this.words(v)] : null;
     return createHash('sha256')
       .update(JSON.stringify([clips, music ? inFront(stamp) : '', ...(branding ? [branding] : [])]))
