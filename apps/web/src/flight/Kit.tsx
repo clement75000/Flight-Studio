@@ -1,7 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import {
+  FILM,
+  FULL_FLIGHT,
   isUpright,
+  videoOf,
   type FlightView,
   type Kit as KitView,
   type KitChoices,
@@ -16,6 +19,7 @@ import { DoKey, KitCost } from './KitKeys';
 import { leftOut, toAdd } from './kit-videos';
 import { tooShort } from './music';
 import { PostList, type PostFilm } from './PostList';
+import { PostedPart } from './PostedPart';
 import { Subtitles } from './Subtitles';
 import { textsName } from './desk';
 import { OwnPictures } from './OwnPictures';
@@ -66,6 +70,7 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
   const piece = kit.pieces.find((p) => p.file === file) ?? kit.pieces[0];
   if (!piece) return null;
   const now = settled(piece, mine);
+  const of = videoOf(kit, piece.file);
   const old = behind(v, kit);
   // The first is the long film's; the others have a video of their own.
   const long = piece === kit.pieces[0];
@@ -151,6 +156,18 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
           {long && !old && v.films[0]?.subtitles && (
             <Subtitles id={v.id} file={v.films[0].subtitles} at={v.films[0].at} />
           )}
+          <PostedPart
+            key={of}
+            id={v.id}
+            of={of}
+            posted={kit.posted[of]}
+            known={of === FILM ? (mine.fills[FULL_FLIGHT] ?? '') : ''}
+            onPosted={(link) => {
+              // The other videos lead to the film. What the user filled in there themselves stays.
+              if (of === FILM && link && !mine.fills[FULL_FLIGHT]?.trim())
+                settle({ fills: { ...mine.fills, [FULL_FLIGHT]: link } });
+            }}
+          />
           <p className="quiet">You post it yourself: the studio never uploads anything.</p>
         </section>
         <div className="stack desk-choose">

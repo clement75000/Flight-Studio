@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { changesToFilm, type FlightView, type Moment } from '@flight-studio/core';
 import { isOn, useAppState, useDo, useJob } from '../shared/api';
 import { errorText, Key, Panel, Trouble } from '../shared/ui';
+import { Route, RouteHead } from '../flights/Route';
 import { FirstCut } from './FirstCut';
 import { KeepFormat } from './KeepFormat';
 import { useView } from './FlightFrame';
@@ -60,79 +61,87 @@ export function LogPage() {
     void video.current?.play().catch(() => {});
   };
   return (
-    <div className="log">
-      <div className="log-main">
-        {v.takes.length > 1 && (
-          <div className="tabs" role="group" aria-label="Takes">
-            {v.takes.map((t) => (
-              <button
-                key={t.seg}
-                type="button"
-                aria-pressed={t === take}
-                onClick={() => {
-                  setSeg(t.seg);
-                }}
-              >
-                <TakeName t={t} />
-              </button>
-            ))}
-          </div>
-        )}
-        {take.ready ? (
-          <Take
-            v={v}
-            take={take}
-            shown={shown}
-            at={here.at}
-            setAt={(at) => {
-              setPlace((was) => ({
-                seg: take.seg,
-                at,
-                picked: was.seg === take.seg ? was.picked : '',
-              }));
-            }}
-            go={go}
-            video={video}
-            broken={broken === take.seg}
-            setBroken={(yes) => {
-              setBroken(yes ? take.seg : '');
-            }}
-          />
-        ) : (
-          <div className="empty log-place">
-            <p>
-              {preparing
-                ? 'The footage is being prepared. You can leave this page.'
-                : take.freed
-                  ? 'The preview plays again once the editing files are made.'
-                  : 'This take plays here once the footage is prepared.'}
-            </p>
-          </div>
-        )}
-        <Quality v={v} take={take}>
-          {!live && (
-            <Link className="key" to={recordKey}>
-              <Icon name="record" />
-              Record another take
-            </Link>
+    <>
+      {v.cut && (
+        <section className="route-alone" aria-label="How far each video is">
+          <RouteHead />
+          <Route f={v} />
+        </section>
+      )}
+      <div className="log">
+        <div className="log-main">
+          {v.takes.length > 1 && (
+            <div className="tabs" role="group" aria-label="Takes">
+              {v.takes.map((t) => (
+                <button
+                  key={t.seg}
+                  type="button"
+                  aria-pressed={t === take}
+                  onClick={() => {
+                    setSeg(t.seg);
+                  }}
+                >
+                  <TakeName t={t} />
+                </button>
+              ))}
+            </div>
           )}
-        </Quality>
+          {take.ready ? (
+            <Take
+              v={v}
+              take={take}
+              shown={shown}
+              at={here.at}
+              setAt={(at) => {
+                setPlace((was) => ({
+                  seg: take.seg,
+                  at,
+                  picked: was.seg === take.seg ? was.picked : '',
+                }));
+              }}
+              go={go}
+              video={video}
+              broken={broken === take.seg}
+              setBroken={(yes) => {
+                setBroken(yes ? take.seg : '');
+              }}
+            />
+          ) : (
+            <div className="empty log-place">
+              <p>
+                {preparing
+                  ? 'The footage is being prepared. You can leave this page.'
+                  : take.freed
+                    ? 'The preview plays again once the editing files are made.'
+                    : 'This take plays here once the footage is prepared.'}
+              </p>
+            </div>
+          )}
+          <Quality v={v} take={take}>
+            {!live && (
+              <Link className="key" to={recordKey}>
+                <Icon name="record" />
+                Record another take
+              </Link>
+            )}
+          </Quality>
+        </div>
+        <div className="log-side">
+          <OriginOffer v={v} />
+          <Next v={v} live={live} preparing={preparing} />
+          {take.ready && (
+            <Moments
+              all={all}
+              shown={shown}
+              now={shownAt(shown, here.at, here.picked)}
+              kind={kind}
+              setKind={setKind}
+              play={play}
+            />
+          )}
+        </div>
       </div>
-      <div className="log-side">
-        <OriginOffer v={v} />
-        <Next v={v} live={live} preparing={preparing} />
-        {take.ready && (
-          <Moments
-            all={all}
-            shown={shown}
-            now={shownAt(shown, here.at, here.picked)}
-            kind={kind}
-            setKind={setKind}
-            play={play}
-          />
-        )}
-      </div>
-    </div>
+    </>
   );
 }
 

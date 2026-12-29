@@ -101,6 +101,16 @@
   margin-inline-start: auto;
 }
 
+.posted-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+}
+.posted-form .field {
+  flex: 1 1 240px;
+}
+
 .blanks {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
