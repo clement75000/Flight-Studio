@@ -149,7 +149,7 @@ it('credits free music in the kit', async () => {
   expect(ran().at(-1)?.text).toContain('licensed under CC BY 4.0');
   // The stand-in forgets the credit: the kit says so.
   const kit = (await s.call<Kit>('GET', `/api/flights/${id}/kit`)).body;
-  expect(kit.problems).toContain('Ana Lima');
+  expect(kit.problems[kit.pieces[0]!.file]).toContain('Ana Lima');
 }, 60_000);
 
 it('takes in the user’s own files, by the page or by the folder', async () => {

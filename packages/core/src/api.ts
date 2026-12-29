@@ -238,11 +238,26 @@ export interface Spent {
   readonly cost: number;
   readonly rows: readonly SpentRow[];
 }
+/** The highlight or a Short with a finished video, and where it stands in the kit. */
+export interface KitVideo {
+  /** `highlight`, or the number of a Short. */
+  readonly of: string;
+  readonly name: string;
+  /** Its texts in the kit; null when there are none. */
+  readonly text: string | null;
+  /**
+   * `in`: the kit has it. `missing`: made, and not in the kit. `changed`: made again since the kit. `old`: something
+   * changed since the video was made, so no kit is made for it.
+   */
+  readonly state: 'in' | 'missing' | 'changed' | 'old';
+}
 export interface Kit {
   readonly choices: KitChoices;
   readonly pieces: readonly CopyPiece[];
+  readonly videos: readonly KitVideo[];
   readonly index: string;
-  readonly problems: string;
+  /** What is wrong with a post, by the file of its texts. */
+  readonly problems: Readonly<Record<string, string>>;
   /** The film was rendered again after the kit was made, so its chapters and pictures may be wrong. */
   readonly stale: boolean;
 }

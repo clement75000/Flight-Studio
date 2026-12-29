@@ -8,6 +8,7 @@ import { errorText, Trouble } from '../shared/ui';
 import { Before, Pictures, Text, Titles } from './Choose';
 import { Files } from './Files';
 import { DoKey, KitCost } from './KitKeys';
+import { leftOut, toAdd } from './kit-videos';
 import { tooShort } from './music';
 import { PostList, type PostFilm } from './PostList';
 import { Subtitles } from './Subtitles';
@@ -51,7 +52,11 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
   if (!piece) return null;
   const now = settled(piece, mine);
   const old = behind(v, kit);
-  const film = piece === kit.pieces[0] ? filmOf(v, kit) : ownFilm(piece.video);
+  // The first is the long film's; the others have a video of their own.
+  const long = piece === kit.pieces[0];
+  const film = long ? filmOf(v, kit) : ownFilm(piece.video);
+  const mineIs = kit.videos.find((x) => x.text === piece.file);
+  const upright = mineIs ? mineIs.of !== 'highlight' : piece.file.startsWith('short-');
   const holes = [...new Set(kit.pieces.flatMap((p) => p.holes))];
   const notes = postingNotes(piece, kit);
   const blank = holes.filter((h) => !mine.fills[h]?.trim()).length;
@@ -80,6 +85,7 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
   return (
     <>
       {old && <Outdated id={v.id} what={old} />}
+      {!old && <Lacking id={v.id} videos={kit.videos} />}
       {kit.pieces.length > 1 && (
         <Tabs
           label="What to post"
@@ -97,10 +103,10 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
         <section className="desk-post stack" aria-label="Post it">
           {film && (
             <video
-              className="screen"
+              className={upright ? 'upright' : 'screen'}
               controls
               preload="metadata"
-              aria-label="The film"
+              aria-label={long ? 'The film' : 'The video'}
               src={media(v.id, film.file, film.at === undefined ? undefined : Math.round(film.at))}
               {...(now.picture ? { poster: media(v.id, `publish/${now.picture}`) } : {})}
             />
@@ -113,7 +119,7 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
             id={v.id}
             film={film}
             list={takes(now, film !== null)}
-            ready={!old}
+            ready={!old && mineIs?.state !== 'changed'}
             taken={taken[piece.file] ?? {}}
             onTake={(name, what) => {
               setTaken((t) => ({ ...t, [piece.file]: { ...t[piece.file], [name]: what } }));
@@ -124,21 +130,21 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
               else openPart('before');
             }}
           />
-          {!old && v.films[0]?.subtitles && (
+          {long && !old && v.films[0]?.subtitles && (
             <Subtitles id={v.id} file={v.films[0].subtitles} at={v.films[0].at} />
           )}
           <p className="quiet">You post it yourself: the studio never uploads anything.</p>
         </section>
         <div className="stack desk-choose">
           {save.error && <Trouble>{errorText(save.error)}</Trouble>}
-          {tooShort(v.films[0]) && (
+          {long && tooShort(v.films[0]) && (
             <Trouble>
               <p>{tooShort(v.films[0])}</p>
             </Trouble>
           )}
-          {kit.problems && (
+          {kit.problems[piece.file] && (
             <Trouble>
-              <p className="wrap">{kit.problems}</p>
+              <p className="wrap">{kit.problems[piece.file]}</p>
             </Trouble>
           )}
           {shown && <Tabs label="What to choose" tabs={tabs} open={shown} onOpen={openPart} />}
@@ -196,13 +202,16 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
 }
 
 const ownFilm = (file: string | null): PostFilm | null =>
-  file ? { file: `publish/${file}`, about: '' } : null;
+  file ? { file: `publish/${file}`, about: '', name: 'Video' } : null;
 /** The kit's own copy has the name to upload it by. After a new render it is the old film. */
 function filmOf(v: FlightView, kit: KitView): PostFilm | null {
   const film = v.films[0];
   const own = ownFilm(kit.pieces[0]?.video ?? null);
-  if (!film) return own;
-  return { file: (!kit.stale && own?.file) || film.file, at: film.at, about: size(film.bytes) };
+  if (!film) return own && { ...own, name: 'Film' };
+  return {
+    file: (!kit.stale && own?.file) || film.file,
+    ...{ at: film.at, about: size(film.bytes), name: 'Film' },
+  };
 }
 
 /** What is behind, and so comes before posting: the film after a change to the cut, or the kit after a render. */
@@ -229,14 +238,34 @@ function Outdated({ id, what }: { id: string; what: 'render' | 'publish' }) {
   );
 }
 
+/** Videos that were made after the kit. Only they are asked for: what is there may be posted already. */
+function Lacking({ id, videos }: { id: string; videos: KitView['videos'] }) {
+  const add = toAdd(videos);
+  const left = leftOut(videos);
+  if (!add) return left ? <p className="quiet">{left}</p> : null;
+  return (
+    <div className="verdict" role="status">
+      <span className="sign" aria-hidden="true">
+        !
+      </span>
+      <div className="grow">
+        <p>{add} Claude can add them, and leaves the rest of the kit as it is.</p>
+        {left && <p>{left}</p>}
+        <KitCost />
+      </div>
+      <DoKey id={id} kind="publish" add main />
+    </div>
+  );
+}
+
 function Again({ v }: { v: FlightView }) {
   return (
     <details>
       <summary>A new kit or a new render</summary>
       <div className="stack">
         <p>
-          A new kit takes the place of these texts and thumbnails. A new render only makes the same
-          film again, unless you change the cut.
+          A new kit takes the place of these texts and thumbnails, for every video. A new render
+          only makes the same film again, unless you change the cut.
         </p>
         <div className="row">
           <DoKey id={v.id} kind="publish" again />

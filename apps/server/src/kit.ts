@@ -1,0 +1,185 @@
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  kitChoicesSchema,
+  readCopy,
+  type Kit,
+  type KitChoices,
+  type KitVideo,
+} from '@flight-studio/core';
+import { readJson, writeWhole } from './config';
+import { renderedSchema, type Flights } from './flights';
+import type { Highlight } from './highlight';
+import type { Shorts } from './shorts';
+
+/** A finished video beside the film, as the kit is asked for it. */
+export interface VideoToPost {
+  /** `highlight`, or the number of a Short. */
+  readonly of: string;
+  /** The name of its texts, its video and its pictures in the kit, without their endings. */
+  readonly stem: string;
+  readonly name: string;
+  /** Inside the flight's folder. */
+  readonly file: string;
+  readonly credit: string;
+  /** The words a Short already has. The highlight has none. */
+  readonly words: { readonly text: string; readonly tags: readonly string[] } | null;
+}
+
+const HIGHLIGHT = 'highlight';
+/** How the names of a video's files begin, whatever the flight is called now. */
+const startOf = (of: string) => (of === HIGHLIGHT ? 'highlight-' : `short-${of}-`);
+const stemOf = (file: string) => file.replace(/^youtube-|\.md$/g, '');
+const flat = (s: string) => s.replace(/\s+/g, ' ').trim();
+export const slugOf = (title: string): string =>
+  title
+    .normalize('NFKD')
+    .replace(/[^\w]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .toLowerCase()
+    .slice(0, 50) || 'flight';
+
+/** The publish kit of a flight: what Claude wrote in `publish/`, what the user chose, and which videos it is for. */
+export class PublishKit {
+  constructor(
+    private readonly flights: Flights,
+    private readonly highlight: Highlight,
+    private readonly shorts: Shorts,
+  ) {}
+  private choicesFile = (id: string) => join(this.flights.folder(id), 'studio', 'kit.json');
+  private texts(id: string): string[] {
+    const dir = join(this.flights.folder(id), 'publish');
+    // The long film first: it is what the pictures and the film belong to.
+    const long = (n: string) => Number(!n.startsWith('youtube-'));
+    return (existsSync(dir) ? readdirSync(dir) : [])
+      .filter((n) => n.endsWith('.md') && n !== 'README.md')
+      .sort((a, b) => long(a) - long(b) || a.localeCompare(b));
+  }
+
+  /** The credit that the music in the rendered film asks for. */
+  credit(id: string): string {
+    const file = join(this.flights.folder(id), 'studio', 'rendered.json');
+    const r = renderedSchema.safeParse(readJson(file));
+    return r.success ? r.data.credit : '';
+  }
+
+  /** What the user chose for posting. `publish/` stays as Claude made it. */
+  settle(id: string, choices: KitChoices): void {
+    writeWhole(this.choicesFile(id), JSON.stringify(choices, null, 2));
+  }
+
+  /** The highlight and the Shorts that have a video, and whether it is what is on their page. */
+  private finished(id: string): (VideoToPost & { at: number; current: boolean })[] {
+    const slug = slugOf(this.flights.view(id).title);
+    const files = this.texts(id);
+    const stem = (of: string) =>
+      files.find((n) => n.startsWith(startOf(of)))?.replace(/\.md$/, '') ?? startOf(of) + slug;
+    const h = this.highlight.view(id);
+    const { shorts, views } = this.shorts.view(id);
+    return [
+      { of: HIGHLIGHT, name: 'Highlight', words: null, video: h },
+      ...shorts.list.map((s) => ({
+        of: s.id,
+        name: s.name,
+        words: { text: s.caption, tags: s.tags },
+        video: views.find((x) => x.id === s.id),
+      })),
+    ].flatMap(({ video, ...x }) =>
+      video?.file
+        ? [
+            {
+              ...{ ...x, stem: stem(x.of), file: video.file },
+              ...{ credit: video.credit, at: video.at, current: video.current },
+            },
+          ]
+        : [],
+    );
+  }
+  private videos(id: string): (VideoToPost & KitVideo)[] {
+    const dir = join(this.flights.folder(id), 'publish');
+    const files = this.texts(id);
+    return this.finished(id).map(({ at, current, ...x }) => {
+      const text = files.find((n) => n === `${x.stem}.md`) ?? null;
+      const own = text && readCopy(text, readFileSync(join(dir, text), 'utf8')).video;
+      const copy = own && existsSync(join(dir, own)) ? statSync(join(dir, own)) : null;
+      const made = statSync(join(this.flights.folder(id), x.file));
+      const newer = copy !== null && made.size !== copy.size && at >= copy.mtimeMs;
+      return {
+        ...x,
+        text,
+        state: !current ? 'old' : !text ? 'missing' : newer ? 'changed' : 'in',
+      };
+    });
+  }
+  /** What a kit is made for beside the film. `left`: only what it doesn't have as it is now. */
+  toPost(id: string, left: boolean): VideoToPost[] {
+    return this.videos(id).filter((x) => x.state !== 'old' && (!left || x.state !== 'in'));
+  }
+
+  view(id: string): Kit {
+    const folder = this.flights.folder(id);
+    const dir = join(folder, 'publish');
+    const read = (n: string) => readFileSync(join(dir, n), 'utf8');
+    const there = (f: string | null) => (f && existsSync(join(dir, f)) ? f : null);
+    const files = this.texts(id);
+    const pictures = existsSync(join(dir, 'miniatures'))
+      ? readdirSync(join(dir, 'miniatures'))
+          .filter((n) => /\.(jpe?g|png)$/i.test(n))
+          .sort()
+          .map((n) => `miniatures/${n}`)
+      : [];
+    const all = files.map((n) => readCopy(n, read(n)));
+    const named = (file: string) => (f: string) => f.startsWith(`miniatures/${stemOf(file)}-`);
+    const others = all.slice(1);
+    const pieces = all.map((p, i) => ({
+      ...p,
+      // Every miniature is shown, named in the text or not: with its own post, or else with the film.
+      pictures: pictures.filter(
+        (f) =>
+          p.pictures.includes(f) ||
+          (i > 0
+            ? named(p.file)(f)
+            : !others.some((o) => o.pictures.includes(f) || named(o.file)(f))),
+      ),
+      pick: there(p.pick),
+      video: there(p.video),
+    }));
+    const kept = kitChoicesSchema.safeParse(readJson(this.choicesFile(id)) ?? {});
+    // The kit has its own copy of the film it was made for. A film with music mixed in has another
+    // size than final.mp4, so only a later render leaves the kit behind.
+    const film = join(folder, 'final.mp4');
+    const copy = pieces[0]?.video;
+    // A film without music can be a picture that was made earlier: then the time of the render counts.
+    const rendered = join(folder, 'studio', 'rendered.json');
+    const outdated = (own: string) => {
+      const [now, then] = [statSync(film), statSync(own)];
+      const at = Math.max(now.mtimeMs, existsSync(rendered) ? statSync(rendered).mtimeMs : 0);
+      return now.size !== then.size && at >= then.mtimeMs;
+    };
+    const videos = this.videos(id);
+    const credited = (file: string, credit: string) =>
+      !credit || credit.split('\n').every((line) => flat(read(file)).includes(flat(line)));
+    const credits = [
+      { file: files[0], credit: this.credit(id) },
+      ...videos.filter((x) => x.state === 'in').map((x) => ({ file: x.text, credit: x.credit })),
+    ];
+    const problems = credits.flatMap(({ file, credit }) =>
+      file && !credited(file, credit)
+        ? [
+            [
+              file,
+              `Its music and sounds must be credited. Add this to the description: ${credit}`,
+            ] as const,
+          ]
+        : [],
+    );
+    return {
+      pieces,
+      videos: videos.map(({ of, name, text, state }) => ({ of, name, text, state })),
+      stale: Boolean(copy && existsSync(film) && outdated(join(dir, copy))),
+      choices: kept.success ? kept.data : kitChoicesSchema.parse({}),
+      index: existsSync(join(dir, 'README.md')) ? read('README.md') : '',
+      problems: Object.fromEntries(problems),
+    };
+  }
+}

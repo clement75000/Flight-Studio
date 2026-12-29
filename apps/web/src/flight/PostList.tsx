@@ -61,6 +61,8 @@ export interface PostFilm {
   readonly file: string;
   readonly at?: number;
   readonly about: string;
+  /** What it is called in the list: `Film`, or `Video` for a highlight or a Short. */
+  readonly name: string;
 }
 /** Everything to take to the site, in its order. What was taken has a tick until it changes. */
 export function PostList({
@@ -90,7 +92,7 @@ export function PostList({
     setFailed('');
   };
   const rows = [
-    ...(film ? [{ name: 'Film', what: film.file }] : []),
+    ...(film ? [{ name: film.name, what: film.file }] : []),
     ...list.map((x) => ({ name: x.name, what: x.kind === 'text' ? x.text.text : x.file })),
   ];
   // The one to take now stands out.
@@ -99,15 +101,15 @@ export function PostList({
     <>
       <ol className="post-list" aria-label="What to post">
         {film && (
-          <Row n={1} name="Film" about={film.about} done={taken['Film'] === film.file}>
+          <Row n={1} name={film.name} about={film.about} done={taken[film.name] === film.file}>
             <FileKey
               id={id}
               path={film.file}
               {...(film.at === undefined ? {} : { at: film.at })}
-              name="the film"
-              main={next === 'Film'}
+              name={`the ${film.name.toLowerCase()}`}
+              main={next === film.name}
               onTake={() => {
-                take('Film', film.file, '');
+                take(film.name, film.file, '');
               }}
             />
           </Row>

@@ -1,10 +1,11 @@
 import { Link } from 'react-router';
-import type { FlightView } from '@flight-studio/core';
+import type { FlightView, KitVideo } from '@flight-studio/core';
 import { blocks, isOn, media, useJob, useKit, useSeen } from '../shared/api';
 import { size } from '../shared/format';
 import { errorText, Panel, Trouble } from '../shared/ui';
 import { useView } from './FlightFrame';
 import { Kit } from './Kit';
+import { kitIsFor, leftOut } from './kit-videos';
 import { DoKey, KitCost } from './KitKeys';
 import { tooShort } from './music';
 import { FileKey } from './PostList';
@@ -32,10 +33,18 @@ export function PublishPage() {
         </Link>
       </div>
     );
-  return <Making v={v} making={making} />;
+  return <Making v={v} videos={kit.videos} making={making} />;
 }
 
-function Making({ v, making }: { v: FlightView; making: boolean }) {
+function Making({
+  v,
+  videos,
+  making,
+}: {
+  v: FlightView;
+  videos: readonly KitVideo[];
+  making: boolean;
+}) {
   const film = v.films[0];
   useSeen(v, film !== undefined);
   return (
@@ -76,9 +85,12 @@ function Making({ v, making }: { v: FlightView; making: boolean }) {
         )}
         <Panel icon="upload" title={film ? 'Publish kit' : 'Then, the publish kit'}>
           <p>
-            Claude makes five thumbnails, titles, a description with chapters, and tags. You post
-            them yourself: the studio never uploads anything.
+            Claude makes thumbnails, titles, a description and tags for each video you have made:
+            the film, the highlight and the Shorts. You post them yourself: the studio never uploads
+            anything.
           </p>
+          {film && !making && <p>{kitIsFor(videos)}</p>}
+          {!making && leftOut(videos) && <p>{leftOut(videos)}</p>}
           {making && <p>Claude is making it now. You can leave this page, it goes on.</p>}
           {film && !making && (
             <>

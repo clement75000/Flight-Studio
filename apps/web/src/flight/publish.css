@@ -15,6 +15,9 @@
 .desk-post img {
   object-fit: contain;
 }
+.desk-post .upright {
+  max-height: 68dvh;
+}
 .desk-post h2 {
   font-size: var(--text-xl);
 }

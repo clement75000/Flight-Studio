@@ -12,11 +12,14 @@ export function DoKey({
   id,
   kind,
   again = false,
+  add = false,
   main = false,
 }: {
   id: string;
   kind: keyof typeof WORDS;
   again?: boolean;
+  /** Only the videos that the kit doesn't have yet. */
+  add?: boolean;
   main?: boolean;
 }) {
   const act = useDo(id);
@@ -28,10 +31,10 @@ export function DoKey({
         {...(main ? { look: 'main' as const } : {})}
         disabled={busy}
         onClick={() => {
-          act.mutate({ kind });
+          act.mutate({ kind, add });
         }}
       >
-        {WORDS[kind][again ? 1 : 0]}
+        {add ? 'Add to the kit' : WORDS[kind][again ? 1 : 0]}
       </Key>
       {act.error && <Trouble>{errorText(act.error)}</Trouble>}
     </>
@@ -42,6 +45,6 @@ export function DoKey({
 export const KitCost = () => (
   <Usual
     of={[{ kind: 'Publish kit' }]}
-    first="This is Claude’s longest job: about 10 minutes, and $3 to $4 at API prices for a short film with Opus. A smaller model, under Settings, costs less."
+    first="This is Claude’s longest job: about 10 minutes, and $3 to $4 at API prices for a short film with Opus. A highlight and Shorts add to that. A smaller model, under Settings, costs less."
   />
 );
