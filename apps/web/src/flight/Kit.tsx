@@ -85,7 +85,8 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
   return (
     <>
       {old && <Outdated id={v.id} what={old} />}
-      {!old && <Lacking id={v.id} videos={kit.videos} />}
+      {/* The highlight and the Shorts don't wait for the film: they have videos of their own. */}
+      <Lacking id={v.id} videos={kit.videos} main={!old} />
       {kit.pieces.length > 1 && (
         <Tabs
           label="What to post"
@@ -119,7 +120,7 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
             id={v.id}
             film={film}
             list={takes(now, film !== null)}
-            ready={!old && mineIs?.state !== 'changed'}
+            ready={long ? !old : mineIs?.state !== 'changed'}
             taken={taken[piece.file] ?? {}}
             onTake={(name, what) => {
               setTaken((t) => ({ ...t, [piece.file]: { ...t[piece.file], [name]: what } }));
@@ -239,7 +240,7 @@ function Outdated({ id, what }: { id: string; what: 'render' | 'publish' }) {
 }
 
 /** Videos that were made after the kit. Only they are asked for: what is there may be posted already. */
-function Lacking({ id, videos }: { id: string; videos: KitView['videos'] }) {
+function Lacking({ id, videos, main }: { id: string; videos: KitView['videos']; main: boolean }) {
   const add = toAdd(videos);
   const left = leftOut(videos);
   if (!add) return left ? <p className="quiet">{left}</p> : null;
@@ -253,7 +254,7 @@ function Lacking({ id, videos }: { id: string; videos: KitView['videos'] }) {
         {left && <p>{left}</p>}
         <KitCost />
       </div>
-      <DoKey id={id} kind="publish" add main />
+      <DoKey id={id} kind="publish" add main={main} />
     </div>
   );
 }
