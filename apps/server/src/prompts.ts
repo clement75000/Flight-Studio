@@ -678,7 +678,10 @@ ${
     shorts.length
       ? `- THE SHORTS, vertical videos (their shots are in \`studio/shorts.json\`):
 ${shorts.map((x) => `  - SHORT: ${facts(x)}`).join('\n')}
-  For each, copy the video and make one upright cover (1080 × 1920), named miniatures/<name of its texts>-cover.png, from its own shots. The pilot has approved its words: use them as they are and write no others. Its texts have "Title" (a numbered list of one: that title), "Description" (between --- lines: that text, then its tags as hashtags) and "Tags" (in a code block).
+  For each, copy the video and make three distinct upright covers (1080 × 1920), named miniatures/<name of its texts>-cover-N-<concept>.png, each on another moment of its own shots. Name all three in its texts, the one you would use first. The pilot has approved its title: take the words on each cover from it, and write no other title.
+  Its texts have "Title" (a numbered list of one: that title), "Description" and "Tags".
+  "Description", between --- lines, each part after an empty line: the approved text, word for word; two to four short sentences that add what this Short shows and the viewer cannot see, such as the route, the aircraft, the place or the figures in the log, without telling the end; the line "Watch the full flight: [LINK TO THE FULL FLIGHT]", with that placeholder as it is; one line that says it was filmed in Microsoft Flight Simulator; then five to eight hashtags on one line, its approved tags first.
+  "Tags", in a code block: 15 to 25 tags with commas between them, the approved ones first, then the aircraft, the airline, the airports by name and code, the route, the simulator, the moment shown and what people would search for. Under 500 characters in all, where a tag of several words counts two more. Only what is true of this Short.
 `
       : ''
   }- Begin each file of texts with a # heading that says in a few words which video it is, such as "YouTube: …", "Highlight: …" or "Short: …". Above the other headings, name its video as \`Video: videos/<file>\` and the picture you would use, as \`Thumbnail: miniatures/<file>\`, then in a few short lines what to know before posting: YouTube's settings, licences, what you could not check.

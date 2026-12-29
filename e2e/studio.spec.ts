@@ -651,11 +651,12 @@ test('from the first start to the publish kit', async ({ page }) => {
   // What only the user knows goes into the texts, and the choices are kept. Its tab says that it waits.
   await tab('Description and tags').click();
   await expect(page.getByText('Livery by [LIVERY AUTHOR]')).toBeVisible();
-  await expect(tab('Before you post')).toContainText('1 blank to fill in');
+  // The Short asks for the link to the full flight as well.
+  await expect(tab('Before you post')).toContainText('2 blanks to fill in');
   await page.getByRole('button', { name: '1 blank to fill in' }).click();
   await expect(page.getByLabel('Livery author')).toBeFocused();
   await page.getByLabel('Livery author').fill('Ana Lima');
-  await expect(tab('Before you post')).not.toContainText('blank');
+  await expect(tab('Before you post')).toContainText('1 blank to fill in');
   await tab('Description and tags').click();
   await expect(page.getByText('Livery by Ana Lima')).toBeVisible();
   await tab('Title').click();
@@ -1106,6 +1107,42 @@ test('a post takes a title and pictures with the user’s own words', async ({ p
   await page.getByRole('button', { name: 'Yes, delete it' }).click();
   await expect(pictures).toHaveCount(before + 1);
   await expect(page.getByRole('radio', { name: 'Thumbnail 2' })).toBeChecked();
+});
+
+test('the link to the full video goes into the texts that ask for it', async ({ page }) => {
+  await page.goto(door());
+  const link = await page.getByRole('link', { name: /Lisbon to Madeira/ }).getAttribute('href');
+  const path = `${link?.replace(/\/publish$/, '') ?? ''}/publish`;
+  // As a Short's description has it.
+  const hole = '[LINK TO THE FULL FLIGHT]';
+  await page.route(`**/api/flights/${path.split('/')[2] ?? ''}/kit`, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const r = await route.fetch();
+    const kit = (await r.json()) as {
+      pieces: { parts: { label: string; text: string }[]; holes: string[] }[];
+    };
+    const pieces = kit.pieces.map((p) => ({
+      ...p,
+      holes: [...p.holes, hole],
+      parts: p.parts.map((x) =>
+        x.label === 'Description' ? { ...x, text: `Watch the full flight: ${hole}` } : x,
+      ),
+    }));
+    return route.fulfill({ response: r, json: { ...kit, pieces } });
+  });
+  await page.goto(`${path}?part=texts`);
+  await expect(page.getByText(`Watch the full flight: ${hole}`)).toBeVisible();
+  const field = page.getByLabel('Link to the full flight');
+  await shot(page, '09-publish-link');
+  await field.fill('youtu.be/abc123');
+  const saves = page.waitForResponse(
+    (r) => r.url().endsWith('/kit') && r.request().method() === 'PUT',
+  );
+  await field.press('Enter');
+  await saves;
+  await expect(page.getByText('Watch the full flight: https://youtu.be/abc123')).toBeVisible();
+  await page.reload();
+  await expect(field).toHaveValue('https://youtu.be/abc123');
 });
 
 test('the charts were found after landing, and are the user’s to change', async ({ page }) => {

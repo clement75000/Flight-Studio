@@ -680,12 +680,15 @@ if (schema.includes('"want"') && schema.includes('"flown"')) {
   for (const [, json] of text.matchAll(/(?:THE HIGHLIGHT.*?|- SHORT): (\{.*\})$/gm)) {
     const x = JSON.parse(json);
     const name = x.texts.slice('publish/'.length, -'.md'.length);
-    const picture = x.title ? `${name}-cover.png` : `${name}-thumb-1-coast.jpg`;
+    const picture = x.title ? `${name}-cover-1-coast.png` : `${name}-thumb-1-coast.jpg`;
     copyFileSync(x.video, x.copyTo);
     still(x.video, 1, `publish/miniatures/${picture}`);
-    if (!x.title) still(x.video, 2, `publish/miniatures/${name}-thumb-2-turn.jpg`);
+    const others = x.title
+      ? [`${name}-cover-2-turn.png`, `${name}-cover-3-landing.png`]
+      : [`${name}-thumb-2-turn.jpg`];
+    for (const [i, f] of others.entries()) still(x.video, 1.5 + i / 2, `publish/miniatures/${f}`);
     const words = x.title
-      ? `${x.text}\n\n${x.tags.map((t) => `#${t}`).join(' ')}`
+      ? `${x.text}\n\nWatch the full flight: [LINK TO THE FULL FLIGHT]\n\n${x.tags.map((t) => `#${t}`).join(' ')}`
       : 'The flight in one minute.\n\n[LINK TO THE FULL FLIGHT]';
     writeFileSync(
       x.texts,

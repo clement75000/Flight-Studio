@@ -1,6 +1,6 @@
 # 0027: Titles and pictures with your own words
 
-The Publish page only let the user choose between what Claude had made. A Short has one title and one cover, so its tabs for
+The Publish page only let the user choose between what Claude had made. A Short had one title and one cover, so its tabs for
 them were hidden, and there was no way to have other words.
 
 - **Every post has a Title and a Thumbnail tab**, also when there is nothing to choose between yet.

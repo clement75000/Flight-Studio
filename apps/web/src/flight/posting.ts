@@ -101,6 +101,16 @@ export const named = (hole: string) => {
   const words = hole.slice(1, -1).toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
+/** Whether what is asked for is an address, as in `[LINK TO THE FULL FLIGHT]`. */
+export const isLink = (hole: string): boolean => /^\[LINK\b/.test(hole);
+/** Addresses typed without their beginning get it: YouTube makes no link of them otherwise. */
+export const wholeLinks = (fills: KitChoices['fills']): KitChoices['fills'] =>
+  Object.fromEntries(
+    Object.entries(fills).map(([hole, by]) => {
+      const to = by.trim();
+      return [hole, isLink(hole) && /^[\w-]+(\.[\w-]+)+(\/|$)/.test(to) ? `https://${to}` : by];
+    }),
+  );
 /** A text cut where something is still open, so it can be shown. */
 export const around = (text: string, blanks: readonly string[]) =>
   blanks

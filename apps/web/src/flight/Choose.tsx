@@ -5,24 +5,52 @@ import { Markdown } from '../chat/Markdown';
 import { call, flightUrl, keys, queries } from '../shared/api';
 import { errorText, Field, Key, Trouble } from '../shared/ui';
 import { DragHint, DragPicture } from './DragPicture';
-import { around, named, nearLimit, tooLong, type Post, type PostText } from './posting';
+import { around, isLink, named, nearLimit, tooLong, type Post, type PostText } from './posting';
 
-/** What only the user knows, and what Claude says to look at. */
-export function Before({
-  ref,
-  holes,
-  fills,
-  notes,
-  onFill,
-  onDone,
-}: {
-  ref: Ref<HTMLDivElement>;
+interface Filling {
+  ref?: Ref<HTMLDivElement> | undefined;
   holes: readonly string[];
   fills: KitChoices['fills'];
-  notes: string;
   onFill: (hole: string, by: string) => void;
   onDone: () => void;
-}) {
+}
+function Blanks({ ref, holes, fills, onFill, onDone }: Filling) {
+  return (
+    <div className="blanks" ref={ref}>
+      {holes.map((h) => (
+        <Field key={h} label={named(h)}>
+          <input
+            {...(isLink(h) ? { inputMode: 'url', placeholder: 'https://youtu.be/…' } : {})}
+            value={fills[h] ?? ''}
+            maxLength={500}
+            onChange={(e) => {
+              onFill(h, e.target.value);
+            }}
+            onBlur={onDone}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') onDone();
+            }}
+          />
+        </Field>
+      ))}
+    </div>
+  );
+}
+
+/** The link to the full video, asked for right above the texts it goes into. */
+export function Links(p: Filling) {
+  if (!p.holes.length) return null;
+  return (
+    <section className="panel" aria-label="Link to the full video">
+      <h2>Link to the full video</h2>
+      <p>Post the full video first, then paste its address here. It goes into every text.</p>
+      <Blanks {...p} />
+    </section>
+  );
+}
+
+/** What only the user knows, and what Claude says to look at. */
+export function Before({ ref, holes, fills, notes, onFill, onDone }: Filling & { notes: string }) {
   if (!holes.length && !notes) return null;
   const open = holes.filter((h) => !fills[h]?.trim()).length;
   return (
@@ -35,23 +63,7 @@ export function Before({
               ? `Only you know ${open === 1 ? 'this' : 'these'}. What you fill in goes into every text.`
               : 'All filled in, in every text.'}
           </p>
-          <div className="blanks" ref={ref}>
-            {holes.map((h) => (
-              <Field key={h} label={named(h)}>
-                <input
-                  value={fills[h] ?? ''}
-                  maxLength={500}
-                  onChange={(e) => {
-                    onFill(h, e.target.value);
-                  }}
-                  onBlur={onDone}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') onDone();
-                  }}
-                />
-              </Field>
-            ))}
-          </div>
+          <Blanks ref={ref} holes={holes} fills={fills} onFill={onFill} onDone={onDone} />
         </>
       )}
       {notes && (

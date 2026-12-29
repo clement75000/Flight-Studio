@@ -1,6 +1,15 @@
 import { expect, it } from 'vitest';
 import { kitChoicesSchema, readCopy } from '@flight-studio/core';
-import { around, named, nearLimit, postingNotes, settled, takes, tooLong } from './posting';
+import {
+  around,
+  named,
+  nearLimit,
+  postingNotes,
+  settled,
+  takes,
+  tooLong,
+  wholeLinks,
+} from './posting';
 
 const none = kitChoicesSchema.parse({});
 const piece = readCopy(
@@ -66,6 +75,16 @@ it('offers the title the user wrote beside Claude’s', () => {
   expect(p.title).toMatchObject({ text: 'Mine by Ana', own: true, count: 11, limit: 100 });
   // Emptied, Claude's first is chosen again.
   expect(settled(piece, { ...none, own: { 'youtube-x.md': ' ' } }).title?.text).toBe('One');
+});
+
+it('completes the address of the full video, and leaves other words alone', () => {
+  const link = '[LINK TO THE FULL FLIGHT]';
+  const to = (by: string) => wholeLinks({ [link]: by })[link];
+  expect(to(' youtu.be/abc ')).toBe('https://youtu.be/abc');
+  expect(to('https://youtu.be/abc')).toBe('https://youtu.be/abc');
+  expect(to('')).toBe('');
+  expect(to('not yet')).toBe('not yet');
+  expect(wholeLinks({ '[LIVERY AUTHOR]': 'ana.com' })).toEqual({ '[LIVERY AUTHOR]': 'ana.com' });
 });
 
 it('hands over in the order YouTube asks', () => {
