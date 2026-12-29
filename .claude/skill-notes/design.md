@@ -21,6 +21,7 @@
 - A flight's shape comes from `shared/sky.ts` (`FlightSummary.outline`; `withRoom` keeps the sky free for words). Its large picture is `/api/flights/<id>/cover`, for the first flight; the others show it only once it is made, else their small one. The user can choose the frame in "Edit clip".
 - Progress (`flights/Route.tsx`, `route.css`): the second view of Flights, and only there: over a flight's log it pushed the moments off the screen. Every flight has the same columns, so the steps line up down the page. A mark is told by its shape, never by a colour, and the words at the end are the one link to the next step. Judge it with several flights, one with four Shorts, and one that is all posted.
 - Slots (`shared/slots.ts`): a page fills them with a portal. From 1400 px a flight's own bar is in the top bar, where the app's other pages give it their room; from 1180 px the timeline is in `.under`, as wide as the window, and Claude's panel ends above it.
+- A flight's own bar has the flight's shape behind its name and pages (`.bar-shape`), one step lighter than the bar. It is as wide as the bar: only as wide as the name, it was a lump. The name has no line under it, which looked like a second open tab: the pencil beside it says that it can be changed.
 - The name of a flight has the class `.display`: large and narrow. Judge a page with real footage, not test bars.
 - Checks and other lists show what needs doing; what is fine is folded away (`Fine`).
 - Log (`flight/flight.css`): the picture and its quality on the left, the one next step and the moments on the right; the moments take the height that is left. In one column the picture sticks above them.
@@ -31,6 +32,7 @@
 - Highlight (`flight/HighlightPart.tsx`, `HighlightClips.tsx`): the picture and its keys stay in sight, beside the clips or above them. Pressing a clip shows it and opens its fields; the one in the picture is marked, also while it plays. The finished video and asking for another are folds under the clips.
 - Narration (`flight/Script.tsx`, `narration.css`): a line is its words, its place and its keys, in one row on a wide page, so judge it with seven lines or more. All that is written on the picture for what is said is in one panel, “Words on the picture”. The next step is the first panel: a script while there is none, then its voice.
 - Publish (`flight/publish.css`): what to post stays in sight on the left, what to choose is in tabs on the right. One key stands out: the next thing to take, or what has to be made again first.
+  What is behind is one list over the desk (`.notices`), a line each with its key. The last keys of the rows are one column, and the thumbnail's picture and keys stay on its line.
   The film is as high as leaves the whole list in sight (`--film`); a longer list needs its number changed.
 - Targets are 44 px, Mark and Stop 64 px. The cutting room fits 1440×900 without scrolling. On a phone it is for watching and notes.
 - `audit.mjs` also measures what is in closed folds: overflow and small targets there may be nothing. The ticks and radios it calls small have their whole line as target.

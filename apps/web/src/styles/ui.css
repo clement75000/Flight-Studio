@@ -479,8 +479,25 @@ aside.cards {
 .working {
   align-items: center;
 }
-.verdict > p {
+:is(.verdict, .verdict > .grow) > p {
   max-width: none;
+}
+/* Several things to know are one list, not a box each. */
+.notices {
+  background: var(--well);
+  box-shadow: var(--hairline) var(--panel-edge);
+  border-radius: var(--radius-m);
+}
+.notices > .verdict {
+  background: none;
+  box-shadow: none;
+}
+.notices .key {
+  min-width: 10em;
+}
+.notices > .verdict + .verdict {
+  border-block-start: 1px solid var(--line);
+  border-radius: 0;
 }
 .working .grow {
   display: flex;

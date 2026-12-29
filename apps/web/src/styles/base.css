@@ -109,6 +109,23 @@ input[type='radio'] {
   flex: none;
   accent-color: var(--accent);
 }
+/* The browser's own grey has no place in a coloured theme: an empty one is sunk, as a field is. */
+:is(input[type='checkbox'], input[type='radio']):not(:checked) {
+  appearance: none;
+  background: var(--well);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-s);
+}
+input[type='radio']:not(:checked) {
+  border-radius: var(--radius-round);
+}
+:is(input[type='checkbox'], input[type='radio']):not(:checked):disabled {
+  border-color: var(--line);
+}
+audio::-webkit-media-controls-enclosure {
+  background: var(--well);
+  border-radius: var(--radius-s);
+}
 input[type='range'] {
   margin: 0;
 }

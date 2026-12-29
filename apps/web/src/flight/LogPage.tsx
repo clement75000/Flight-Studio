@@ -220,16 +220,17 @@ function Story({ v }: { v: FlightView }) {
         rendered && <p>Your latest cut is rendered.</p>
       )}
       <div className="row log-next">
-        <Link className={rendered && !changes ? 'key' : 'key main'} to="cut">
-          <Icon name="scissors" />
-          Open the cut
-        </Link>
+        {/* The next step first, so it stays alone on its line where they don't all fit. */}
         {rendered && !changes && (
           <Link className="key main" to="publish">
             <Icon name="upload" />
             {v.stage === 'published' ? 'Open the publish kit' : 'Go to Publish'}
           </Link>
         )}
+        <Link className={rendered && !changes ? 'key' : 'key main'} to="cut">
+          <Icon name="scissors" />
+          Open the cut
+        </Link>
         {v.cut && <KeepFormat v={v} cut={v.cut} />}
       </div>
     </Panel>

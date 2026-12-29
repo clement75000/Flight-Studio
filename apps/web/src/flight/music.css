@@ -6,7 +6,7 @@
   min-width: 0;
 }
 .tracks > legend {
-  font-size: var(--text-xl);
+  font-size: var(--text-l);
   font-weight: 650;
   margin-block-end: var(--space-3);
 }
