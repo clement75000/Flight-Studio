@@ -14,6 +14,10 @@
 .flight > * {
   min-width: 0;
 }
+/* A notice over the whole page, on one line where there is room. */
+.flight > p {
+  max-width: none;
+}
 /* A second bar under the first, from edge to edge: the flight that is open, and its pages. */
 .flight-bar {
   display: flex;
@@ -174,7 +178,7 @@ input.title:not([type]):focus {
 }
 .moments {
   flex: 1 1 0;
-  min-height: 240px;
+  min-height: 208px;
   overflow: auto;
 }
 .moments:empty {
@@ -349,6 +353,14 @@ input.title:not([type]):focus {
 
 /* One column: the picture stays in sight above the moments. */
 @container page (max-width: 840px) {
+  /* What was beside the work is under it: an open panel first, and the folds beside it, one under the other. The
+     last row takes the height that is left, so that the folds stay together. */
+  .flight aside.cards:has(> .panel:first-child:not(.fold, :only-child)) {
+    grid-template-rows: repeat(3, auto) 1fr;
+  }
+  .flight aside.cards > .panel:first-child:not(.fold, :only-child) {
+    grid-row: span 4;
+  }
   .flight-bar nav a {
     justify-content: center;
     min-width: var(--target);
@@ -403,10 +415,9 @@ input.title:not([type]):focus {
     flex-wrap: wrap;
     gap: 0 var(--space-2);
   }
-  .flight-bar h1 {
-    flex-basis: 100%;
-  }
+  /* The cost is beside the name, and the pages have the line under them. */
   .flight-bar nav {
+    order: 1;
     flex: 1 0 100%;
     flex-wrap: wrap;
   }

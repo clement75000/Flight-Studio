@@ -185,34 +185,36 @@ export function ShortCard({
             <Words words={[s.name, ...(post ? [post] : [])]} />
           </div>
         </details>
-        <label className="tick">
-          <input
-            type="checkbox"
-            checked={s.branding}
-            disabled={noBranding !== '' && !s.branding}
-            onChange={(e) => {
-              change({ branding: e.target.checked });
-            }}
-          />
-          <span>
-            {v.takes.some((t) => t.hasApp)
-              ? 'With the app’s logo at the start and an end screen'
-              : 'With an end screen'}
-          </span>
-        </label>
-        {noBranding && <p className="quiet">{noBranding}</p>}
-        {music && (
+        <div className="row short-ticks">
           <label className="tick">
             <input
               type="checkbox"
-              checked={s.music}
+              checked={s.branding}
+              disabled={noBranding !== '' && !s.branding}
               onChange={(e) => {
-                change({ music: e.target.checked });
+                change({ branding: e.target.checked });
               }}
             />
-            <span>With the music of the film</span>
+            <span>
+              {v.takes.some((t) => t.hasApp)
+                ? 'With the app’s logo at the start and an end screen'
+                : 'With an end screen'}
+            </span>
           </label>
-        )}
+          {music && (
+            <label className="tick">
+              <input
+                type="checkbox"
+                checked={s.music}
+                onChange={(e) => {
+                  change({ music: e.target.checked });
+                }}
+              />
+              <span>With the music of the film</span>
+            </label>
+          )}
+        </div>
+        {noBranding && <p className="quiet">{noBranding}</p>}
       </div>
     </li>
   );

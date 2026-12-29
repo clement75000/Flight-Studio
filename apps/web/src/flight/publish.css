@@ -1,9 +1,11 @@
 /* The desk to post from: the film as it will look, and what to take along, stay in sight beside the choices. */
 .desk {
+  /* The film leaves room for the whole list of what to take along: both stay in sight. */
+  --film: clamp(280px, 100dvh - var(--under-bar) - 460px, 68dvh);
   display: grid;
   /* No wider than the film gets at its greatest height: the choices take the rest. */
   grid-template-columns:
-    minmax(0, min(50cqi - var(--gutter) - var(--space-3), 68dvh * 16 / 9))
+    minmax(0, min(50cqi - var(--gutter) - var(--space-3), var(--film) * 16 / 9))
     minmax(0, 1fr);
   gap: var(--space-6);
   align-items: start;
@@ -11,6 +13,9 @@
 .desk-post {
   position: sticky;
   inset-block-start: calc(var(--under-bar) + var(--space-4));
+}
+.desk-post .screen {
+  max-height: var(--film);
 }
 .desk-post img {
   object-fit: contain;
@@ -72,8 +77,8 @@
   color: var(--ink);
   box-shadow: var(--hairline) var(--edge);
 }
-/* The keys of a picture go below it together, not one by one. */
-.post-list .picture-keys {
+/* The keys of a file go below its name together, not one by one. */
+.post-list .file-keys {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-3);
@@ -266,6 +271,7 @@
 
 @container page (max-width: 840px) {
   .desk {
+    --film: 68dvh;
     grid-template-columns: minmax(0, 1fr);
   }
   .desk-post,
