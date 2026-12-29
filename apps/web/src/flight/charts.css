@@ -1,7 +1,7 @@
 /* A chart beside what is known about it, in the order of the flight. */
 .charts {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr));
   gap: var(--space-6);
 }
 .chart {
@@ -57,4 +57,13 @@
 }
 .chart-on > .grow {
   flex-basis: 160px;
+}
+/* On a phone the chart is small beside its words: a press shows it whole. */
+@container page (max-width: 700px) {
+  .chart > a {
+    flex-basis: 104px;
+  }
+  .chart > .stack {
+    flex-basis: 140px;
+  }
 }

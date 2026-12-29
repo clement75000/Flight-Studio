@@ -132,6 +132,14 @@
   }
 }
 
+/* On a very wide page two Shorts are side by side. What is opened in one leaves the other as it is. */
+.short-list {
+  --least: 560px;
+  align-items: start;
+}
+.short-ticks {
+  gap: 0 var(--space-6);
+}
 /* A Short beside its words, as a phone shows it. */
 .shorts-head {
   min-height: var(--target);

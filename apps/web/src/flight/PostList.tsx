@@ -102,16 +102,18 @@ export function PostList({
       <ol className="post-list" aria-label="What to post">
         {film && (
           <Row n={1} name={film.name} about={film.about} done={taken[film.name] === film.file}>
-            <FileKey
-              id={id}
-              path={film.file}
-              {...(film.at === undefined ? {} : { at: film.at })}
-              name={`the ${film.name.toLowerCase()}`}
-              main={next === film.name}
-              onTake={() => {
-                take(film.name, film.file, '');
-              }}
-            />
+            <div className="file-keys">
+              <FileKey
+                id={id}
+                path={film.file}
+                {...(film.at === undefined ? {} : { at: film.at })}
+                name={`the ${film.name.toLowerCase()}`}
+                main={next === film.name}
+                onTake={() => {
+                  take(film.name, film.file, '');
+                }}
+              />
+            </div>
           </Row>
         )}
         {list.map((x, i) => {
@@ -133,7 +135,7 @@ export function PostList({
                     take(x.name, x.file, '');
                   }}
                 />
-                <div className="picture-keys">
+                <div className="file-keys">
                   <FileKey
                     id={id}
                     path={`publish/${x.file}`}

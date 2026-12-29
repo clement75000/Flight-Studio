@@ -6,6 +6,7 @@
 - By default the room is neutral grey and the footage is the only colour. Yellow: Claude's proposals. Red: recording. Errors have no colour. The coloured themes (ADR 0020) tint the surfaces and `accent`: the main key, the chosen one, progress. Never use `accent` for a meaning of its own: in the neutral themes it is ink.
 - Icons (`shared/Icon.tsx`): `icon` on `Key`, `Panel` and a tab, or `<Icon>` in a link. Always beside words; add a drawing only for something that is pressed or gone to.
 - Panels side by side: `.cards` (`.forms` when they have fields). Pages have no greatest width; only `.narrow` has, for one thing to read or answer.
+- In one column, what was beside the work is under it: an open first panel has the folds beside it, one under the other (`aside.cards` in `flight.css`). Charts and Shorts go two in a row once each has 560 px.
 - Serve: `pnpm dev:mock`, then open the address it prints with `?key=`. Routes: `/`, `/record`, `/usage`, `/storage`, `/settings`, `/flight/<id>`, `/flight/<id>/charts`, `/flight/<id>/cut`, `/flight/<id>/sound`, `/flight/<id>/shorts`, `/flight/<id>/publish`.
 - Audit: give the page in full and the address the server prints as `--base`, which signs in:
   `audit.mjs http://127.0.0.1:5490/record --base "http://127.0.0.1:4490/?key=<key>"`. Use `127.0.0.1`, not `localhost`.
@@ -30,5 +31,7 @@
 - Highlight (`flight/HighlightPart.tsx`, `HighlightClips.tsx`): the picture and its keys stay in sight, beside the clips or above them. Pressing a clip shows it and opens its fields; the one in the picture is marked, also while it plays. The finished video and asking for another are folds under the clips.
 - Narration (`flight/Script.tsx`, `narration.css`): a line is its words, its place and its keys, in one row on a wide page, so judge it with seven lines or more. All that is written on the picture for what is said is in one panel, “Words on the picture”. The next step is the first panel: a script while there is none, then its voice.
 - Publish (`flight/publish.css`): what to post stays in sight on the left, what to choose is in tabs on the right. One key stands out: the next thing to take, or what has to be made again first.
+  The film is as high as leaves the whole list in sight (`--film`); a longer list needs its number changed.
 - Targets are 44 px, Mark and Stop 64 px. The cutting room fits 1440×900 without scrolling. On a phone it is for watching and notes.
+- `audit.mjs` also measures what is in closed folds: overflow and small targets there may be nothing. The ticks and radios it calls small have their whole line as target.
 - Verify: `pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm e2e`.

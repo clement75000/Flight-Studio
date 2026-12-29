@@ -126,7 +126,7 @@ function Listed({ v, saved }: { v: FlightView; saved: ShortsView }) {
         {list.length === 0 && (
           <p className="quiet">None yet. Ask Claude for three: you change them, then make them.</p>
         )}
-        <ul className="stack" aria-label="Shorts">
+        <ul className="cards short-list" aria-label="Shorts">
           {list.map((s) => (
             <ShortCard
               key={s.id}
