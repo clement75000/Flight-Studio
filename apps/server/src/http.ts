@@ -85,6 +85,19 @@ const SHOWN: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
   '.srt': 'text/plain; charset=utf-8',
 };
+/**
+ * What a player gets at once when it asks for the rest of a file. A browser opens six connections to a server and
+ * keeps one for as long as an answer goes on: a few videos that wait would hold them all, and then no picture loads
+ * and no video seeks. The player asks for the next piece when it needs it.
+ * A piece has to fit in what the browser takes in for a player that waits: with 1 MB, connections were still held.
+ */
+const PIECE = 256 * 1024;
+/** A range without an end, as a player asks for it, ends after one piece. Any other stays as it is. */
+const inPieces = (range: string): string =>
+  range.replace(
+    /^bytes=(\d{1,15})-$/,
+    (_, from: string) => `bytes=${from}-${Number(from) + PIECE - 1}`,
+  );
 const CSP =
   "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const COOKIE = 'flight_studio';
@@ -708,8 +721,9 @@ export async function appRoutes(
     r.type(type);
     // Range requests, so a two-hour video seeks at once, and a download that was cut off goes on. The version in
     // the address changes with the file. Told to download, a phone saves a video that it would play.
-    return (q.query as { download?: string }).download === undefined
-      ? r.sendFile(path, how)
-      : r.download(path, basename(path), how);
+    if ((q.query as { download?: string }).download !== undefined)
+      return r.download(path, basename(path), how);
+    if (q.raw.headers.range) q.raw.headers.range = inPieces(q.raw.headers.range);
+    return r.sendFile(path, how);
   });
 }
