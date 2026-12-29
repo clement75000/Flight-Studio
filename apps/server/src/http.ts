@@ -491,6 +491,17 @@ export async function appRoutes(
     studio.kit.settle(id, parse(kitChoicesSchema, q.body));
     return { ok: true };
   });
+  app.delete('/api/flights/:id/kit/pictures', (q) => {
+    const { id } = parse(at, q.params);
+    const { picture } = parse(z.object({ picture: z.string().min(1).max(500) }), q.body);
+    // Both write there, or read the picture that would go.
+    for (const kind of ['publish', 'pictures'] as const)
+      if (jobs.list.some((j) => j.flight === id && j.kind === kind && j.state === 'running'))
+        throw new Refused(409, 'Pictures are being made. Let that finish, or stop it.');
+    studio.kit.removePicture(id, picture);
+    events.send(id);
+    return { ok: true };
+  });
   app.post('/api/flights/:id/kit/pictures', (q) => {
     const { id } = parse(at, q.params);
     const wanted = parse(kitPicturesSchema, q.body);

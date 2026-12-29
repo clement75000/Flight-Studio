@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { z } from 'zod';
-import { headlineOf, type KitBack, type ShortClip } from '@flight-studio/core';
+import { type KitBack, type ShortClip } from '@flight-studio/core';
 import { canDrawThumbs, drawThumb, frameOf, sameFile, type Step } from '@flight-studio/media';
 import { PLAIN } from './bookends';
 import { readJson, writeWhole, type Config } from './config';
@@ -50,7 +50,8 @@ export interface OwnPictures {
   /** How the names of the files begin. */
   readonly stem: string;
   readonly upright: boolean;
-  readonly title: string;
+  /** The large lines. One that is empty is left out. */
+  readonly lines: readonly string[];
   readonly sub: string;
   readonly backs: readonly KitBack[];
   /** The shots of a Short, which know where the aircraft is. */
@@ -144,7 +145,7 @@ export class KitPictures {
           work,
           {
             ...rest,
-            headline: headlineOf(plain(o.title)),
+            headline: o.lines.filter(Boolean).map((x) => plain(x).toUpperCase()),
             ...(o.sub ? { sub: plain(o.sub).toUpperCase() } : {}),
           },
           this.brand(id, work),

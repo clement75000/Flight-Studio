@@ -13,6 +13,16 @@ import { clock } from '../shared/format';
 import { errorText, Field, Key, Trouble } from '../shared/ui';
 import { Frames } from './Frames';
 
+const LINES = [
+  { of: 'first', label: 'First line, in white', hint: '' },
+  {
+    of: 'second',
+    label: 'Second line, in yellow, if you want one',
+    hint: 'A long line makes both large lines smaller. Up to 12 letters each stay large on a phone.',
+  },
+  { of: 'sub', label: 'Small line under them, if you want one', hint: '' },
+] as const;
+
 /** Pictures with the user's own words, made beside those that are there. */
 export function OwnPictures({
   v,
@@ -23,8 +33,7 @@ export function OwnPictures({
   file: string;
   backs: readonly KitBack[];
 }) {
-  const [title, setTitle] = useState('');
-  const [sub, setSub] = useState('');
+  const [words, setWords] = useState({ first: '', second: '', sub: '' });
   const [picked, setPicked] = useState<readonly string[] | null>(null);
   // A shot that was cut meanwhile is not asked for.
   const on = (picked ?? backs.slice(0, 1).map((b) => b.id)).filter((x) =>
@@ -44,29 +53,22 @@ export function OwnPictures({
       aria-label="Make more with your words"
       onSubmit={(e) => {
         e.preventDefault();
-        make.mutate({ file, title, sub, on });
+        make.mutate({ file, ...words, on });
       }}
     >
       <h2>Make more with your words</h2>
       <p>The pictures above stay. Claude is not asked, so this costs nothing.</p>
-      <Field label="Title" hint="Two to four short words are the easiest to read on a phone.">
-        <input
-          value={title}
-          maxLength={60}
-          onChange={(e) => {
-            setTitle(e.target.value);
-          }}
-        />
-      </Field>
-      <Field label="Subtitle, if you want one">
-        <input
-          value={sub}
-          maxLength={60}
-          onChange={(e) => {
-            setSub(e.target.value);
-          }}
-        />
-      </Field>
+      {LINES.map(({ of, label, hint }) => (
+        <Field key={of} label={label} {...(hint ? { hint } : {})}>
+          <input
+            value={words[of]}
+            maxLength={60}
+            onChange={(e) => {
+              setWords({ ...words, [of]: e.target.value });
+            }}
+          />
+        </Field>
+      ))}
       <fieldset className="stack">
         <legend className="only-spoken">Put them on</legend>
         <p>Put them on these. You get one picture for each, up to {MOST_PICTURES} at a time.</p>
@@ -109,7 +111,7 @@ export function OwnPictures({
       </fieldset>
       {make.error && <Trouble>{errorText(make.error)}</Trouble>}
       <div className="row">
-        <Key type="submit" icon="image" disabled={busy || !title.trim() || !on.length}>
+        <Key type="submit" icon="image" disabled={busy || !words.first.trim() || !on.length}>
           {on.length > 1 ? `Make ${on.length} pictures` : 'Make the picture'}
         </Key>
         <span role="status">{made ? 'Made. You find them above, after the others.' : ''}</span>

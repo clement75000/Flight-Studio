@@ -1,7 +1,9 @@
+import { useMutation } from '@tanstack/react-query';
 import { useState, type Ref } from 'react';
 import type { CopyPiece, KitChoices } from '@flight-studio/core';
 import { Markdown } from '../chat/Markdown';
-import { Field, Key } from '../shared/ui';
+import { call, flightUrl, keys, queries } from '../shared/api';
+import { errorText, Field, Key, Trouble } from '../shared/ui';
 import { DragHint, DragPicture } from './DragPicture';
 import { around, named, nearLimit, tooLong, type Post, type PostText } from './posting';
 
@@ -140,12 +142,14 @@ export function Pictures({
   chosen,
   upright,
   onChoose,
+  onRemoved,
 }: {
   id: string;
   piece: CopyPiece;
   chosen: string | null;
   upright: boolean;
   onChoose: (file: string) => void;
+  onRemoved: (file: string) => void;
 }) {
   return (
     <fieldset className="panel">
@@ -173,7 +177,65 @@ export function Pictures({
           </label>
         ))}
       </div>
+      {chosen && (
+        <RemovePicture
+          key={chosen}
+          id={id}
+          file={chosen}
+          n={piece.pictures.indexOf(chosen) + 1}
+          onRemoved={onRemoved}
+        />
+      )}
     </fieldset>
+  );
+}
+
+/** Deletes the chosen picture, after a second press. */
+function RemovePicture({
+  id,
+  file,
+  n,
+  onRemoved,
+}: {
+  id: string;
+  file: string;
+  n: number;
+  onRemoved: (file: string) => void;
+}) {
+  const [sure, setSure] = useState(false);
+  const remove = useMutation({
+    mutationFn: () => call('DELETE', `${flightUrl(id)}/kit/pictures`, { picture: file }),
+    onSuccess: async () => {
+      await queries.invalidateQueries({ queryKey: keys.kit(id) });
+      onRemoved(file);
+    },
+  });
+  return (
+    <>
+      <div className="row">
+        <Key
+          icon={sure ? 'undo' : 'trash'}
+          look="quiet"
+          aria-label={`${sure ? 'Keep' : 'Delete'} thumbnail ${n}`}
+          onClick={() => {
+            setSure(!sure);
+          }}
+        >
+          {sure ? 'Keep it' : 'Delete the chosen one'}
+        </Key>
+        {sure && (
+          <Key
+            disabled={remove.isPending}
+            onClick={() => {
+              remove.mutate();
+            }}
+          >
+            Yes, delete it
+          </Key>
+        )}
+      </div>
+      {remove.error && <Trouble>{errorText(remove.error)}</Trouble>}
+    </>
   );
 }
 

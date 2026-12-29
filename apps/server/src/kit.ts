@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Step } from '@flight-studio/media';
 import {
@@ -144,6 +144,12 @@ export class PublishKit {
       throw new Refused(409, 'The shots of this video have changed. Load the page again.');
     this.own.check();
   }
+  /** Deletes a picture of the kit, whoever made it. Only what the kit shows can be named. */
+  removePicture(id: string, picture: string): void {
+    if (!this.view(id).pieces.some((p) => p.pictures.includes(picture)))
+      throw new Refused(404, 'That picture is not in the kit any more.');
+    rmSync(join(this.flights.folder(id), 'publish', picture), { force: true });
+  }
   /** Makes pictures with the user's words, beside those that are there. */
   async makePictures(id: string, w: Wanted, step: Step): Promise<void> {
     this.checkPictures(id, w);
@@ -155,7 +161,7 @@ export class PublishKit {
       id,
       {
         ...{ stem: stemOf(w.file), upright: isUpright(w.file, of) },
-        ...{ title: w.title, sub: w.sub, backs: chosen, shots: short?.clips ?? [] },
+        ...{ lines: [w.first, w.second], sub: w.sub, backs: chosen, shots: short?.clips ?? [] },
       },
       step,
     );

@@ -97,7 +97,7 @@ it('makes pictures with the user’s words beside those that are there', async (
   expect(shots.length).toBeGreaterThan(0);
   const pictures = async (file: string) =>
     (await kit()).pieces.find((p) => p.file === file)!.pictures;
-  const words = { title: 'night or <day>', sub: 'Tenerife for $5' };
+  const words = { first: 'night', second: 'or <day>', sub: 'Tenerife for $5' };
 
   // One for each shot, upright for a Short. Claude is not asked.
   const on = shots.slice(0, 2).map((b) => b.id);
@@ -135,7 +135,7 @@ it('makes pictures with the user’s words beside those that are there', async (
     id: film.pictures[1],
     picture: film.pictures[1],
   });
-  const again = { file: film.file, title: 'Madeira', on: [film.pictures[1]] };
+  const again = { file: film.file, first: 'Madeira', on: [film.pictures[1]] };
   expect((await work('kit/pictures', again)).error).toBe('');
   const made = JSON.parse(asked()) as Record<string, unknown>;
   expect(made).toMatchObject({ headline: ['MADEIRA'], picture: { subject: [1, 2, 3, 4] } });
@@ -144,6 +144,16 @@ it('makes pictures with the user’s words beside those that are there', async (
     ...film.pictures,
     'miniatures/lisbon-madeira-own-1.jpg',
   ]);
+
+  // One that is not wanted goes, and only a picture of the kit can.
+  const remove = async (picture: string) =>
+    (await s.call('DELETE', url('kit/pictures'), { picture })).status;
+  const mine = 'miniatures/lisbon-madeira-own-1.jpg';
+  expect(await remove(mine)).toBe(200);
+  expect(await pictures(film.file)).toEqual(film.pictures);
+  expect(await remove(mine)).toBe(404);
+  expect(await remove('../final.mp4')).toBe(404);
+  expect(existsSync(join(dir, 'final.mp4'))).toBe(true);
 
   // What is not there is not made.
   const none = { ...again, on: ['../../x'] };
