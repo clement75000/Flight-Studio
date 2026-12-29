@@ -36,7 +36,18 @@ export function Still({
 }
 
 /** About how a shot looks on a phone: its part of the picture, and its words. */
-export function Framed({ id, c, at }: { id: string; c: ShortClip; at: number }) {
+export function Framed({
+  id,
+  c,
+  at,
+  plain = false,
+}: {
+  id: string;
+  c: ShortClip;
+  at: number;
+  /** Without its words, where the picture is too small to read them. */
+  plain?: boolean;
+}) {
   const { x, w } = windowOf(c.layout === 'split' ? null : c.box);
   return (
     <div className="upright framed" aria-hidden="true">
@@ -46,9 +57,9 @@ export function Framed({ id, c, at }: { id: string; c: ShortClip; at: number }) 
         at={at}
         style={{ width: `${(1920 / w) * 100}%`, insetInlineStart: `${(-x / w) * 100}%` }}
       />
-      {c.layout === 'full' && c.title && <b>{c.title}</b>}
-      {c.layout === 'full' && c.sub && <span className="framed-sub">{c.sub}</span>}
-      {c.text && <span className="framed-text">{c.text}</span>}
+      {!plain && c.layout === 'full' && c.title && <b>{c.title}</b>}
+      {!plain && c.layout === 'full' && c.sub && <span className="framed-sub">{c.sub}</span>}
+      {!plain && c.text && <span className="framed-text">{c.text}</span>}
     </div>
   );
 }

@@ -79,7 +79,7 @@ export function HighlightClips({
     );
   };
   return (
-    <ol className="highlight-clips" aria-label="Clips of the highlight">
+    <ol className="pick-list" aria-label="Clips of the highlight">
       {end('intro', 'Opening')}
       {cut.clips.map((c, i) => (
         <Clip
@@ -164,7 +164,7 @@ function Clip({
     if (open) box.current?.scrollIntoView({ block: 'nearest' });
   }, [open]);
   return (
-    <li className={`highlight-clip ${pencil ? 'pencil' : ''}`} ref={box}>
+    <li className={`pick ${pencil ? 'pencil' : ''}`} ref={box}>
       <button
         type="button"
         {...(locked ? {} : { 'aria-expanded': open })}
@@ -175,13 +175,14 @@ function Clip({
         <span className="frame-pick">
           <Still id={v.id} seg={still.seg} at={(still.in + still.out) / 2} />
         </span>
-        <span className="highlight-says">
+        <span className="pick-says">
           <span>
             <strong>{name}</strong>{' '}
             <span className="quiet time">{clock(screen?.seconds ?? c.out - c.in, true)}</span>
             {pencil && <span className="only-spoken">, changed by Claude</span>}
+            {c.title && ' '}
+            {c.title && <span className="pick-title">“{c.title}”</span>}
           </span>
-          {c.title && <span>“{c.title}”</span>}
           {(c.why || screen) && <span className="quiet">{c.why || `${screen?.says ?? ''}.`}</span>}
         </span>
       </button>
