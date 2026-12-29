@@ -1543,6 +1543,7 @@ export class Studio {
         others,
         product: v.takes.some((t) => t.hasApp) ? 'remote-cockpit' : 'shot-director',
         credit: this.kit.credit(v.id),
+        thumbnails: this.config.settings.thumbnails,
         charts: this.charts.sources(
           v.id,
           stills.flatMap((c) => stillOf(c)?.file.replaceAll('\\', '/') ?? []),

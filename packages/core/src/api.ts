@@ -28,6 +28,9 @@ export const landingSteps = (c: LandingChoice, charts = false): LandingStep[] =>
   ...STEPS[c],
 ];
 export const STYLE_TEXT = 4000;
+/** The most thumbnails a kit asks of Claude for one video: each one costs. */
+export const MOST_THUMBNAILS = 8;
+const thumbnails = z.number().int().min(1).max(MOST_THUMBNAILS);
 export const settingsSchema = z.object({
   library: z.string().default(''),
   remoteCockpit: z.string().default(''),
@@ -54,6 +57,14 @@ export const settingsSchema = z.object({
   charts: z.boolean().default(true),
   /** How the user likes their films, in words. Sent with every cut, note and critique. */
   style: z.string().max(STYLE_TEXT).default(''),
+  /** How many thumbnails a new publish kit has, for each kind of video. */
+  thumbnails: z
+    .object({
+      film: thumbnails.default(5),
+      highlight: thumbnails.default(3),
+      short: thumbnails.default(3),
+    })
+    .default({ film: 5, highlight: 3, short: 3 }),
   /** Kinds of film the user makes again and again. */
   formats: z.array(formatSchema).max(FORMAT.most).default(FIRST_FORMATS),
   /** Who moves the camera during a recording. */

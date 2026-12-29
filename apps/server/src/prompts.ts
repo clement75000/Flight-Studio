@@ -26,6 +26,7 @@ import {
   type Format,
   type Move,
   type Phase,
+  type Settings,
   type SetupId,
   type Short,
   type ShortTake,
@@ -636,9 +637,12 @@ export interface KitWanted {
   /** What the music in the long film asks for. */
   readonly credit: string;
   readonly charts: readonly string[];
+  /** How many the user wants for each kind of video. */
+  readonly thumbnails: Settings['thumbnails'];
 }
 export function publishPrompt(v: FlightView, k: KitWanted): string {
-  const { film, others, product, credit, charts } = k;
+  const { film, others, product, credit, charts, thumbnails } = k;
+  const some = (n: number, what: string) => (n === 1 ? `one ${what}` : `${n} distinct ${what}s`);
   const highlight = others.find((x) => x.words === null);
   const shorts = others.filter((x) => x.words !== null);
   const facts = (x: VideoToPost) =>
@@ -660,7 +664,7 @@ ${
 
 - ${
     film
-      ? `Make publish/ as references/publish-layout.md says: README.md, videos/${film}.mp4 (a copy of final.mp4), miniatures/ with five distinct thumbnails of the 16:9 film made with thumb.mjs, and youtube-${film}.md.${others.length ? ' Then the same for the other videos below.' : ''}`
+      ? `Make publish/ as references/publish-layout.md says: README.md, videos/${film}.mp4 (a copy of final.mp4), miniatures/ with ${some(thumbnails.film, 'thumbnail')} of the 16:9 film made with thumb.mjs (the pilot chose how many, whatever the skill says), and youtube-${film}.md.${others.length ? ' Then the same for the other videos below.' : ''}`
       : 'Follow references/publish-layout.md. In README.md, keep what is there and add a row for each new video.'
   } Only these videos: ${film && !others.length ? 'no Shorts, no highlight, ' : ''}no other posts, no social.md.
 ${
@@ -671,14 +675,14 @@ ${
 }${
     highlight
       ? `- THE HIGHLIGHT, the flight in a minute or two (16:9; its edit is \`studio/highlight.json\`): ${facts(highlight)}
-  Copy the video, make three distinct thumbnails with thumb.mjs, named miniatures/${highlight.stem}-thumb-N-<concept>.jpg, from its own shots${film ? ' and other than those of the film' : ''}. Its texts have "Titles" (a numbered list of five, the best first), "Description" (between --- lines, with a line [LINK TO THE FULL FLIGHT]) and "Tags" (in a code block).
+  Copy the video, make ${some(thumbnails.highlight, 'thumbnail')} with thumb.mjs, named miniatures/${highlight.stem}-thumb-N-<concept>.jpg, from its own shots${film ? ' and other than those of the film' : ''}. Its texts have "Titles" (a numbered list of five, the best first), "Description" (between --- lines, with a line [LINK TO THE FULL FLIGHT]) and "Tags" (in a code block).
 `
       : ''
   }${
     shorts.length
       ? `- THE SHORTS, vertical videos (their shots are in \`studio/shorts.json\`):
 ${shorts.map((x) => `  - SHORT: ${facts(x)}`).join('\n')}
-  For each, copy the video and make three distinct upright covers (1080 × 1920), named miniatures/<name of its texts>-cover-N-<concept>.png, each on another moment of its own shots. Name all three in its texts, the one you would use first. The pilot has approved its title: take the words on each cover from it, and write no other title.
+  For each, copy the video and make ${some(thumbnails.short, 'upright cover')} (1080 × 1920), named miniatures/<name of its texts>-cover-N-<concept>.png, ${thumbnails.short === 1 ? 'from its own shots. Name it in its texts.' : 'each on another moment of its own shots. Name them all in its texts, the one you would use first.'} The pilot has approved its title: take the words on each cover from it, and write no other title.
   Its texts have "Title" (a numbered list of one: that title), "Description" and "Tags".
   "Description", between --- lines, each part after an empty line: the approved text, word for word; two to four short sentences that add what this Short shows and the viewer cannot see, such as the route, the aircraft, the place or the figures in the log, without telling the end; the line "Watch the full flight: [LINK TO THE FULL FLIGHT]", with that placeholder as it is; one line that says it was filmed in Microsoft Flight Simulator; then five to eight hashtags on one line, its approved tags first.
   "Tags", in a code block: 15 to 25 tags with commas between them, the approved ones first, then the aircraft, the airline, the airports by name and code, the route, the simulator, the moment shown and what people would search for. Under 500 characters in all, where a tag of several words counts two more. Only what is true of this Short.

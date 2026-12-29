@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { STYLE_TEXT } from '@flight-studio/core';
+import { MOST_THUMBNAILS, STYLE_TEXT } from '@flight-studio/core';
 import { Choice } from '../shared/Choice';
 import { Field, Panel } from '../shared/ui';
 import { Usual } from '../usage/Usual';
@@ -13,6 +13,12 @@ export interface PartProps {
   s: Saved;
   put: <K extends keyof Saved>(k: K, v: Saved[K]) => void;
 }
+
+const VIDEOS = [
+  ['film', 'The film'],
+  ['highlight', 'The highlight'],
+  ['short', 'Each Short'],
+] as const;
 
 export const ClaudePart = ({ s, put }: PartProps) => (
   <>
@@ -71,6 +77,30 @@ export const ClaudePart = ({ s, put }: PartProps) => (
       <Thinking s={s} put={put} />
     </Panel>
     <Abilities s={s} put={put} />
+    <Panel icon="upload" title="Thumbnails in a publish kit" id="thumbnails">
+      <p className="quiet">
+        How many Claude makes to choose from. Each one costs a little more. Used from the next kit
+        on: those you have stay as they are.
+      </p>
+      <div className="fields">
+        {VIDEOS.map(([of, label]) => (
+          <Field key={of} label={label}>
+            <select
+              value={s.thumbnails[of]}
+              onChange={(e) => {
+                put('thumbnails', { ...s.thumbnails, [of]: Number(e.target.value) });
+              }}
+            >
+              {Array.from({ length: MOST_THUMBNAILS }, (_, i) => (
+                <option key={i} value={i + 1}>
+                  {i + 1}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ))}
+      </div>
+    </Panel>
     <Panel icon="gauge" title="Spending" id="spending">
       <div className="fields">
         <Field
