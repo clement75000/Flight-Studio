@@ -11,7 +11,8 @@ the last: a Short without a video, or a film that nobody had posted, did not sho
   The number of a deleted Short may be used again: its mark goes over to its texts, which stay in the kit.
 - **Only an address on the web is taken**, as the page makes a link of it.
 
-The Flights page shows it as a second view beside the pictures, and the log of a flight shows its own.
+The Flights page shows it as a second view beside the pictures. A flight's log showed its own at first; it was taken off
+there, as it pushed the footage's timeline and the moments off the screen.
 
 - **One branch for each video, from the footage they share**: cut, video, kit, posted. The steps stand under each other over all
   flights, so what is missing shows by looking down the page. Each branch ends in its next step, as a link to where it is done.
