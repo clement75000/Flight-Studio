@@ -148,7 +148,15 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
               <p className="wrap">{kit.problems[piece.file]}</p>
             </Trouble>
           )}
-          {shown && <Tabs label="What to choose" tabs={tabs} open={shown} onOpen={openPart} />}
+          {shown && (
+            <Tabs
+              label="What to choose"
+              stays="column"
+              tabs={tabs}
+              open={shown}
+              onOpen={openPart}
+            />
+          )}
           {shown === 'title' && (
             <TabPanel id="title">
               <Titles

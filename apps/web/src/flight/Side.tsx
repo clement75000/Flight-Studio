@@ -40,6 +40,7 @@ export function Side({
           <div className="side-head">
             <Tabs
               label="Beside the picture"
+              stays="no"
               open={part}
               onOpen={open}
               tabs={[

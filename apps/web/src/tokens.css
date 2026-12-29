@@ -28,13 +28,16 @@
   /* The top bar's height. */
   --bar: calc(var(--target) + 2 * var(--space-1) + env(safe-area-inset-top));
 
+  --tabs-height: 0px; /* of the row of tabs that stays under the bar: Tabs.tsx measures it */
+  --column-tabs-height: 0px; /* of the row that stays over its own column */
+
   /* A page is as wide as the window: its panels go side by side. Only one thing to read or answer stays narrow. */
   --page-narrow: 720px;
   --panel-least: 300px; /* a panel beside others is no narrower */
   --panel-form: 440px; /* one with fields */
 
   --layer-raised: 1; /* above its neighbours, in one part of a page */
-  --layer-dock: 2; /* Claude's panel */
+  --layer-dock: 2; /* Claude's panel, and the tabs that stay in sight */
   --layer-pop: 3; /* the top bar with what its buttons open, and notices */
   --layer-sheet: 4; /* the same on a narrow screen */
   --layer-skip: 5;

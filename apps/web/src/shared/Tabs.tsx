@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
 import { Icon, type IconName } from './Icon';
 import { openTab, tabAfter } from './open-tab';
@@ -13,6 +13,44 @@ export interface Tab<T extends string = string> {
 /** `part`: which row of tabs, on a page with two. The panels have the same. */
 const domId = (part: string, id: string) => `${part}-${encodeURIComponent(id)}`;
 
+const STAYS = { page: 'stays-page', column: 'stays-column', no: '' } as const;
+const HEIGHT = { page: '--tabs-height', column: '--column-tabs-height' } as const;
+/** What sticks under the row, and what is scrolled to, counts on its height: it can take more than one line. */
+function useStays(open: string, part: string, stays: keyof typeof STAYS) {
+  const row = useRef<HTMLDivElement>(null);
+  const shown = useRef(open);
+  useLayoutEffect(() => {
+    const el = row.current;
+    if (!el || stays === 'no') return;
+    const name = HEIGHT[stays];
+    const { style } = document.documentElement;
+    const o = new ResizeObserver(() => {
+      style.setProperty(name, `${el.getBoundingClientRect().height}px`);
+    });
+    o.observe(el);
+    return () => {
+      o.disconnect();
+      style.removeProperty(name);
+    };
+  }, [stays]);
+  useLayoutEffect(() => {
+    const el = row.current;
+    const tab = el?.querySelector<HTMLElement>('[aria-selected=true]');
+    if (!el || !tab) return;
+    // On one line the open tab may be beyond its end.
+    const line = el.getBoundingClientRect();
+    const at = tab.getBoundingClientRect();
+    if (at.left < line.left || at.right > line.right)
+      el.scrollLeft += at.left - line.left - (line.width - at.width) / 2;
+    if (shown.current === open) return;
+    shown.current = open;
+    // Opened from far down the page, a part starts at its start.
+    const panel = stays === 'no' ? null : document.getElementById(domId(part, open));
+    if (panel && panel.getBoundingClientRect().top < line.bottom) panel.scrollIntoView();
+  }, [open, part, stays]);
+  return row;
+}
+
 /** Parts of a page, one at a time. For things that must be seen together, use a column. */
 export function Tabs<T extends string>({
   label,
@@ -20,15 +58,19 @@ export function Tabs<T extends string>({
   open,
   onOpen,
   part = 'part',
+  stays = 'page',
 }: {
   label: string;
   tabs: readonly Tab<T>[];
   open: T;
   onOpen: (id: T) => void;
   part?: string;
+  /** Where it stays in sight while the page scrolls: over the page (one row at most), or over its own column. */
+  stays?: keyof typeof STAYS;
 }) {
+  const row = useStays(open, part, stays);
   return (
-    <div className="tabs" role="tablist" aria-label={label}>
+    <div className={`tabs ${STAYS[stays]}`} ref={row} role="tablist" aria-label={label}>
       {tabs.map((t, i) => (
         <button
           key={t.id}
