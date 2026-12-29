@@ -744,8 +744,9 @@ export async function appRoutes(
     return { ok: true };
   });
 
-  // A page's address has no ending: a file that is not there is told so.
-  await webFiles(app, p.web, (url) => !/^\/(api|media)|\.\w+(\?|$)/.test(url));
+  // A page's address has no ending: a file that is not there is told so. What follows the ? may name one, as
+  // the open post of a kit does.
+  await webFiles(app, p.web, (url) => !/^\/(api|media)|^[^?]*\.\w+(\?|$)/.test(url));
   app.get('/media/:id/*', (q, r) => {
     const { id, '*': path } = parse(at.extend({ '*': z.string() }), q.params);
     const type = SHOWN[extname(path).toLowerCase()];

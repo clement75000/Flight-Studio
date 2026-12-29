@@ -117,6 +117,9 @@ it('lets a device in by its code only, and gives it the app without what belongs
   // However it is spelled: the router reads these as /api/state too.
   for (const url of ['/%61pi/state', '/api%2fstate', '/api/state?x=/api/pair'])
     expect((await ask('GET', url)).statusCode, url).toBeGreaterThanOrEqual(401);
+  // The open post of a kit is in the address by its file: still a page. A missing file is not one.
+  expect((await ask('GET', '/flight/x/publish?post=youtube.md')).body).toContain('Flight');
+  expect((await ask('GET', '/gone.js?v=1')).statusCode).toBe(404);
   // Not a route: the empty page, without data.
   expect((await ask('GET', '//api/state')).body).toBe('<title>Flight-Studio</title>');
   expect(
