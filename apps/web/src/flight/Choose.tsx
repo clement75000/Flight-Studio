@@ -54,7 +54,6 @@ export function Before({ ref, holes, fills, notes, onFill, onDone }: Filling & {
   const open = holes.filter((h) => !fills[h]?.trim()).length;
   return (
     <section className="panel" aria-label="Before you post">
-      <h2>Before you post</h2>
       {holes.length > 0 && (
         <>
           <p role="status">
@@ -95,7 +94,6 @@ export function Titles({
   return (
     <fieldset className="panel">
       <legend className="only-spoken">Title</legend>
-      <h2>Title</h2>
       <div className="titles">
         {post.titles
           .filter((x) => !x.own)
@@ -165,7 +163,6 @@ export function Pictures({
   return (
     <fieldset className="panel">
       <legend className="only-spoken">Thumbnail</legend>
-      <h2>Thumbnail</h2>
       <DragHint onto="YouTube" />
       <div className={`pictures ${upright ? 'tall' : ''}`}>
         {piece.pictures.map((f, i) => (

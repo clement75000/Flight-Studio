@@ -234,6 +234,11 @@ form {
 .tabs.titled strong {
   font-weight: 600;
 }
+.tabs button .sign.done {
+  background: none;
+  color: inherit;
+  box-shadow: var(--hairline) var(--edge);
+}
 .tab-about {
   flex: 1 0 100%;
   width: 0;
