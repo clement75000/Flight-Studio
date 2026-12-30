@@ -79,6 +79,17 @@ export function takes(p: Post, film: boolean): Take[] {
   ];
 }
 
+/** The tab on which something to take is chosen. */
+export const partOf = (x: Take): 'title' | 'thumbnail' | 'texts' =>
+  x.kind === 'picture' ? 'thumbnail' : x.name === 'Title' ? 'title' : 'texts';
+
+/** How a text begins: its first line with words, as a site shows it before "more". */
+export const beginning = (text: string): string =>
+  text
+    .split('\n')
+    .map((x) => x.trim())
+    .find(Boolean) ?? '';
+
 export const tooLong = (x: CopyPart): boolean => x.limit !== null && x.count > x.limit;
 /** Whether a text comes near what its site allows: before that, its length is no news. */
 export const nearLimit = (x: CopyPart): boolean => x.limit !== null && x.count > x.limit * 0.8;

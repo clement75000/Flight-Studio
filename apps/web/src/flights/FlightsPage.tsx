@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router';
 import type { LandingChoice } from '@flight-studio/core';
 import { ApiError, coverUrl, media, useAppState, useFlights } from '../shared/api';
 import { day } from '../shared/format';
+import { Picture } from '../shared/Picture';
 import { skyline, withRoom } from '../shared/sky';
 import { errorText, Field, Key, Trouble } from '../shared/ui';
 import { useStorage } from '../storage/data';
@@ -289,34 +290,3 @@ const Flight = ({ f, n }: Listed) => {
     </li>
   );
 };
-
-/** A picture under the flight's altitude. One that is not there, or can't be read, leaves its shape. */
-function Picture({
-  src,
-  shape,
-  until,
-}: {
-  src: string | null;
-  shape?: string;
-  /** Shown while the picture itself is on its way: the first time, it is still to be made. */
-  until?: string | null;
-}) {
-  const [lost, setLost] = useState(false);
-  return (
-    <span className="flight-picture" style={shape ? { clipPath: shape } : undefined}>
-      {src && !lost ? (
-        <img
-          src={src}
-          alt=""
-          loading="lazy"
-          style={until ? { backgroundImage: `url("${until}")` } : undefined}
-          onError={() => {
-            setLost(true);
-          }}
-        />
-      ) : (
-        <span className="no-poster">{src ? 'No picture' : 'No picture yet'}</span>
-      )}
-    </span>
-  );
-}

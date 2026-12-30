@@ -14,7 +14,7 @@ import { call, flightUrl, keys, media, queries } from '../shared/api';
 import { Fold } from '../shared/Fold';
 import { size } from '../shared/format';
 import { Icon } from '../shared/Icon';
-import { TabPanel, tabPanel, Tabs, useTab, type Tab } from '../shared/Tabs';
+import { goToTab, TabPanel, tabPanel, Tabs, useTab, type Tab } from '../shared/Tabs';
 import { errorText, Trouble } from '../shared/ui';
 import { Before, Links, Pictures, Text, Titles } from './Choose';
 import { Files } from './Files';
@@ -23,10 +23,9 @@ import { leftOut, pieceName, toAdd, whereOld } from './kit-videos';
 import { tooShort } from './music';
 import { PostList, type PostFilm } from './PostList';
 import { PostedPart } from './PostedPart';
-import { Subtitles } from './Subtitles';
 import { textsName } from './desk';
 import { OWN, OwnPictures } from './OwnPictures';
-import { isLink, postingNotes, settled, takes, tooLong, wholeLinks } from './posting';
+import { isLink, partOf, postingNotes, settled, takes, tooLong, wholeLinks } from './posting';
 
 const PARTS = ['title', 'thumbnail', 'texts', 'before'] as const;
 
@@ -141,6 +140,7 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
             icon: isUpright(p.file, kit.videos.find((x) => x.text === p.file)?.of)
               ? 'shorts'
               : 'film',
+            done: kit.posted[videoOf(kit, p.file)] !== undefined && 'posted',
           }))}
           open={piece.file}
           onOpen={openPiece}
@@ -165,7 +165,7 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
           {!film && now.picture && (
             <img className="screen" src={media(v.id, `publish/${now.picture}`)} alt="To post" />
           )}
-          <h2 className="wrap">{now.title?.text ?? piece.title}</h2>
+          <h2 className="display wrap">{now.title?.text ?? piece.title}</h2>
           {/* Under an upright video there is no room for it. */}
           {!upright && wrong}
         </section>
@@ -180,15 +180,24 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
             onTake={(name, what) => {
               setTaken((t) => ({ ...t, [piece.file]: { ...t[piece.file], [name]: what } }));
             }}
+            onChange={(x) => {
+              const to = partOf(x);
+              openPart(to);
+              goToTab(to);
+            }}
+            open={shown}
+            upright={upright}
+            subtitles={
+              long && !old && v.films[0]?.subtitles
+                ? { file: v.films[0].subtitles, at: v.films[0].at }
+                : undefined
+            }
             onBlanks={() => {
               wanted.current = true;
               if (shown === 'before') toBlank();
               else openPart('before');
             }}
           />
-          {long && !old && v.films[0]?.subtitles && (
-            <Subtitles id={v.id} file={v.films[0].subtitles} at={v.films[0].at} />
-          )}
           <PostedPart
             key={of}
             id={v.id}

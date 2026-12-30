@@ -11,9 +11,15 @@ export interface Tab<T extends string = string> {
   readonly about?: string | undefined;
   /** What on it needs the user, in a few words: a closed tab hides nothing that does. */
   readonly needs?: string | false;
+  /** What is behind the user on it, in a word: `posted`. */
+  readonly done?: string | false;
 }
 /** `part`: which row of tabs, on a page with two. The panels have the same. */
 const domId = (part: string, id: string) => `${part}-${encodeURIComponent(id)}`;
+
+/** Goes to a tab from elsewhere on the page. It comes into sight, and the keyboard goes on from it. */
+export const goToTab = (id: string, part = 'part') =>
+  document.getElementById(`${domId(part, id)}-tab`)?.focus();
 
 const STAYS = { page: 'stays-page', column: 'stays-column', no: '' } as const;
 const HEIGHT = { page: '--tabs-height', column: '--column-tabs-height' } as const;
@@ -86,7 +92,7 @@ export function Tabs<T extends string>({
           {...(t.about
             ? {
                 title: `${t.name}: ${t.about}`,
-                'aria-label': `${t.name}: ${t.about}${t.needs ? `, ${t.needs}` : ''}`,
+                'aria-label': [`${t.name}: ${t.about}`, t.needs, t.done].filter(Boolean).join(', '),
               }
             : {})}
           onClick={() => {
@@ -109,6 +115,14 @@ export function Tabs<T extends string>({
                 !
               </span>
               <span className="only-spoken">, {t.needs}</span>
+            </>
+          )}
+          {t.done && (
+            <>
+              <span className="sign done" aria-hidden="true">
+                ✓
+              </span>
+              <span className="only-spoken">, {t.done}</span>
             </>
           )}
           {t.about && <span className="tab-about">{t.about}</span>}
