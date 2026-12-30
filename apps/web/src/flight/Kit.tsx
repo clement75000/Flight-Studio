@@ -18,7 +18,7 @@ import { errorText, Trouble } from '../shared/ui';
 import { Before, Links, Pictures, Text, Titles } from './Choose';
 import { Files } from './Files';
 import { DoKey, KitCost } from './KitKeys';
-import { leftOut, toAdd, whereOld } from './kit-videos';
+import { leftOut, pieceName, toAdd, whereOld } from './kit-videos';
 import { tooShort } from './music';
 import { PostList, type PostFilm } from './PostList';
 import { PostedPart } from './PostedPart';
@@ -120,7 +120,13 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
         <Tabs
           label="What to post"
           part="post"
-          tabs={kit.pieces.map((p) => ({ id: p.file, name: p.title }))}
+          tabs={kit.pieces.map((p) => ({
+            id: p.file,
+            ...pieceName(p.title),
+            icon: isUpright(p.file, kit.videos.find((x) => x.text === p.file)?.of)
+              ? 'shorts'
+              : 'film',
+          }))}
           open={piece.file}
           onOpen={openPiece}
         />

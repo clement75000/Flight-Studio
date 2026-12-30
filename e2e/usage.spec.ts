@@ -49,6 +49,12 @@ const limits = () => {
 };
 
 test('shows what Claude used', async ({ page, baseURL }) => {
+  // What is asked "today" must still be today at the end: near midnight, the test waits for the new day.
+  const left = new Date().setHours(24, 0, 0, 0) - Date.now();
+  if (left < 60_000) {
+    test.setTimeout(170_000);
+    await page.waitForTimeout(left + 1000);
+  }
   const errors: string[] = [];
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text());
