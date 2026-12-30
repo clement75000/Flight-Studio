@@ -11,6 +11,7 @@ import {
   type KitChoices,
 } from '@flight-studio/core';
 import { call, flightUrl, keys, media, queries } from '../shared/api';
+import { Fold } from '../shared/Fold';
 import { size } from '../shared/format';
 import { Icon } from '../shared/Icon';
 import { TabPanel, tabPanel, Tabs, useTab, type Tab } from '../shared/Tabs';
@@ -24,12 +25,12 @@ import { PostList, type PostFilm } from './PostList';
 import { PostedPart } from './PostedPart';
 import { Subtitles } from './Subtitles';
 import { textsName } from './desk';
-import { OwnPictures } from './OwnPictures';
+import { OWN, OwnPictures } from './OwnPictures';
 import { isLink, postingNotes, settled, takes, tooLong, wholeLinks } from './posting';
 
 const PARTS = ['title', 'thumbnail', 'texts', 'before'] as const;
 
-/** The desk to post from: the film as it will look and what to take along, beside what is still to choose. */
+/** The desk to post from: the film as it will look, what to take along, and what is still to choose. */
 export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
   const [mine, setMine] = useState(kit.choices);
   // The page shows this only for a kit with something in it.
@@ -83,6 +84,20 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
   const notes = postingNotes(piece, kit);
   const blank = holes.filter((h) => !mine.fills[h]?.trim()).length;
   const backs = kit.backs[piece.file] ?? [];
+  const wrong = (
+    <>
+      {long && tooShort(v.films[0]) && (
+        <Trouble>
+          <p>{tooShort(v.films[0])}</p>
+        </Trouble>
+      )}
+      {kit.problems[piece.file] && (
+        <Trouble>
+          <p className="wrap">{kit.problems[piece.file]}</p>
+        </Trouble>
+      )}
+    </>
+  );
   // Also with one title and one picture, as a Short has: the user can add their own.
   const tabs: Tab<(typeof PARTS)[number]>[] = [
     {
@@ -132,11 +147,11 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
         />
       )}
       <div
-        className="desk"
+        className={`desk ${upright ? 'upright-desk' : ''}`}
         key={piece.file}
         {...(kit.pieces.length > 1 ? tabPanel(piece.file, 'post') : {})}
       >
-        <section className="desk-post stack" aria-label="Post it">
+        <section className="desk-film stack" aria-label="How it will look">
           {film && (
             <video
               className={upright ? 'upright' : 'screen'}
@@ -151,6 +166,11 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
             <img className="screen" src={media(v.id, `publish/${now.picture}`)} alt="To post" />
           )}
           <h2 className="wrap">{now.title?.text ?? piece.title}</h2>
+          {/* Under an upright video there is no room for it. */}
+          {!upright && wrong}
+        </section>
+        <section className="desk-post stack" aria-label="Post it">
+          {upright && wrong}
           <PostList
             id={v.id}
             film={film}
@@ -181,20 +201,9 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
                 settle({ fills: { ...mine.fills, [FULL_FLIGHT]: link } });
             }}
           />
-          <p className="quiet">You post it yourself: the studio never uploads anything.</p>
         </section>
         <div className="stack desk-choose">
           {save.error && <Trouble>{errorText(save.error)}</Trouble>}
-          {long && tooShort(v.films[0]) && (
-            <Trouble>
-              <p>{tooShort(v.films[0])}</p>
-            </Trouble>
-          )}
-          {kit.problems[piece.file] && (
-            <Trouble>
-              <p className="wrap">{kit.problems[piece.file]}</p>
-            </Trouble>
-          )}
           {shown && (
             <Tabs
               label="What to choose"
@@ -204,67 +213,76 @@ export function Kit({ v, kit }: { v: FlightView; kit: KitView }) {
               onOpen={openPart}
             />
           )}
-          {shown === 'title' && (
-            <TabPanel id="title">
-              <Titles
-                post={now}
-                own={mine.own[piece.file] ?? ''}
-                onChoose={(was) => {
-                  settle({ titles: { ...mine.titles, [piece.file]: was } });
-                }}
-                onOwn={(text) => {
-                  // What is being written is what is wanted. Emptied, Claude's first is chosen again.
-                  setMine({
-                    ...mine,
-                    own: { ...mine.own, [piece.file]: text },
-                    titles: { ...mine.titles, [piece.file]: text.trim() },
-                  });
-                }}
-                onDone={() => {
-                  save.mutate(mine);
-                }}
-              />
-            </TabPanel>
-          )}
-          {shown === 'thumbnail' && (
-            <TabPanel id="thumbnail">
-              {piece.pictures.length > 0 && (
-                <Pictures
-                  id={v.id}
-                  piece={piece}
-                  chosen={now.picture}
-                  upright={upright}
-                  onChoose={(f) => {
-                    settle({ pictures: { ...mine.pictures, [piece.file]: f } });
+          <div className="desk-room">
+            {shown === 'title' && (
+              <TabPanel id="title">
+                <Titles
+                  post={now}
+                  own={mine.own[piece.file] ?? ''}
+                  onChoose={(was) => {
+                    settle({ titles: { ...mine.titles, [piece.file]: was } });
                   }}
-                  onRemoved={(f) => {
-                    // Its name may be given to a new one, which nobody has chosen.
-                    const { [piece.file]: was, ...rest } = mine.pictures;
-                    if (was === f) settle({ pictures: rest });
+                  onOwn={(text) => {
+                    // What is being written is what is wanted. Emptied, Claude's first is chosen again.
+                    setMine({
+                      ...mine,
+                      own: { ...mine.own, [piece.file]: text },
+                      titles: { ...mine.titles, [piece.file]: text.trim() },
+                    });
+                  }}
+                  onDone={() => {
+                    save.mutate(mine);
                   }}
                 />
-              )}
-              {backs.length > 0 && <OwnPictures v={v} file={piece.file} backs={backs} />}
-            </TabPanel>
-          )}
-          {shown === 'texts' && (
-            <TabPanel id="texts">
-              <Links
-                {...filling}
-                holes={piece.holes.filter(
-                  (h) => isLink(h) && now.texts.some((x) => x.was.includes(h)),
+              </TabPanel>
+            )}
+            {shown === 'thumbnail' && (
+              <TabPanel id="thumbnail">
+                {piece.pictures.length > 0 && (
+                  <Pictures
+                    id={v.id}
+                    piece={piece}
+                    chosen={now.picture}
+                    upright={upright}
+                    onChoose={(f) => {
+                      settle({ pictures: { ...mine.pictures, [piece.file]: f } });
+                    }}
+                    onRemoved={(f) => {
+                      // Its name may be given to a new one, which nobody has chosen.
+                      const { [piece.file]: was, ...rest } = mine.pictures;
+                      if (was === f) settle({ pictures: rest });
+                    }}
+                  />
                 )}
-              />
-              {now.texts.map((x) => (
-                <Text key={x.label} text={x} />
-              ))}
-            </TabPanel>
-          )}
-          {shown === 'before' && (
-            <TabPanel id="before">
-              <Before {...filling} ref={blanks} holes={holes} notes={notes} />
-            </TabPanel>
-          )}
+                {backs.length > 0 && (
+                  <Fold title={OWN} as="h2" icon="image" panel open={!piece.pictures.length}>
+                    <OwnPictures v={v} file={piece.file} backs={backs} />
+                  </Fold>
+                )}
+              </TabPanel>
+            )}
+            {shown === 'texts' && (
+              <TabPanel id="texts">
+                <Links
+                  {...filling}
+                  holes={piece.holes.filter(
+                    (h) => isLink(h) && now.texts.some((x) => x.was.includes(h)),
+                  )}
+                />
+                {now.texts.map((x) => (
+                  <Text key={x.label} text={x} />
+                ))}
+              </TabPanel>
+            )}
+            {shown === 'before' && (
+              <TabPanel id="before">
+                <Before {...filling} ref={blanks} holes={holes} notes={notes} />
+              </TabPanel>
+            )}
+          </div>
+        </div>
+        <div className="desk-more">
+          <p className="quiet">You post it yourself: the studio never uploads anything.</p>
           <Files id={v.id} piece={piece} />
           {v.cut && !old && <Again v={v} />}
         </div>

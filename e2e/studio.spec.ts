@@ -712,6 +712,25 @@ test('from the first start to the publish kit', async ({ page }) => {
   await expect(taken).toHaveCount(1);
   await page.waitForTimeout(500);
   await shot(page, '09-publish');
+  // The film, what to post and what to choose are side by side, and the page fits the window on every tab.
+  const beside = async (names: readonly string[]) => {
+    const tops = [];
+    let right = 0;
+    for (const at of ['.desk-film', '.desk-post', '.desk-choose']) {
+      const b = await page.locator(at).boundingBox();
+      if (!b) throw new Error(`no ${at}`);
+      expect(b.x, at).toBeGreaterThanOrEqual(right);
+      right = b.x + b.width;
+      tops.push(b.y);
+    }
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(1);
+    for (const name of names) {
+      await tab(name).click();
+      const over = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+      expect(over, name).toBeLessThanOrEqual(0);
+    }
+  };
+  await beside(['Thumbnail', 'Description and tags', 'Before you post', 'Title']);
   for (const width of [390, 900]) {
     await page.setViewportSize({ width, height: 900 });
     await shot(page, `09-publish-${width}`);
@@ -742,6 +761,7 @@ test('from the first start to the publish kit', async ({ page }) => {
   await expect(page.getByText(/^Subtitles for what is spoken/)).toHaveCount(0);
   await page.waitForTimeout(500);
   await shot(page, '09-publish-short');
+  await beside(['Thumbnail', 'Description and tags', 'Title']);
   await page.setViewportSize({ width: 390, height: 900 });
   await shot(page, '09-publish-short-390');
   await tab('Thumbnail').click();
@@ -1136,11 +1156,16 @@ test('a post takes a title and pictures with the user’s own words', async ({ p
   await expect(pictures.first()).toBeVisible();
   const before = await pictures.count();
   const make = page.getByRole('form', { name: 'Make more with your words' });
+  await page.getByText('Make more with your words').click();
   await expect(make.getByRole('button', { name: 'Make the picture' })).toBeDisabled();
   await make.getByRole('textbox', { name: /^First line/ }).fill('Night');
   await make.getByRole('textbox', { name: /^Second line/ }).fill('or day?');
   await make.getByRole('textbox', { name: /^Small line/ }).fill('Lisbon to Madeira');
   await make.getByRole('checkbox').nth(1).check();
+  // The open form scrolls in its column: the page does not grow with it.
+  expect(
+    await page.evaluate(() => document.documentElement.scrollHeight - innerHeight),
+  ).toBeLessThanOrEqual(0);
   await shot(page, '09-publish-own-pictures');
   await page.setViewportSize({ width: 390, height: 900 });
   await shot(page, '09-publish-own-pictures-390');

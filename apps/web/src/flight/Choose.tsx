@@ -42,7 +42,6 @@ export function Links(p: Filling) {
   if (!p.holes.length) return null;
   return (
     <section className="panel" aria-label="Link to the full video">
-      <h2>Link to the full video</h2>
       <p>Post the full video first, then paste its address here. It goes into every text.</p>
       <Blanks {...p} />
     </section>

@@ -1,33 +1,80 @@
-/* The desk to post from: the film as it will look, and what to take along, stay in sight beside the choices. */
+/* The desk to post from: the film as it will look, what to take along, and what there is to choose, side by side. It is
+   as high as the window: the choices scroll in their own place, and add no height to the page. */
 .desk {
-  /* The film leaves room for the whole list of what to take along: both stay in sight. */
-  --film: clamp(280px, 100dvh - var(--under-bar) - 460px, 68dvh);
+  flex: 1;
   display: grid;
-  /* No wider than the film gets at its greatest height: the choices take the rest. */
-  grid-template-columns:
-    minmax(0, min(50cqi - var(--gutter) - var(--space-3), var(--film) * 16 / 9))
-    minmax(0, 1fr);
-  gap: var(--space-6);
+  /* The film takes most of what a larger window adds, as far as what is under it stays in sight. */
+  --film: min(46cqi - 230px, (100dvh - var(--under-bar) - 330px) * 16 / 9);
+  grid-template:
+    'film post choose' auto 'more post choose' 1fr / minmax(0, max(280px, var(--film)))
+    minmax(0, 5fr) minmax(0, 6fr);
+  gap: var(--space-4) var(--space-6);
   align-items: start;
 }
+/* An upright video takes the whole height, and is as wide as that makes it. */
+.upright-desk {
+  --over: 0px;
+  --see: max(260px, 100dvh - var(--under-bar) - var(--over) - 145px);
+  grid-template:
+    'film post choose' auto 'film more choose' 1fr / minmax(0, min(28cqi, var(--see) * 9 / 16))
+    minmax(0, 1fr) minmax(0, 1fr);
+}
+/* What is over it takes room too: the flight's own bar, where it is not in the top bar, and the notices. */
+.flight-bar ~ .upright-desk {
+  --over: 60px;
+}
+.notices ~ .upright-desk {
+  --over: 76px;
+}
+.flight-bar ~ .notices ~ .upright-desk {
+  --over: 136px;
+}
+.desk-film {
+  grid-area: film;
+}
 .desk-post {
-  position: sticky;
-  inset-block-start: calc(var(--under-bar) + var(--space-4));
+  grid-area: post;
 }
-.desk-post .screen {
-  max-height: var(--film);
+.desk-more {
+  grid-area: more;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  min-width: 0;
 }
-.desk-post img {
-  object-fit: contain;
-}
-.desk-post .upright {
-  max-height: 68dvh;
-}
-.desk-post h2 {
-  font-size: var(--text-xl);
+/* Closed folds share a line where they fit. */
+.desk-more > :is(p, details[open]) {
+  flex: 1 0 100%;
+  min-width: 0;
 }
 .desk-choose {
-  gap: var(--space-4);
+  grid-area: choose;
+  align-self: stretch;
+}
+:is(.desk-film, .desk-post, .desk-choose) {
+  gap: var(--space-3);
+}
+.desk-room {
+  flex: 1 1 0;
+  position: relative; /* what is only spoken scrolls with it */
+  min-height: 280px;
+  overflow: auto;
+}
+.desk-room :is(.stack, .panel) {
+  gap: var(--space-3);
+}
+/* Four of them on one line of the column. */
+.desk-choose > .tabs button {
+  padding-inline: var(--space-2);
+}
+.desk-film .screen {
+  max-height: 68dvh;
+}
+.desk-film img {
+  object-fit: contain;
+}
+.desk-film h2 {
+  font-size: var(--text-xl);
 }
 /* Level with the film. The shadow covers what goes by in the room over it. */
 .tabs.stays-column {
@@ -109,9 +156,15 @@
   gap: var(--space-2) var(--space-3);
 }
 .posted-form .field {
-  flex: 1 1 240px;
+  flex: 1 1 200px;
 }
 
+/* Before there is a kit: the film, and its two panels beside each other. */
+@container page not (max-width: 1100px) {
+  .two.first-kit {
+    grid-template-columns: minmax(0, 1fr) max(50cqi, 2 * var(--panel-least) + var(--space-4));
+  }
+}
 .blanks {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
@@ -185,6 +238,12 @@
   inset-block-start: var(--space-2);
   inset-inline-start: var(--space-2);
   pointer-events: none;
+}
+/* The two large lines beside each other, the small one under them. */
+.own-lines {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: var(--space-3);
 }
 /* More beside each other, so an upright picture takes about as much room as a wide one. */
 .pictures.tall {
@@ -287,10 +346,35 @@
   border-block-end: 2px dashed var(--edge);
 }
 
+/* Two columns: what to post stays in sight beside the choices, which are as long as they are. */
+@container page (max-width: 1100px) {
+  .desk {
+    grid-template: 'film choose' auto 'post choose' 1fr 'post more' auto / minmax(0, 1fr) minmax(
+        0,
+        1fr
+      );
+  }
+  .desk-film .upright {
+    max-height: 50dvh;
+  }
+  .desk-post {
+    position: sticky;
+    inset-block-start: calc(var(--under-bar) + var(--space-4));
+  }
+  .desk-room {
+    flex: none;
+    min-height: 0;
+    overflow: visible;
+  }
+}
 @container page (max-width: 840px) {
   .desk {
-    --film: 68dvh;
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .desk-film .upright {
+    max-height: 68dvh;
   }
   .desk-post,
   .tabs.stays-column {

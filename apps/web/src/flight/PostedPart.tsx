@@ -75,7 +75,7 @@ export function PostedPart({
       }}
     >
       <div className="posted-form">
-        <Field label="Its address, once it is posted (optional)">
+        <Field label="Its address, once posted (optional)">
           <input
             inputMode="url"
             placeholder="https://youtu.be/…"
