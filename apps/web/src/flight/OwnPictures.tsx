@@ -23,6 +23,8 @@ const LINES = [
   { of: 'sub', label: 'Small line under them, if you want one', hint: '' },
 ] as const;
 
+export const OWN = 'Make more with your words';
+
 /** Pictures with the user's own words, made beside those that are there. */
 export function OwnPictures({
   v,
@@ -49,26 +51,27 @@ export function OwnPictures({
   const full = on.length >= MOST_PICTURES;
   return (
     <form
-      className="panel"
-      aria-label="Make more with your words"
+      className="own-pictures"
+      aria-label={OWN}
       onSubmit={(e) => {
         e.preventDefault();
         make.mutate({ file, ...words, on });
       }}
     >
-      <h2>Make more with your words</h2>
       <p>The pictures above stay. Claude is not asked, so this costs nothing.</p>
-      {LINES.map(({ of, label, hint }) => (
-        <Field key={of} label={label} {...(hint ? { hint } : {})}>
-          <input
-            value={words[of]}
-            maxLength={60}
-            onChange={(e) => {
-              setWords({ ...words, [of]: e.target.value });
-            }}
-          />
-        </Field>
-      ))}
+      <div className="own-lines">
+        {LINES.map(({ of, label, hint }) => (
+          <Field key={of} label={label} {...(hint ? { hint } : {})}>
+            <input
+              value={words[of]}
+              maxLength={60}
+              onChange={(e) => {
+                setWords({ ...words, [of]: e.target.value });
+              }}
+            />
+          </Field>
+        ))}
+      </div>
       <fieldset className="stack">
         <legend className="only-spoken">Put them on</legend>
         <p>Put them on these. You get one picture for each, up to {MOST_PICTURES} at a time.</p>

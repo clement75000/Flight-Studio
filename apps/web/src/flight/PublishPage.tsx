@@ -48,7 +48,7 @@ function Making({
   const film = v.films[0];
   useSeen(v, film !== undefined);
   return (
-    <div className="two aside">
+    <div className={`two aside ${film ? 'first-kit' : ''}`}>
       {film ? (
         <video
           className="screen"
