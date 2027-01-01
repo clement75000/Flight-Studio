@@ -2,8 +2,10 @@ import { expect, it } from 'vitest';
 import { kitChoicesSchema, readCopy } from '@flight-studio/core';
 import {
   around,
+  beginning,
   named,
   nearLimit,
+  partOf,
   postingNotes,
   settled,
   takes,
@@ -136,4 +138,18 @@ it('marks what is open, and lengths that matter', () => {
     false,
   ]);
   expect([tooLong(long(101, 100)), tooLong(long(100, 100))]).toEqual([true, false]);
+});
+
+it('shows how a text begins, without what comes after its first line', () => {
+  expect(beginning('\n  From Lisbon to Madeira.  \n\n0:00 Start')).toBe('From Lisbon to Madeira.');
+  expect(beginning(' \n')).toBe('');
+});
+
+it('knows the tab on which each thing to post is chosen', () => {
+  const list = takes(settled(piece, none), true);
+  expect(Object.fromEntries(list.map((x) => [x.name, partOf(x)]))).toMatchObject({
+    Title: 'title',
+    Description: 'texts',
+    Thumbnail: 'thumbnail',
+  });
 });

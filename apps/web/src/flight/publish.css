@@ -1,33 +1,81 @@
-/* The desk to post from: the film as it will look, and what to take along, stay in sight beside the choices. */
+/* The desk to post from: the film as it will look, what to take along, and what there is to choose, side by side. It is
+   as high as the window: the choices scroll in their own place, and add no height to the page. */
 .desk {
-  /* The film leaves room for the whole list of what to take along: both stay in sight. */
-  --film: clamp(280px, 100dvh - var(--under-bar) - 460px, 68dvh);
+  flex: 1;
   display: grid;
-  /* No wider than the film gets at its greatest height: the choices take the rest. */
-  grid-template-columns:
-    minmax(0, min(50cqi - var(--gutter) - var(--space-3), var(--film) * 16 / 9))
-    minmax(0, 1fr);
-  gap: var(--space-6);
+  /* The film takes most of what a larger window adds, as far as what is under it stays in sight. */
+  --film: min(44cqi - 230px, (100dvh - var(--under-bar) - 330px) * 16 / 9);
+  grid-template:
+    'film post choose' auto 'more post choose' 1fr / minmax(0, max(280px, var(--film)))
+    minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: var(--space-4) var(--space-6);
   align-items: start;
 }
+/* An upright video takes the whole height, and is as wide as that makes it. */
+.upright-desk {
+  --over: 0px;
+  --see: max(260px, 100dvh - var(--under-bar) - var(--over) - 145px);
+  grid-template:
+    'film post choose' auto 'film more choose' 1fr / minmax(0, min(28cqi, var(--see) * 9 / 16))
+    minmax(0, 1fr) minmax(0, 1fr);
+}
+/* What is over it takes room too: the flight's own bar, where it is not in the top bar, and the notices. */
+.flight-bar ~ .upright-desk {
+  --over: 60px;
+}
+.notices ~ .upright-desk {
+  --over: 76px;
+}
+.flight-bar ~ .notices ~ .upright-desk {
+  --over: 136px;
+}
+.desk-film {
+  grid-area: film;
+}
 .desk-post {
-  position: sticky;
-  inset-block-start: calc(var(--under-bar) + var(--space-4));
+  grid-area: post;
 }
-.desk-post .screen {
-  max-height: var(--film);
+.desk-more {
+  grid-area: more;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  min-width: 0;
 }
-.desk-post img {
-  object-fit: contain;
-}
-.desk-post .upright {
-  max-height: 68dvh;
-}
-.desk-post h2 {
-  font-size: var(--text-xl);
+/* Closed folds share a line where they fit. */
+.desk-more > :is(p, details[open]) {
+  flex: 1 0 100%;
+  min-width: 0;
 }
 .desk-choose {
-  gap: var(--space-4);
+  grid-area: choose;
+  align-self: stretch;
+}
+:is(.desk-film, .desk-post, .desk-choose) {
+  gap: var(--space-3);
+}
+.desk-room {
+  flex: 1 1 0;
+  position: relative; /* what is only spoken scrolls with it */
+  min-height: 280px;
+  overflow: auto;
+}
+.desk-room :is(.stack, .panel) {
+  gap: var(--space-3);
+}
+/* Four of them on one line of the column. */
+.desk-choose > .tabs button {
+  padding-inline: var(--space-2);
+}
+.desk-film .screen {
+  max-height: 68dvh;
+}
+.desk-film img {
+  object-fit: contain;
+}
+.desk-film h2 {
+  font-size: var(--text-2xl);
+  text-wrap: balance;
 }
 /* Level with the film. The shadow covers what goes by in the room over it. */
 .tabs.stays-column {
@@ -46,27 +94,79 @@
   box-shadow: var(--hairline) var(--panel-edge);
   border-radius: var(--radius-m);
 }
+/* Each row has what is taken, not only its name: words to read, then its keys, of one width in one column. */
 .post-list li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-3);
-  min-height: calc(var(--target) + 2 * var(--space-1));
-  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
 }
 .post-list li + li {
   border-block-start: 1px solid var(--line);
 }
-.post-list .grow {
-  /* Room for its name beside two keys: without it, the keys go below. */
-  flex-basis: 5.5em;
+.post-list li > .icon {
+  width: calc(1.5 * var(--text-s)); /* as a number is */
+  color: var(--quiet);
+}
+/* Its choices are open beside it. */
+.post-list li.on {
+  background: var(--picked);
+}
+/* One step on from the row, as a key is from a panel. */
+.post-list li.on .key:not(.quiet, .main) {
+  background: var(--key-down);
+}
+.post-words {
+  flex: 1 1 3.5em;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  align-content: center;
   column-gap: var(--space-2);
+  min-width: 0;
+  min-height: var(--target);
+  line-height: 1.35;
+}
+.post-words > button:not(.key) {
+  flex: 1 0 auto;
+  max-width: 100%;
+  min-height: var(--target);
+  padding-block: var(--space-1);
+  text-align: start;
+}
+.post-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.post-name .icon {
+  color: var(--quiet);
+}
+.post-says {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--quiet);
+  font-size: var(--text-s);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+/* A title is read whole: it is what is chosen most. */
+.post-says.whole {
+  -webkit-line-clamp: 2;
+}
+@media (hover: hover) {
+  .post-words > button:hover :is(strong, .icon) {
+    color: var(--accent);
+  }
+  .post-words > button:hover .post-name strong {
+    text-decoration: underline;
+  }
 }
 .post-list .key:not(.quiet) {
-  min-width: 7em;
+  width: 9.5em;
+  padding-inline: var(--space-2);
 }
 .post-list .key.quiet {
   padding-inline: 0;
@@ -77,18 +177,25 @@
   color: var(--ink);
   box-shadow: var(--hairline) var(--edge);
 }
-/* The keys of a file go below its name together, not one by one. */
+/* The keys of a file: beside each other, or one over the other where the row is high anyway. */
 .post-list .file-keys {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
+  gap: var(--space-1);
   margin-inline-start: auto;
 }
+.post-list .file-keys.stacked {
+  flex-direction: column;
+}
 .post-list .drag-picture {
-  height: var(--target);
+  width: clamp(92px, 9cqi - 30px, 160px);
   aspect-ratio: 16 / 9;
   object-fit: cover;
   border-radius: var(--radius-s);
+}
+.tall-one .drag-picture {
+  width: 52px;
+  aspect-ratio: 9 / 16;
 }
 .post-list .trouble {
   flex: 1 0 100%;
@@ -108,18 +215,44 @@
   gap: var(--space-2) var(--space-3);
 }
 .posted-form .field {
-  flex: 1 1 240px;
+  flex: 1 1 200px;
 }
 
+/* Before there is a kit: the film, and its two panels beside each other. */
+@container page not (max-width: 1100px) {
+  .two.first-kit {
+    grid-template-columns: minmax(0, 1fr) max(50cqi, 2 * var(--panel-least) + var(--space-4));
+  }
+}
 .blanks {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
   gap: var(--space-3);
 }
-.film-place {
-  aspect-ratio: 16 / 9;
-  max-height: 68dvh;
-  justify-content: center;
+/* Before there is a film: the flight under its altitude, as on Flights, with the words in the sky before the climb. */
+.film-to-be {
+  position: relative;
+  container-type: size;
+  height: clamp(380px, 42cqi, 100dvh - var(--under-bar) - 230px);
+  margin-inline: calc(-1 * var(--gutter-start)) calc(-1 * var(--gutter-end));
+}
+.film-to-be .flight-picture {
+  position: absolute;
+  inset: 0;
+  clip-path: var(--shape);
+}
+.film-words {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  max-width: 28cqw;
+  padding: 4cqh 0 0 var(--gutter-start);
+}
+.film-words h2 {
+  font-size: max(var(--text-2xl), 9cqh);
+  text-wrap: balance;
 }
 .key.flush {
   margin-inline-start: calc(-1 * var(--space-4));
@@ -185,6 +318,16 @@
   inset-inline-start: var(--space-2);
   pointer-events: none;
 }
+/* The two large lines beside each other, the small one under them. */
+.own-lines {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: var(--space-3);
+}
+/* More beside each other, so an upright picture takes about as much room as a wide one. */
+.pictures.tall {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
 .pictures.tall img {
   aspect-ratio: 9 / 16;
 }
@@ -247,9 +390,8 @@
     .post-list .drag-picture {
       display: block;
     }
-    /* The hint on one line. */
-    .post-list .grow:has(.drag-hint) {
-      flex-basis: 9.5em;
+    .post-list .drag-hint {
+      font-size: var(--text-s);
     }
   }
 }
@@ -279,10 +421,54 @@
   border-block-end: 2px dashed var(--edge);
 }
 
-@container page (max-width: 840px) {
+/* Two columns: what to post stays in sight beside the choices, which are as long as they are. */
+@container page (max-width: 1100px) {
   .desk {
-    --film: 68dvh;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template: 'film choose' auto 'post choose' 1fr 'post more' auto / minmax(0, 1fr) minmax(
+        0,
+        1fr
+      );
+  }
+  .desk-film .upright {
+    max-height: 50dvh;
+  }
+  .desk-post {
+    position: sticky;
+    inset-block-start: calc(var(--under-bar) + var(--space-4));
+  }
+  .desk-room {
+    flex: none;
+    min-height: 0;
+    overflow: visible;
+  }
+}
+@container page (max-width: 840px) {
+  /* Too narrow for words in the sky: they go over the picture, which keeps the flight's true shape. */
+  .film-to-be {
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column-reverse;
+    height: auto;
+  }
+  .film-to-be .flight-picture {
+    position: static;
+    aspect-ratio: 16 / 9;
+    clip-path: var(--shape-low);
+  }
+  .film-words {
+    max-width: none;
+    padding: 0 var(--gutter-end) var(--space-3) var(--gutter-start);
+  }
+  .film-words h2 {
+    font-size: var(--text-3xl);
+  }
+  .desk {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .desk-film .upright {
+    max-height: 68dvh;
   }
   .desk-post,
   .tabs.stays-column {
@@ -293,8 +479,15 @@
   .post-list .key .icon {
     display: none;
   }
+  /* They stand under their row there, so beside each other. */
+  .post-list .file-keys.stacked {
+    flex-direction: row;
+  }
   .pictures {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pictures.tall {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 @media (max-height: 500px) {

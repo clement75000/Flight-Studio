@@ -104,6 +104,7 @@ describe('layout', () => {
       ),
     );
     expect([...new Set(at)].sort()).toEqual([
+      'container page max-width 1100px', // too narrow for three columns
       'container page max-width 700px', // a phone
       'container page max-width 840px', // too narrow for two columns
       'media max-height 500px', // a phone on its side

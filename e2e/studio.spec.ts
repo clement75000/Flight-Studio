@@ -434,6 +434,8 @@ test('from the first start to the publish kit', async ({ page }) => {
   await shot(page, '08-critic');
 
   await page.getByRole('link', { name: 'Publish' }).click();
+  await expect(page.getByRole('heading', { name: 'Render the film to see it here' })).toBeVisible();
+  await shot(page, '09-publish-to-render');
   await page.getByRole('button', { name: 'Render the film' }).click();
   await expect(page.getByText('This is your latest cut.')).toBeVisible();
 
@@ -568,13 +570,18 @@ test('from the first start to the publish kit', async ({ page }) => {
   // Shorts: Claude's ideas, framed on the aircraft, that the user changes and makes.
   await page.getByRole('link', { name: 'Shorts' }).click();
   await page.getByRole('button', { name: 'Ask Claude', exact: true }).click();
-  const short = page
-    .getByRole('listitem')
-    .filter({ has: page.getByRole('heading', { name: 'Why is this approach so low?' }) });
+  // One is open at a time, the first to begin with, beside the list of all.
+  const short = page.getByRole('article');
+  await expect(short).toHaveAccessibleName('Why is this approach so low?');
   await expect(short.getByText('Not made yet')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Make 3 videos' })).toBeEnabled();
-  await short.getByText('3 shots').click();
-  await short.getByRole('heading', { name: 'Shot 1' }).click();
+  await expect(short.getByRole('tab', { name: '3 shots' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await short.getByRole('button', { name: /^Shot 2/ }).click();
+  await expect(short.getByText('Look through shot 2')).toBeVisible();
+  await short.getByRole('button', { name: /^Shot 1/ }).click();
   const right = short.getByLabel('Right end of the aircraft, shot 1');
   await expect(right).toHaveValue('1100');
   await right.focus();
@@ -591,13 +598,34 @@ test('from the first start to the publish kit', async ({ page }) => {
   await inThemes(page, '08f-shorts');
   await short.getByRole('button', { name: /^Make the video/ }).click();
   await expect(short.getByText('The video is up to date')).toBeVisible();
-  await short.getByText('Words to post it with').click();
+  // The video plays once it is made, until a shot is asked for.
+  const shortVideo = short.getByLabel('The Short Why is this approach so low?');
+  await expect(shortVideo).toBeVisible();
+  await short.getByRole('button', { name: /^Shot 2/ }).click();
+  await expect(shortVideo).toHaveCount(0);
+  await short.getByRole('button', { name: 'Video', exact: true }).click();
+  await expect(shortVideo).toBeVisible();
+  // In a low window the fields go by; the list and the picture stay in sight beside them, under the tabs.
+  await page.setViewportSize({ width: 1440, height: 600 });
+  await page.evaluate(() => {
+    scrollTo(0, document.documentElement.scrollHeight);
+  });
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(60);
+  const tabs = await page.getByRole('tablist', { name: 'What to make' }).boundingBox();
+  const under = (tabs?.y ?? 0) + (tabs?.height ?? 0);
+  for (const stays of ['.pick-column', '.short-see'])
+    expect((await page.locator(stays).boundingBox())?.y).toBeGreaterThanOrEqual(under);
+  await page.screenshot({ path: 'test-results/shots/08g-short-scrolled.png' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await short.getByRole('tab', { name: 'Words to post it with' }).click();
   await shot(page, '08g-short-made');
   const third = page
-    .getByRole('listitem')
-    .filter({ has: page.getByRole('heading', { name: 'The runway at the edge' }) });
-  await third.getByRole('button', { name: /^Delete/ }).click();
-  await third.getByRole('button', { name: 'Yes, delete it' }).click();
+    .getByRole('list', { name: 'Shorts' })
+    .getByRole('button', { name: /^The runway at the edge/ });
+  await third.click();
+  await expect(short).toHaveAccessibleName('The runway at the edge');
+  await short.getByRole('button', { name: /^Delete/ }).click();
+  await short.getByRole('button', { name: 'Yes, delete it' }).click();
   await expect(third).toHaveCount(0);
   // The highlight: a cut of its own, played before it is made.
   await page.getByRole('tab', { name: 'Highlight' }).click();
@@ -671,6 +699,7 @@ test('from the first start to the publish kit', async ({ page }) => {
   await dragsAsFile(page.getByRole('img', { name: 'Thumbnail 1' }), '01.jpg');
   await expect(page.getByRole('radio', { name: 'Thumbnail 3' })).toBeChecked();
   await dragsAsFile(page.getByRole('img', { name: 'Thumbnail to post' }), '03.jpg');
+  const wide = await page.getByRole('img', { name: 'Thumbnail 1' }).boundingBox();
   await shot(page, '09-publish-thumbnail');
   await tab('Description and tags').click();
   await expect(page.getByText('Livery by Ana Lima')).toBeVisible();
@@ -679,41 +708,86 @@ test('from the first start to the publish kit', async ({ page }) => {
   // What is taken has a tick, until it changes.
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.getByRole('button', { name: 'Copy the title' }).click();
-  const taken = page
-    .getByRole('list', { name: 'What to post' })
-    .getByRole('img', { name: 'Taken' });
+  const toPost = page.getByRole('list', { name: 'What to post' });
+  const taken = toPost.getByRole('img', { name: 'Taken' });
   await expect(taken).toHaveCount(1);
+  // The list has the words themselves, and each leads to where it is chosen.
+  await expect(toPost.getByRole('button', { name: /^Title/ })).toContainText(
+    'The approach pilots talk about',
+  );
+  await expect(toPost.getByRole('button', { name: /^Description/ })).toContainText(
+    'From Lisbon to Madeira, in real time.',
+  );
+  await toPost.getByRole('button', { name: /^Tags/ }).click();
+  await expect(tab('Description and tags')).toHaveAttribute('aria-selected', 'true');
+  await expect(tab('Description and tags')).toBeFocused();
+  await toPost.getByRole('button', { name: /^Title/ }).click();
+  await expect(tab('Title')).toHaveAttribute('aria-selected', 'true');
   await page.waitForTimeout(500);
   await shot(page, '09-publish');
+  // The film, what to post and what to choose are side by side, and the page fits the window on every tab.
+  const beside = async (names: readonly string[]) => {
+    const tops = [];
+    let right = 0;
+    for (const at of ['.desk-film', '.desk-post', '.desk-choose']) {
+      const b = await page.locator(at).boundingBox();
+      if (!b) throw new Error(`no ${at}`);
+      expect(b.x, at).toBeGreaterThanOrEqual(right);
+      right = b.x + b.width;
+      tops.push(b.y);
+    }
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(1);
+    for (const name of names) {
+      await tab(name).click();
+      const over = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+      expect(over, name).toBeLessThanOrEqual(0);
+    }
+  };
+  await beside(['Thumbnail', 'Description and tags', 'Before you post', 'Title']);
   for (const width of [390, 900]) {
     await page.setViewportSize({ width, height: 900 });
     await shot(page, `09-publish-${width}`);
-    // Its words keep their room: the keys go below them, together.
-    const words = await page.getByText(/^Subtitles for what is spoken/).boundingBox();
+    // Its words keep their room, and its keys stay together: beside them, or below.
+    const words = await page.getByText('For what is spoken, if you want them').boundingBox();
     const folder = await page
       .getByRole('button', { name: 'Show in folder: the subtitles' })
       .boundingBox();
     const save = await page.getByRole('link', { name: 'Download the subtitles' }).boundingBox();
     if (!words || !folder || !save) throw new Error('no subtitles');
     expect(words.width, `at ${width}`).toBeGreaterThanOrEqual(150);
-    expect(save.y, `at ${width}`).toBe(folder.y);
+    // On one line, or one over the other.
+    expect(save.y === folder.y || save.x === folder.x, `at ${width}`).toBe(true);
     const beside = words.x + words.width <= folder.x;
     expect(beside || words.y + words.height <= folder.y, `at ${width}`).toBe(true);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   // The Short that was made has a post of its own. The highlight changed since its video, so it is left out.
   await expect(page.getByText(/^The highlight changed since the video was made/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Go to Shorts' })).toHaveAttribute(
+    'href',
+    /\/shorts\?part=highlight$/,
+  );
   await tab('Short: Why is this approach so low?').click();
   await expect(page.getByLabel('The video', { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Download the video' })).toBeVisible();
   // What the film lacks is said with the film only.
   await expect(page.getByText(/must be credited/)).toHaveCount(0);
-  await expect(page.getByText(/^Subtitles for what is spoken/)).toHaveCount(0);
+  await expect(page.getByText('For what is spoken, if you want them')).toHaveCount(0);
   await page.waitForTimeout(500);
   await shot(page, '09-publish-short');
+  await beside(['Thumbnail', 'Description and tags', 'Title']);
   await page.setViewportSize({ width: 390, height: 900 });
   await shot(page, '09-publish-short-390');
+  await tab('Thumbnail').click();
+  await shot(page, '09-publish-short-thumbnail-390');
   await page.setViewportSize({ width: 1440, height: 900 });
+  // An upright picture takes about as much room as a wide one.
+  const tall = await page.getByRole('img', { name: 'Thumbnail 1' }).boundingBox();
+  if (!wide || !tall) throw new Error('no thumbnails');
+  const room = (tall.width * tall.height) / (wide.width * wide.height);
+  expect(room).toBeGreaterThan(0.8);
+  expect(room).toBeLessThan(1.25);
+  await shot(page, '09-publish-short-thumbnail');
   await tab('YouTube: Lisbon to Madeira').click();
   await tab('Title').click();
   await page.getByRole('radio', { name: /^Lisbon to Madeira in one/ }).check();
@@ -1096,11 +1170,16 @@ test('a post takes a title and pictures with the user’s own words', async ({ p
   await expect(pictures.first()).toBeVisible();
   const before = await pictures.count();
   const make = page.getByRole('form', { name: 'Make more with your words' });
+  await page.getByText('Make more with your words').click();
   await expect(make.getByRole('button', { name: 'Make the picture' })).toBeDisabled();
   await make.getByRole('textbox', { name: /^First line/ }).fill('Night');
   await make.getByRole('textbox', { name: /^Second line/ }).fill('or day?');
   await make.getByRole('textbox', { name: /^Small line/ }).fill('Lisbon to Madeira');
   await make.getByRole('checkbox').nth(1).check();
+  // The open form scrolls in its column: the page does not grow with it.
+  expect(
+    await page.evaluate(() => document.documentElement.scrollHeight - innerHeight),
+  ).toBeLessThanOrEqual(0);
   await shot(page, '09-publish-own-pictures');
   await page.setViewportSize({ width: 390, height: 900 });
   await shot(page, '09-publish-own-pictures-390');
@@ -1143,7 +1222,9 @@ test('the link to the full video goes into the texts that ask for it', async ({ 
     return route.fulfill({ response: r, json: { ...kit, pieces } });
   });
   await page.goto(`${path}?part=texts`);
-  await expect(page.getByText(`Watch the full flight: ${hole}`)).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'Description' }).getByText(`Watch the full flight: ${hole}`),
+  ).toBeVisible();
   const field = page.getByLabel('Link to the full flight');
   await shot(page, '09-publish-link');
   await field.fill('youtu.be/abc123');
@@ -1152,7 +1233,11 @@ test('the link to the full video goes into the texts that ask for it', async ({ 
   );
   await field.press('Enter');
   await saves;
-  await expect(page.getByText('Watch the full flight: https://youtu.be/abc123')).toBeVisible();
+  await expect(
+    page
+      .getByRole('region', { name: 'Description' })
+      .getByText('Watch the full flight: https://youtu.be/abc123'),
+  ).toBeVisible();
   await page.reload();
   await expect(field).toHaveValue('https://youtu.be/abc123');
 });
@@ -1184,6 +1269,7 @@ test('a posted video is marked, and the others lead to it', async ({ page }) => 
   });
   const posted = page.getByRole('region', { name: 'Posted' });
   await expect(posted.getByRole('link', { name: 'https://youtu.be/full' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'YouTube: Lisbon to Madeira, posted' })).toBeVisible();
   await shot(page, '09-publish-posted');
 
   // The same on Flights, as one branch of the flight's route.

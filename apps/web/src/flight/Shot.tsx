@@ -1,92 +1,62 @@
 import { useState } from 'react';
 import { WHOLE, windowOf, type Box, type FlightView, type ShortClip } from '@flight-studio/core';
-import { Fold } from '../shared/Fold';
-import { clock } from '../shared/format';
 import { Key } from '../shared/ui';
-import { Framed, Still } from './Framed';
+import { Still } from './Framed';
 import { Seconds } from './Place';
 import { TextField } from './TextField';
 
 /** The least a frame holds: a smaller one is a slip of the hand. */
 const LEAST = 40;
 
-/** One shot of a Short: what of the picture it shows, its words and its time. */
+/** The chosen shot of a Short: what of the picture it shows, its words and its time. */
 export function Shot({
   v,
   c,
   n,
+  at,
   app,
-  needs,
   set,
   remove,
 }: {
   v: FlightView;
   c: ShortClip;
   n: number;
+  /** The moment in the picture. */
+  at: number;
   app: boolean;
-  /** Something about it is to be put right. */
-  needs: boolean;
   set: (to: Partial<ShortClip>) => void;
   remove?: () => void;
 }) {
-  const [part, setPart] = useState(0.5);
-  const at = c.in + (c.out - c.in) * part;
   const full = c.layout === 'full';
   return (
-    <li>
-      <Fold
-        as="h4"
-        title={`Shot ${n}`}
-        says={[`${clock(c.in)} to ${clock(c.out)}`, c.title || c.text || c.sub]
-          .filter(Boolean)
-          .join(' · ')}
-        needs={needs && 'Something to put right'}
-      >
-        <div className="shot-pictures">
-          <Framed id={v.id} c={c} at={at} />
-          <div className="stack">
-            {full && (
-              <Frame
-                id={v.id}
-                seg={c.seg}
-                at={at}
-                n={n}
-                box={c.box}
-                set={(box) => {
-                  set({ box });
-                }}
-              />
-            )}
-            <label className="field">
-              <span>Look through the shot</span>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.02}
-                value={part}
-                aria-valuetext={clock(at)}
-                onChange={(e) => {
-                  setPart(Number(e.target.value));
-                }}
-              />
-            </label>
-          </div>
-        </div>
-        {(app || !full) && (
-          <label className="field">
-            <span>What it shows</span>
-            <select
-              value={c.layout}
-              onChange={(e) => {
-                set({ layout: e.target.value === 'split' ? 'split' : 'full' });
-              }}
-            >
-              <option value="full">The game, on the whole screen</option>
-              <option value="split">The game, with the app below it</option>
-            </select>
-          </label>
-        )}
+    <div className="shot" role="group" aria-label={`Shot ${n}`}>
+      {full && (
+        <Frame
+          id={v.id}
+          seg={c.seg}
+          at={at}
+          n={n}
+          box={c.box}
+          set={(box) => {
+            set({ box });
+          }}
+        />
+      )}
+      {(app || !full) && (
+        <label className="field">
+          <span>What it shows</span>
+          <select
+            value={c.layout}
+            onChange={(e) => {
+              set({ layout: e.target.value === 'split' ? 'split' : 'full' });
+            }}
+          >
+            <option value="full">The game, on the whole screen</option>
+            <option value="split">The game, with the app below it</option>
+          </select>
+        </label>
+      )}
+      <div className="shot-words">
         {full && (
           <TextField
             label="Title on the picture"
@@ -105,45 +75,39 @@ export function Shot({
             set({ sub });
           }}
         />
-        <TextField
-          label="Caption"
-          value={c.text}
-          max={200}
-          set={(text) => {
-            set({ text });
+      </div>
+      <TextField
+        label="Caption"
+        value={c.text}
+        max={200}
+        set={(text) => {
+          set({ text });
+        }}
+      />
+      <div className="script-place shot-place">
+        <Seconds
+          label="Starts at, in seconds"
+          value={c.in}
+          max={Math.max(0, c.out - 1)}
+          set={(s) => {
+            set({ in: s ?? 0 });
           }}
         />
-        <div className="script-place">
-          <Seconds
-            label="Starts at, in seconds"
-            value={c.in}
-            max={Math.max(0, c.out - 1)}
-            set={(s) => {
-              set({ in: s ?? 0 });
-            }}
-          />
-          <Seconds
-            label="Ends at, in seconds"
-            value={c.out}
-            max={v.takes.find((t) => t.seg === c.seg)?.seconds ?? c.out}
-            set={(s) => {
-              if (s !== null) set({ out: s });
-            }}
-          />
-        </div>
+        <Seconds
+          label="Ends at, in seconds"
+          value={c.out}
+          max={v.takes.find((t) => t.seg === c.seg)?.seconds ?? c.out}
+          set={(s) => {
+            if (s !== null) set({ out: s });
+          }}
+        />
         {remove && (
-          <Key
-            icon="trash"
-            look="quiet"
-            className="flush"
-            aria-label={`Leave out shot ${n}`}
-            onClick={remove}
-          >
+          <Key icon="trash" look="quiet" aria-label={`Leave out shot ${n}`} onClick={remove}>
             Leave out
           </Key>
         )}
-      </Fold>
-    </li>
+      </div>
+    </div>
   );
 }
 
@@ -196,23 +160,28 @@ function Frame({
     </label>
   );
   return (
-    <>
-      <div className="frame-pick" aria-hidden="true">
-        <Still id={id} seg={seg} at={at} />
-        <i style={{ insetInlineStart: `${(x / 1920) * 100}%`, width: `${(w / 1920) * 100}%` }} />
+    <div className="shot-frame">
+      <div className="shot-whole">
+        <div className="frame-pick" aria-hidden="true">
+          <Still id={id} seg={seg} at={at} />
+          <i style={{ insetInlineStart: `${(x / 1920) * 100}%`, width: `${(w / 1920) * 100}%` }} />
+        </div>
+        {box && (
+          <Key
+            look="quiet"
+            className="flush"
+            onClick={() => {
+              set(null);
+            }}
+          >
+            Show the whole picture
+          </Key>
+        )}
       </div>
-      {edge('left', 'Left end of the aircraft')}
-      {edge('right', 'Right end of the aircraft')}
-      {box && (
-        <Key
-          look="quiet"
-          onClick={() => {
-            set(null);
-          }}
-        >
-          Show the whole picture
-        </Key>
-      )}
-    </>
+      <div className="shot-edges">
+        {edge('left', 'Left end of the aircraft')}
+        {edge('right', 'Right end of the aircraft')}
+      </div>
+    </div>
   );
 }

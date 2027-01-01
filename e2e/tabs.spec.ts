@@ -72,6 +72,41 @@ test('the tabs stay in sight while the page scrolls', async ({ page }) => {
   }
 });
 
+test('six videos to post have one line of tabs, all as wide', async ({ page }) => {
+  await page.goto(door());
+  const link = await page.getByRole('link', { name: /Lisbon to Madeira/ }).getAttribute('href');
+  await page.route('**/api/flights/*/kit', async (route) => {
+    const r = await route.fetch();
+    const kit = (await r.json()) as { pieces: { file: string }[] };
+    const pieces = [
+      ['a.md', 'YouTube: Tenerife South to Agadir'],
+      ['highlight-a.md', 'Highlight: Tenerife South to Agadir in 108 seconds'],
+      ['short-1.md', 'Short 1: the way down from 38,000 feet'],
+      ['short-2.md', 'Short 2: from before sunrise to daylight'],
+      ['short-3.md', 'Short 3: soft or firm, the landing'],
+      ['short-4.md', 'Short 4: the wait, then the takeoff'],
+    ].map(([file, title]) => ({ ...kit.pieces[0], file, title }));
+    return route.fulfill({ response: r, json: { ...kit, pieces } });
+  });
+  await page.goto(`${link?.replace(/\/publish$/, '') ?? ''}/publish`);
+  const tabs = page.getByRole('tablist', { name: 'What to post' }).getByRole('tab');
+  await expect(tabs).toHaveCount(6);
+  for (const width of [1720, 1440, 1000, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(300);
+    const boxes = await tabs.evaluateAll((all) =>
+      all.map((e) => ({ y: e.offsetTop, width: Math.round(e.getBoundingClientRect().width) })),
+    );
+    expect(new Set(boxes.map((b) => b.y)).size, `at ${width}`).toBe(1);
+    if (width > 840) expect(new Set(boxes.map((b) => b.width)).size, `at ${width}`).toBe(1);
+    await page.screenshot({ path: `test-results/shots/tabs-six-${width}.png` });
+  }
+  // The last one comes into sight when it is opened.
+  const last = page.getByRole('tab', { name: 'Short 4: the wait' });
+  await last.click();
+  await expect(last).toBeInViewport({ ratio: 0.95 });
+});
+
 test('a tab opened from far down shows its part from the start', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 600 });
   await page.goto(door());

@@ -18,6 +18,7 @@ import {
   useJob,
 } from '../shared/api';
 import { dollars } from '../shared/format';
+import { skyline } from '../shared/sky';
 import { useSlots } from '../shared/slots';
 import { errorText, Key, Trouble, Working } from '../shared/ui';
 import { MakeAgain } from '../storage/MakeAgain';
@@ -129,6 +130,13 @@ function Head({ v }: { v: FlightView }) {
   const to = `/flight/${encodeURIComponent(v.id)}`;
   const bar = (
     <div className="flight-bar">
+      {v.outline.length > 1 && (
+        <span
+          className="bar-shape"
+          style={{ clipPath: skyline(v.outline, 0.08) }}
+          aria-hidden="true"
+        />
+      )}
       <h1>
         <input
           className="title display"
@@ -146,6 +154,7 @@ function Head({ v }: { v: FlightView }) {
             if (e.key === 'Escape') drop();
           }}
         />
+        <Icon name="pen" />
       </h1>
       <nav aria-label="Flight">
         <NavLink to={to} end>
