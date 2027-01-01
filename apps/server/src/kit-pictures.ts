@@ -44,8 +44,6 @@ const MARKER = 56;
 /** The script puts the words in a page's code with a `replace`, where these two mean something else. */
 const plain = (text: string) => text.replaceAll('<', '‹').replaceAll('$', '$$$$');
 
-export const isOwn = (file: string): boolean => /-own-\d+\.\w+$/.test(file);
-
 export interface OwnPictures {
   /** How the names of the files begin. */
   readonly stem: string;

@@ -788,7 +788,7 @@ test('from the first start to the publish kit', async ({ page }) => {
   expect(room).toBeGreaterThan(0.8);
   expect(room).toBeLessThan(1.25);
   await shot(page, '09-publish-short-thumbnail');
-  await tab('YouTube: Lisbon to Madeira').click();
+  await tab('YouTube: Lisbon to Madeira in one quiet evening').click();
   await tab('Title').click();
   await page.getByRole('radio', { name: /^Lisbon to Madeira in one/ }).check();
   await expect(taken).toHaveCount(0);
@@ -1269,7 +1269,9 @@ test('a posted video is marked, and the others lead to it', async ({ page }) => 
   });
   const posted = page.getByRole('region', { name: 'Posted' });
   await expect(posted.getByRole('link', { name: 'https://youtu.be/full' })).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'YouTube: Lisbon to Madeira, posted' })).toBeVisible();
+  await expect(
+    page.getByRole('tab', { name: 'YouTube: Lisbon to Madeira in one quiet evening, posted' }),
+  ).toBeVisible();
   await shot(page, '09-publish-posted');
 
   // The same on Flights, as one branch of the flight's route.

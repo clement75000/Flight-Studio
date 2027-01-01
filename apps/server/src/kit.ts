@@ -1,7 +1,15 @@
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Step } from '@flight-studio/media';
+import { z } from 'zod';
+import { canDescribeVideos, kitTexts, type KitText, type Step } from '@flight-studio/media';
 import {
+  choicesIn,
+  chosenFor,
+  isOwn,
+  pieceOf,
+  readPublish,
+  type CopyPiece,
+  type PublishVideo,
   isUpright,
   progressOf,
   type FlightProgress,
@@ -18,8 +26,8 @@ import {
 import { readJson, writeWhole, type Config } from './config';
 import { renderedSchema, type Flights } from './flights';
 import type { Highlight } from './highlight';
-import { isOwn, KitPictures } from './kit-pictures';
-import { PostedVideos } from './posted';
+import { KitPictures } from './kit-pictures';
+import { PostedVideos, type Texts } from './posted';
 import { Refused } from './refused';
 import type { Shorts } from './shorts';
 
@@ -37,10 +45,28 @@ export interface VideoToPost {
   readonly words: { readonly text: string; readonly tags: readonly string[] } | null;
 }
 
+/** Texts of the kit, from the video's `.json` or, in an older kit, from the Markdown alone. */
+interface Entry {
+  readonly piece: CopyPiece;
+  /** The `.json` as it is and as it was read; null without a good one. */
+  readonly json: { readonly raw: PublishVideo; readonly video: PublishVideo } | null;
+  /** What to look for a credit in. */
+  readonly words: string;
+  /** Why the `.json` that is there can't be used. */
+  readonly fault: string;
+}
+/** `studio/kit.json`: the user's choices, and Claude's own pick where the video's `.json` has the user's now. */
+const keptSchema = kitChoicesSchema.extend({
+  picks: z.record(z.string(), z.string().nullable()).default({}),
+});
+
 const HIGHLIGHT = 'highlight';
 /** How the names of a video's files begin, whatever the flight is called now. */
 const startOf = (of: string) => (of === HIGHLIGHT ? 'highlight-' : `short-${of}-`);
 const stemOf = (file: string) => file.replace(/^youtube-|\.md$/g, '');
+/** Which video each text of the kit is for. */
+const textsOf = (kit: Pick<Kit, 'pieces' | 'videos'>): Texts =>
+  kit.pieces.map(({ file }) => ({ file, of: videoOf(kit, file) }));
 const flat = (s: string) => s.replace(/\s+/g, ' ').trim();
 export const slugOf = (title: string): string =>
   title
@@ -55,7 +81,7 @@ export class PublishKit {
   private readonly own: KitPictures;
   private readonly posted: PostedVideos;
   constructor(
-    config: Config,
+    private readonly config: Config,
     private readonly flights: Flights,
     private readonly highlight: Highlight,
     private readonly shorts: Shorts,
@@ -64,13 +90,42 @@ export class PublishKit {
     this.posted = new PostedVideos(flights, highlight);
   }
   private choicesFile = (id: string) => join(this.flights.folder(id), 'studio', 'kit.json');
+  private dir = (id: string) => join(this.flights.folder(id), 'publish');
+  private kept(id: string): z.infer<typeof keptSchema> {
+    const r = keptSchema.safeParse(readJson(this.choicesFile(id)) ?? {});
+    return r.success ? r.data : keptSchema.parse({});
+  }
+  /** The texts by their `.md`, which a `.json` may have beside it or may still lack. */
   private texts(id: string): string[] {
-    const dir = join(this.flights.folder(id), 'publish');
+    const dir = this.dir(id);
     // The long film first: it is what the pictures and the film belong to.
     const long = (n: string) => Number(!n.startsWith('youtube-'));
-    return (existsSync(dir) ? readdirSync(dir) : [])
-      .filter((n) => n.endsWith('.md') && n !== 'README.md')
-      .sort((a, b) => long(a) - long(b) || a.localeCompare(b));
+    const all = existsSync(dir) ? readdirSync(dir) : [];
+    const described = all.filter((n) => /^(youtube|highlight|short)-.*\.json$/.test(n));
+    return [
+      ...new Set([
+        ...all.filter((n) => n.endsWith('.md') && n !== 'README.md'),
+        ...described.map((n) => n.replace(/json$/, 'md')),
+      ]),
+    ].sort((a, b) => long(a) - long(b) || a.localeCompare(b));
+  }
+  private read(id: string, file: string): Entry {
+    const at = join(this.dir(id), file);
+    const stem = file.replace(/\.md$/, '');
+    const beside = join(this.dir(id), `${stem}.json`);
+    let fault = '';
+    if (existsSync(beside)) {
+      const raw = readJson(beside);
+      const r = readPublish(stem, raw);
+      if ('video' in r) {
+        const { video } = r;
+        const words = video.youtube.description;
+        return { piece: pieceOf(video), json: { raw: raw as PublishVideo, video }, words, fault };
+      }
+      fault = `${stem}.json has a mistake (${r.fault}), so its text file is shown instead. Make the kit again, or correct that file.`;
+    }
+    const words = existsSync(at) ? readFileSync(at, 'utf8') : '';
+    return { piece: readCopy(file, words), json: null, words, fault };
   }
 
   /** The credit that the music in the rendered film asks for. */
@@ -80,9 +135,70 @@ export class PublishKit {
     return r.success ? r.data.credit : '';
   }
 
-  /** What the user chose for posting. `publish/` stays as Claude made it. */
-  settle(id: string, choices: KitChoices): void {
-    writeWhole(this.choicesFile(id), JSON.stringify(choices, null, 2));
+  /** Refuses to ask Claude for a kit that the skills have no format for. */
+  checkSkills(): void {
+    const { skills } = this.config.have;
+    if (!skills || !canDescribeVideos(skills))
+      throw new Refused(
+        409,
+        'Your media skills are too old to make the publish kit. In Claude Code, run /plugin update media@claude-skills.',
+      );
+  }
+  /**
+   * What the user chose for posting. The title and the thumbnail go into the video's own file, for whatever reads it next
+   * (ADR 0029), with the pictures that are there now. The rest stays beside the kit, and so does all of an older kit.
+   */
+  async settle(id: string, choices: KitChoices): Promise<void> {
+    const { picks } = this.kept(id);
+    const changed: PublishVideo[] = [];
+    for (const { piece, json, claudes } of this.pieces(id)) {
+      if (!json) continue;
+      picks[piece.file] = claudes;
+      const { raw, video } = json;
+      const { title, pick, all } = chosenFor(video, choices, piece.pictures, claudes);
+      const next = {
+        ...raw,
+        pictures: { ...raw.pictures, pick, all },
+        youtube: { ...raw.youtube, title },
+      };
+      if (JSON.stringify(next) === JSON.stringify(raw)) continue;
+      writeWhole(join(this.dir(id), `${video.id}.json`), `${JSON.stringify(next, null, 2)}\n`);
+      changed.push(next);
+    }
+    writeWhole(this.choicesFile(id), JSON.stringify({ ...choices, picks }, null, 2));
+    await this.writeTexts(id, changed);
+  }
+  /** Before Claude writes the kit again: the choices that are in its files now are kept beside it. */
+  async keepChoices(id: string): Promise<void> {
+    await this.settle(id, this.choices(id));
+  }
+  /** After it: what Claude wrote has its own picks, so the user's go back in, with the pictures they made. */
+  async putBack(id: string): Promise<void> {
+    await this.settle(id, this.kept(id));
+  }
+  /** The `.md` beside each of these, made from it by the skill. One that somebody wrote by hand is left alone. */
+  private async writeTexts(id: string, videos: readonly PublishVideo[]): Promise<void> {
+    const { skills } = this.config.have;
+    // Without the skill the choice is kept all the same: the app reads the `.json`, and the skill's own check says
+    // that the text is behind.
+    if (!videos.length || !skills || !canDescribeVideos(skills)) return;
+    const made = await kitTexts(skills, videos).catch((): KitText[] => []);
+    for (const [i, x] of videos.entries()) {
+      const [file, text] = [join(this.dir(id), `${x.id}.md`), made[i]];
+      // Chosen again meanwhile: then the later one writes it.
+      const now = readJson(join(this.dir(id), `${x.id}.json`));
+      if (!text || JSON.stringify(now) !== JSON.stringify(x)) continue;
+      if (!existsSync(file) || readFileSync(file, 'utf8').includes(text.mark))
+        writeWhole(file, text.text);
+    }
+  }
+  /** The user's choices as they are now: in the files of the videos, and beside them. */
+  choices(id: string): KitChoices {
+    return this.chosen(id, this.pieces(id));
+  }
+  private chosen(id: string, all: readonly Pick<Entry, 'json'>[]): KitChoices {
+    const { picks: _picks, ...kept } = this.kept(id);
+    return all.reduce<KitChoices>((c, { json }) => (json ? choicesIn(json.video, c) : c), kept);
   }
 
   /** The highlight and the Shorts that have a video, and whether it is what is on their page. */
@@ -115,11 +231,11 @@ export class PublishKit {
   }
   private videos(v: FlightView): (VideoToPost & KitVideo)[] {
     const { id } = v;
-    const dir = join(this.flights.folder(id), 'publish');
+    const dir = this.dir(id);
     const files = this.texts(id);
     return this.finished(v).map(({ at, current, ...x }) => {
       const text = files.find((n) => n === `${x.stem}.md`) ?? null;
-      const own = text && readCopy(text, readFileSync(join(dir, text), 'utf8')).video;
+      const own = text && this.read(id, text).piece.video;
       const copy = own && existsSync(join(dir, own)) ? statSync(join(dir, own)) : null;
       const made = statSync(join(this.flights.folder(id), x.file));
       const newer = copy !== null && made.size !== copy.size && at >= copy.mtimeMs;
@@ -142,8 +258,8 @@ export class PublishKit {
     const kit = this.view(id);
     if (!kit.pieces.some((p) => videoOf(kit, p.file) === of))
       throw new Refused(404, 'That video is not in the kit any more.');
-    if (link === null) this.posted.forget(id, of);
-    else this.posted.mark(id, of, link);
+    if (link === null) this.posted.forget(id, textsOf(kit), of);
+    else this.posted.mark(id, textsOf(kit), of, link);
   }
   /** How far each video of the flight is, from the cut to the site. */
   progress(id: string): FlightProgress {
@@ -158,8 +274,9 @@ export class PublishKit {
   }
   /** Before a Short is deleted: that it was posted stays with its texts. */
   leaveShort(id: string, short: string): void {
-    const text = this.videos(this.flights.view(id)).find((x) => x.of === short)?.text ?? null;
-    this.posted.move(id, short, text);
+    const kit = this.contents(this.flights.view(id));
+    const text = kit.videos.find((x) => x.of === short)?.text ?? null;
+    this.posted.move(id, textsOf(kit), short, text);
   }
 
   /** What the pictures of a post can show: Claude's own, as far as they can be made again, then its shots. */
@@ -182,13 +299,17 @@ export class PublishKit {
     this.own.check();
   }
   /** Deletes a picture of the kit, whoever made it. Only what the kit shows can be named. */
-  removePicture(id: string, picture: string): void {
+  async removePicture(id: string, picture: string): Promise<void> {
     // Found by comparing: what was sent is never used as a path itself.
     const own = this.view(id)
       .pieces.flatMap((p) => p.pictures)
       .find((f) => f === picture);
     if (!own) throw new Refused(404, 'That picture is not in the kit any more.');
-    rmSync(join(this.flights.folder(id), 'publish', own), { force: true });
+    const choices = this.choices(id);
+    rmSync(join(this.dir(id), own), { force: true });
+    // Chosen or not, its name may be given to a new one.
+    const pictures = Object.entries(choices.pictures).filter(([, f]) => f !== own);
+    await this.settle(id, { ...choices, pictures: Object.fromEntries(pictures) });
   }
   /** Makes pictures with the user's words, beside those that are there. */
   async makePictures(id: string, w: Wanted, step: Step): Promise<void> {
@@ -205,6 +326,8 @@ export class PublishKit {
       },
       step,
     );
+    // The video's own file names them too.
+    await this.settle(id, this.choices(id));
   }
 
   view(id: string): Kit {
@@ -218,14 +341,10 @@ export class PublishKit {
       ),
     };
   }
-  /** The kit, without looking for what the user's words can go on. */
-  private contents(v: FlightView): Omit<Kit, 'backs'> {
-    const { id } = v;
-    const folder = this.flights.folder(id);
-    const dir = join(folder, 'publish');
-    const read = (n: string) => readFileSync(join(dir, n), 'utf8');
+  /** Each post with the pictures that are there for it, and Claude's own pick. */
+  private pieces(id: string): (Entry & { readonly claudes: string | null })[] {
+    const dir = this.dir(id);
     const there = (f: string | null) => (f && existsSync(join(dir, f)) ? f : null);
-    const files = this.texts(id);
     const pictures = existsSync(join(dir, 'miniatures'))
       ? readdirSync(join(dir, 'miniatures'))
           .filter((n) => /\.(jpe?g|png)$/i.test(n))
@@ -236,23 +355,38 @@ export class PublishKit {
           )
           .map((n) => `miniatures/${n}`)
       : [];
-    const all = files.map((n) => readCopy(n, read(n)));
+    const all = this.texts(id).map((n) => this.read(id, n));
     const named = (file: string) => (f: string) => f.startsWith(`miniatures/${stemOf(file)}-`);
-    const others = all.slice(1);
-    const pieces = all.map((p, i) => ({
-      ...p,
-      // Every miniature is shown, named in the text or not: with its own post, or else with the film.
-      pictures: pictures.filter(
-        (f) =>
-          p.pictures.includes(f) ||
-          (i > 0
-            ? named(p.file)(f)
-            : !others.some((o) => o.pictures.includes(f) || named(o.file)(f))),
-      ),
-      pick: there(p.pick),
-      video: there(p.video),
-    }));
-    const kept = kitChoicesSchema.safeParse(readJson(this.choicesFile(id)) ?? {});
+    const others = all.slice(1).map((x) => x.piece);
+    const kept = this.kept(id);
+    return all.map((x, i) => {
+      const p = x.piece;
+      // The file has the user's choice, or what Claude wrote since.
+      const mine = x.json && p.pick !== null && kept.pictures[p.file] === p.pick;
+      const claudes = there((mine && kept.picks[p.file]) || null) ?? there(p.pick);
+      const piece = {
+        ...p,
+        // Every miniature is shown, named in the text or not: with its own post, or else with the film.
+        pictures: pictures.filter(
+          (f) =>
+            p.pictures.includes(f) ||
+            (i > 0
+              ? named(p.file)(f)
+              : !others.some((o) => o.pictures.includes(f) || named(o.file)(f))),
+        ),
+        pick: claudes,
+        video: there(p.video),
+      };
+      return { ...x, piece, claudes };
+    });
+  }
+  /** The kit, without looking for what the user's words can go on. */
+  private contents(v: FlightView): Omit<Kit, 'backs'> {
+    const { id } = v;
+    const folder = this.flights.folder(id);
+    const dir = this.dir(id);
+    const all = this.pieces(id);
+    const pieces = all.map((x) => x.piece);
     // The kit has its own copy of the film it was made for. A film with music mixed in has another
     // size than final.mp4, so only a later render leaves the kit behind.
     const film = join(folder, 'final.mp4');
@@ -265,10 +399,11 @@ export class PublishKit {
       return now.size !== then.size && at >= then.mtimeMs;
     };
     const videos = this.videos(v);
+    const wordsOf = (file: string) => all.find((x) => x.piece.file === file)?.words ?? '';
     const credited = (file: string, credit: string) =>
-      !credit || credit.split('\n').every((line) => flat(read(file)).includes(flat(line)));
+      !credit || credit.split('\n').every((line) => flat(wordsOf(file)).includes(flat(line)));
     const credits = [
-      { file: files[0], credit: this.credit(id) },
+      { file: pieces[0]?.file, credit: this.credit(id) },
       ...videos.filter((x) => x.state === 'in').map((x) => ({ file: x.text, credit: x.credit })),
     ];
     const problems = credits.flatMap(({ file, credit }) =>
@@ -281,14 +416,19 @@ export class PublishKit {
           ]
         : [],
     );
-    return {
+    const faults = all.flatMap((x) => (x.fault ? [[x.piece.file, x.fault] as const] : []));
+    const kit = {
       pieces,
       videos: videos.map(({ of, name, text, state }) => ({ of, name, text, state })),
-      posted: this.posted.all(id),
+    };
+    const index = join(dir, 'README.md');
+    return {
+      ...kit,
+      posted: this.posted.all(id, textsOf(kit)),
       stale: Boolean(copy && existsSync(film) && outdated(join(dir, copy))),
-      choices: kept.success ? kept.data : kitChoicesSchema.parse({}),
-      index: existsSync(join(dir, 'README.md')) ? read('README.md') : '',
-      problems: Object.fromEntries(problems),
+      choices: this.chosen(id, all),
+      index: existsSync(index) ? readFileSync(index, 'utf8') : '',
+      problems: Object.fromEntries([...faults, ...problems]),
     };
   }
 }

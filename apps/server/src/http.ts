@@ -487,9 +487,9 @@ export async function appRoutes(
     return { ok: true };
   });
   app.get('/api/flights/:id/kit', (q) => studio.kit.view(parse(at, q.params).id));
-  app.put('/api/flights/:id/kit', (q) => {
+  app.put('/api/flights/:id/kit', async (q) => {
     const { id } = parse(at, q.params);
-    studio.kit.settle(id, parse(kitChoicesSchema, q.body));
+    await studio.kit.settle(id, parse(kitChoicesSchema, q.body));
     return { ok: true };
   });
   app.get('/api/flights/:id/progress', (q) => studio.kit.progress(parse(at, q.params).id));
@@ -512,14 +512,14 @@ export async function appRoutes(
     events.send(id);
     return { ok: true };
   });
-  app.delete('/api/flights/:id/kit/pictures', (q) => {
+  app.delete('/api/flights/:id/kit/pictures', async (q) => {
     const { id } = parse(at, q.params);
     const { picture } = parse(z.object({ picture: z.string().min(1).max(500) }), q.body);
     // Both write there, or read the picture that would go.
     for (const kind of ['publish', 'pictures'] as const)
       if (jobs.list.some((j) => j.flight === id && j.kind === kind && j.state === 'running'))
         throw new Refused(409, 'Pictures are being made. Let that finish, or stop it.');
-    studio.kit.removePicture(id, picture);
+    await studio.kit.removePicture(id, picture);
     events.send(id);
     return { ok: true };
   });

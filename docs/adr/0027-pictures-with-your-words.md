@@ -17,3 +17,5 @@ them were hidden, and there was no way to have other words.
 - **Nothing is replaced.** They are new files, `<name of the post>-own-<number>`, and a new kit leaves them alone.
 - **Any picture can be deleted**, the user's or Claude's, after a second press. Only what the kit shows can be named.
 - **A flight without the app gets no logo and no name**, as in the rest of its kit.
+
+Since [0029](0029-one-file-for-each-video.md) the chosen title and the new pictures also go into the video's own file.
