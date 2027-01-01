@@ -174,7 +174,7 @@ export function reviewShortChanges(
 
 const s1 = (n: number) => `${Math.round(n * 10) / 10} s`;
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const WORDS = { title: 'title', sub: 'second line', text: 'caption' } as const;
+const WORDS = { title: 'title', sub: 'small line', text: 'caption' } as const;
 /** One change in plain words, without the name of the Short. */
 export function describeShortChange(list: readonly Short[], { op }: ShortChange): string {
   const s = list.find((x) => x.id === op.short);

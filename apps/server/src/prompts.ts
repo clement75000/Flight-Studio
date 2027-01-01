@@ -417,7 +417,7 @@ function shortRules(apps: readonly string[]): string {
 4. The aircraft is the star, seen from outside and whole. At most ONE shot, or one unbroken run of shots, is from inside (the cockpit, or the pilot's app): 4 to 9 s, where it matters most, and not among the first three shots. Set "inside" for the cockpit.
 5. "layout" is "full": the game fills the screen. ${apps.length ? `"split" shows the game above the pilot's app, only in the takes ${apps.join(', ')}, and counts as inside.` : 'There is no footage of the app: never "split".'}
 6. A shot stays within one camera: no camera change between "in" and "out", and at least 1 s long. Times are seconds of the take's video.
-7. Words on the picture, "" for none. "title": at most ${title[0]} letters, first shot only. "sub": at most ${sub[0]}, under the title${apps.length ? ', or the small line above a "split"' : ''}. "text": a caption of at most ${text[0] * text[1]} letters (${small[0] * small[1]} on "split"). Each moves the story on. No arrows, no emoji.
+7. Words on the picture, "" for none. "title": at most ${title[0]} letters, first shot only. "sub": at most ${sub[0]}, under the title. Every shot after the first two has a caption of two parts that do not repeat each other: "sub", a small line above it of at most 28 letters that says where, when or a key fact ("MADEIRA TO TENERIFE", "RUNWAY 07"), and "text", the story in large type: two short lines, best under ${2 * text[0]} letters and never over ${text[0] * text[1]} ("One runway, somewhere ahead")${apps.length ? `; on "split" at most ${small[0] * small[1]}` : ''}. Each moves the story on. No arrows, no emoji.
 8. Say only what the facts or the frames show. Check every word against the frames of its own shot.`;
 }
 export function shortsPrompt(

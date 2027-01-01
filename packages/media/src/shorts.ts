@@ -4,6 +4,10 @@ import { madeAgain, SHORT_SHEET } from '@flight-studio/core';
 import { run } from './run';
 import { script, scriptEnv, type Step, type Tools } from './prepare';
 
+/** Whether the skill draws captions with a small line and large type. Older ones had one plain line. */
+export const drawsCaptions = (skills: string): boolean =>
+  existsSync(join(skills, 'studio', 'scripts', 'short-caption.mjs'));
+
 /** Removes the working files of `short.mjs`, by the names it gives them. */
 export function clearShortWork(flight: string): void {
   const work = join(flight, 'edit', 'short');

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { WHOLE, type Job, type Short, type ShortsView } from '@flight-studio/core';
 import { duration } from '@flight-studio/media';
 import { TestServer, until } from './testing';
@@ -73,6 +73,27 @@ it('makes the videos that are asked for, and knows when one is old', async () =>
     clips: { subject: number[] }[];
   };
   expect(spec.clips[0]!.subject).toEqual([WHOLE.left, WHOLE.top, WHOLE.right, WHOLE.bottom]);
+}, 60_000);
+
+it('is out of date once the skill can draw its captions', async () => {
+  const was = (await view()).shorts.list;
+  const clips = was[0]!.clips.map((c, i) => (i ? { ...c, text: 'Two minutes to go' } : c));
+  await change('1', { clips });
+  // The skills as they were before they had it.
+  const skills = join(s.tmp, 'older');
+  cpSync(s.config.tools.skills, skills, { recursive: true });
+  rmSync(join(skills, 'studio', 'scripts', 'short-caption.mjs'));
+  const old = vi.spyOn(s.config, 'have', 'get');
+  old.mockReturnValue({ ...s.config.have, skills });
+  try {
+    expect((await make('1')).error).toBe('');
+    expect((await view()).views[0]!.current).toBe(true);
+  } finally {
+    old.mockRestore();
+  }
+  expect((await view()).views[0]!.current).toBe(false);
+  expect((await make('1')).error).toBe('');
+  expect((await view()).views[0]!.current).toBe(true);
 }, 60_000);
 
 it('has an end screen as long as it is wanted', async () => {

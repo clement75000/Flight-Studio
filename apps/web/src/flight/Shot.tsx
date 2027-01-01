@@ -68,7 +68,7 @@ export function Shot({
           />
         )}
         <TextField
-          label={full ? 'Line under the title' : 'Small line above'}
+          label={full && c.title ? 'Line under the title' : 'Small line above the caption'}
           value={c.sub}
           max={200}
           set={(sub) => {

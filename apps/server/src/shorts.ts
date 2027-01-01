@@ -23,6 +23,7 @@ import {
 import {
   brandShort,
   canDrawPages,
+  drawsCaptions,
   framingSheets,
   readBrand,
   renderShort,
@@ -116,8 +117,19 @@ export class Shorts {
     // Not what its shots are called: a video from before they had names is as good.
     const clips = s.clips.map(({ id: _id, ...c }) => c);
     const branding = end ? [end, this.words(v)] : null;
+    // A video with captions in the older style is out of date as soon as the skill draws the new ones.
+    const { skills } = this.config.have;
+    const words = s.clips.some((c) => c.layout === 'full' && !c.title && (c.sub || c.text));
+    const captions = words && skills && drawsCaptions(skills) ? ['captions', 2] : null;
     return createHash('sha256')
-      .update(JSON.stringify([clips, music ? inFront(stamp) : '', ...(branding ? [branding] : [])]))
+      .update(
+        JSON.stringify([
+          clips,
+          music ? inFront(stamp) : '',
+          ...(branding ? [branding] : []),
+          ...(captions ? [captions] : []),
+        ]),
+      )
       .digest('hex')
       .slice(0, 16);
   }
@@ -196,7 +208,7 @@ export class Shorts {
     const laid = s.music ? this.sound.plan(v.id) : null;
     const key = this.key(s, laid?.stamp ?? '', end, v);
     const file = this.path(v.id, 'short.json');
-    writeWhole(file, JSON.stringify(shortSpec(whole), null, 2));
+    writeWhole(file, JSON.stringify(shortSpec(whole, PLAIN.accent), null, 2));
     const picture = this.path(v.id, 'short-render.mp4');
     const app = s.clips.some((c) => c.layout === 'split');
     const t = this.config.tools;

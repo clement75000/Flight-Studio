@@ -10,6 +10,10 @@ A Short is a story of its own, 25 to 60 seconds, from all the footage of a fligh
   the user's.
 - **The aircraft is never cut off by a guess.** A shot without a place, as when Claude can't say or framing failed, shows
   the whole picture as a band over a blurred one. The user can move both ends of the aircraft.
+- **The words are the skill's too.** The opening has its title at the top. Every other full shot has a caption at the
+  lower left, a small line (`sub`) over one to three large ones (`text`), which the skill draws with `short-caption.mjs`.
+  With a skill from before that file, captions are one plain line, and a Short only counts as out of date once the skill
+  can draw the new ones.
 - **New ideas are added, never put in place of what is there.** Making a video is the user's button. Deleting a Short
   asks first, as its video goes too, and is a request of its own: a page with an old list can't delete by saving it.
 - **A conversation may propose changes to a Short** ([0007](0007-conversations.md)): its shots, its words, its music and end

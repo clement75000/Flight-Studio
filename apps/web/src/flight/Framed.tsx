@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { windowOf, type ShortClip } from '@flight-studio/core';
+import { captionRows, windowOf, type ShortClip } from '@flight-studio/core';
 import { media } from '../shared/api';
 
 /** A still of a take, at a moment of it. */
@@ -49,6 +49,7 @@ export function Framed({
   plain?: boolean;
 }) {
   const { x, w } = windowOf(c.layout === 'split' ? null : c.box);
+  const titled = c.layout === 'full' && c.title !== '';
   return (
     <div className="upright framed" aria-hidden="true">
       <Still
@@ -57,9 +58,17 @@ export function Framed({
         at={at}
         style={{ width: `${(1920 / w) * 100}%`, insetInlineStart: `${(-x / w) * 100}%` }}
       />
-      {!plain && c.layout === 'full' && c.title && <b>{c.title}</b>}
-      {!plain && c.layout === 'full' && c.sub && <span className="framed-sub">{c.sub}</span>}
-      {!plain && c.text && <span className="framed-text">{c.text}</span>}
+      {!plain && titled && <b>{c.title}</b>}
+      {!plain && titled && c.sub && <span className="framed-sub">{c.sub}</span>}
+      {!plain && c.layout === 'full' && (c.text || (c.sub && !titled)) && (
+        <div className="framed-caption">
+          {!titled && c.sub && <small>{c.sub}</small>}
+          {captionRows(c.text, 'full').map((row, i) => (
+            <span key={i}>{row}</span>
+          ))}
+        </div>
+      )}
+      {!plain && c.layout === 'split' && c.text && <span className="framed-text">{c.text}</span>}
     </div>
   );
 }
