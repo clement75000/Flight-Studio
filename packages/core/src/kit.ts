@@ -20,7 +20,10 @@ export interface CopyPiece {
   readonly holes: readonly string[];
 }
 
-/** What the user settled on for posting. The kit's own files are never changed. */
+/**
+ * What the user settled on for posting. Where a video has a `.json` in the kit, the title and the thumbnail to post are
+ * kept there (ADR 0029); the rest stays beside the kit.
+ */
 export const kitChoicesSchema = z.object({
   /** The chosen title of each piece, by the piece's file: its words, as Claude wrote them. */
   titles: z.record(z.string().max(200), z.string().max(500)).default({}),
@@ -90,6 +93,18 @@ export const isTags = (name: string): boolean => /^(?:youtube(?:’s|'s)?\s+)?ta
 /** How long a part is, the way the site it is for counts it. */
 export const partCount = (label: string, text: string): number =>
   /\btags\b/i.test(label) ? tagCount(text) : text.length;
+
+/** A text to paste, with its length and what its site allows. */
+export const copyPart = (label: string, text: string): CopyPart => ({
+  label,
+  text,
+  count: partCount(label, text),
+  limit: LIMITS.find(([r]) => r.test(label))?.[1] ?? null,
+});
+/** What only the user knows, still open in a text: `[LIVERY AUTHOR]`. */
+export const holesOf = (text: string): string[] => [
+  ...new Set(text.match(/\[[A-Z0-9][A-Z0-9 .'/-]{2,}\](?!\()/g) ?? []),
+];
 
 /** `Tags: a, b` or `- **Tags** (278 characters):`, and what follows on that line. */
 const TAGS_LINE =
@@ -185,12 +200,7 @@ export function readCopy(file: string, text: string): CopyPiece {
     named = expected = false;
     const n = (seen.get(name) ?? 0) + 1;
     seen.set(name, n);
-    parts.push({
-      label: n > 1 ? `${name} ${n}` : name,
-      text: clean,
-      count: partCount(name, clean),
-      limit: LIMITS.find(([r]) => r.test(name))?.[1] ?? null,
-    });
+    parts.push({ ...copyPart(name, clean), label: n > 1 ? `${name} ${n}` : name });
   };
   for (const [i, line] of lines.entries()) {
     if (i < next) continue;
@@ -280,7 +290,7 @@ export function readCopy(file: string, text: string): CopyPiece {
     pictures: files.filter((f) => /\.(jpe?g|png)$/i.test(f)),
     pick: pickOf(rest),
     notes: notesOf(rest),
-    holes: [...new Set(text.match(/\[[A-Z0-9][A-Z0-9 .'/-]{2,}\](?!\()/g) ?? [])],
+    holes: holesOf(text),
   };
   function flushQuote() {
     if (quote.length) push(quote.join('\n'));

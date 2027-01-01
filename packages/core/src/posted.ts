@@ -32,3 +32,17 @@ export type Posted = Omit<z.infer<typeof postedSchema>, 'story'>;
 /** Which video the texts of a kit are for. One the app doesn't know, from a kit made elsewhere, goes by its file. */
 export const videoOf = (kit: Pick<Kit, 'pieces' | 'videos'>, file: string): string =>
   kit.pieces[0]?.file === file ? FILM : (kit.videos.find((x) => x.text === file)?.of ?? file);
+
+/** `publish/posted.json`, which every app that posts or keeps marks shares (ADR 0029). Each mark is read on its own. */
+export const POSTED_FORMAT = 'posted/1';
+export const postedFileSchema = z.looseObject({
+  schema: z.literal(POSTED_FORMAT),
+  posted: z.record(z.string(), z.record(z.string(), z.unknown())),
+});
+/** One video on one site. `of` and `story` are this app's: which video of the flight it was, as the texts may outlive it. */
+export const postedMarkSchema = z.looseObject({
+  at: z.iso.datetime({ offset: true }),
+  url: z.string().refine(isWebLink).optional(),
+  of: z.string().optional(),
+  story: z.string().optional(),
+});

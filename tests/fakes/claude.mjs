@@ -11,6 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
 if (args[0] === '--version') {
@@ -668,18 +669,41 @@ if (schema.includes('"want"') && schema.includes('"flown"')) {
       ...['-v', 'error', '-y', '-ss', String(at), '-i', from],
       ...['-frames:v', '1', '-update', '1', to],
     ]);
+  const [, source] = /"source" is (\{.*?\})/.exec(text);
+  const describe = (id, { youtube, ...x }) =>
+    writeFileSync(
+      `publish/${id}.json`,
+      JSON.stringify({
+        ...{ schema: 'publish/1', id, source: JSON.parse(source), language: 'en' },
+        rights: { platforms: ['youtube'], credits: [] },
+        ...x,
+        youtube: { title: youtube.titles[0], category: 'GAMING', madeForKids: false, ...youtube },
+      }),
+    );
   if (film) {
     copyFileSync('final.mp4', 'publish/videos/lisbon-madeira.mp4');
     for (let i = 1; i <= 5; i++) still('final.mp4', i, `publish/miniatures/0${i}.jpg`);
     writeFileSync('publish/README.md', '# Publish kit\n\nOne long film.\n');
-    writeFileSync(
-      'publish/youtube-lisbon-madeira.md',
-      `# YouTube: Lisbon to Madeira\n\nVideo: videos/lisbon-madeira.mp4\n\nThumbnail: miniatures/02.jpg\n\n- Altered or synthetic content: yes, it is a simulator.\n\n## Titles\n\n1. Lisbon to Madeira in one quiet evening\n2. The approach pilots talk about\n\n## Description\n\n---\nFrom Lisbon to Madeira, in real time.\n\nLivery by [LIVERY AUTHOR]\n\n0:00 Lisbon – Madeira\n---\n\n## Tags\n\n\`\`\`\nmsfs, madeira approach, flight simulator\n\`\`\`\n`,
-    );
+    describe('youtube-lisbon-madeira', {
+      kind: 'video',
+      video: { file: 'videos/lisbon-madeira.mp4' },
+      pictures: {
+        pick: 'miniatures/02.jpg',
+        all: [1, 2, 3, 4, 5].map((i) => `miniatures/0${i}.jpg`),
+      },
+      youtube: {
+        titles: ['Lisbon to Madeira in one quiet evening', 'The approach pilots talk about'],
+        description:
+          'From Lisbon to Madeira, in real time.\n\nLivery by [LIVERY AUTHOR]\n\n0:00 Lisbon – Madeira',
+        tags: ['msfs', 'madeira approach', 'flight simulator'],
+        isAiGeneratedContent: true,
+      },
+      notes: 'The simulator makes every picture.',
+    });
   }
   for (const [, json] of text.matchAll(/(?:THE HIGHLIGHT.*?|- SHORT): (\{.*\})$/gm)) {
     const x = JSON.parse(json);
-    const name = x.texts.slice('publish/'.length, -'.md'.length);
+    const name = x.texts.slice('publish/'.length, -'.json'.length);
     const picture = x.title ? `${name}-cover-1-coast.png` : `${name}-thumb-1-coast.jpg`;
     copyFileSync(x.video, x.copyTo);
     still(x.video, 1, `publish/miniatures/${picture}`);
@@ -690,11 +714,24 @@ if (schema.includes('"want"') && schema.includes('"flown"')) {
     const words = x.title
       ? `${x.text}\n\nWatch the full flight: [LINK TO THE FULL FLIGHT]\n\n${x.tags.map((t) => `#${t}`).join(' ')}`
       : 'The flight in one minute.\n\n[LINK TO THE FULL FLIGHT]';
-    writeFileSync(
-      x.texts,
-      `# ${x.title ? `Short: ${x.title}` : 'Highlight'}\n\nVideo: videos/${name}.mp4\n\nThumbnail: miniatures/${picture}\n\n## Title\n\n1. ${x.title ?? 'Lisbon to Madeira in one minute'}\n\n## Description\n\n---\n${words}${x.credit ? `\n\n${x.credit}` : ''}\n---\n\n## Tags\n\n\`\`\`\n${(x.tags ?? ['msfs']).join(', ')}\n\`\`\`\n`,
-    );
+    describe(name, {
+      kind: x.title ? 'short' : 'highlight',
+      video: { file: `videos/${name}.mp4` },
+      pictures: {
+        pick: `miniatures/${picture}`,
+        all: [picture, ...others].map((f) => `miniatures/${f}`),
+      },
+      youtube: {
+        titles: [x.title ?? 'Lisbon to Madeira in one minute'],
+        description: `${words}${x.credit ? `\n\n${x.credit}` : ''}`,
+        tags: x.tags ?? ['msfs'],
+        isAiGeneratedContent: false,
+      },
+      rights: { platforms: ['youtube'], credits: x.credit ? [x.credit] : [] },
+    });
   }
+  const scripts = new URL('./skills/studio/scripts/', import.meta.url);
+  execFileSync(process.execPath, [fileURLToPath(new URL('publish.mjs', scripts)), '.', '--write']);
   await speak('The kit is in **publish/**: five thumbnails and the texts.');
   end(undefined, { result: 'The kit is in **publish/**: five thumbnails and the texts.' });
 }

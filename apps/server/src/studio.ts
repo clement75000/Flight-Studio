@@ -9,7 +9,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { z } from 'zod';
 import {
   CHART_NAMES,
@@ -1525,6 +1525,7 @@ export class Studio {
   async publish(id: string, add: boolean, step: Step, talk: Talk): Promise<void> {
     const v = this.flights.view(id);
     if (!v.films.length) throw new Refused(409, 'Render the film first.');
+    this.kit.checkSkills();
     // Without a kit there is nothing to add to.
     const only = add && this.kit.view(id).pieces.length > 0;
     const others = this.kit.toPost(id, only);
@@ -1534,13 +1535,15 @@ export class Studio {
       ...(only ? [] : (v.cut?.clips ?? [])),
       ...(others.some((x) => x.words === null) ? (this.highlights.get(id)?.cut.clips ?? []) : []),
     ];
-    await ask(this.config, v.folder, {
+    await this.kit.keepChoices(id);
+    const asked = ask(this.config, v.folder, {
       flight: id,
       kind: 'publish',
       what: 'Publish kit',
       text: publishPrompt(v, {
         film: only ? null : slugOf(v.title),
         others,
+        project: basename(v.folder),
         product: v.takes.some((t) => t.hasApp) ? 'remote-cockpit' : 'shot-director',
         credit: this.kit.credit(v.id),
         thumbnails: this.config.settings.thumbnails,
@@ -1554,6 +1557,7 @@ export class Studio {
       step,
       talk,
     });
+    await asked.finally(() => this.kit.putBack(id));
     const { pieces } = this.kit.view(id);
     if (!pieces.length) throw new Error('Claude ended without writing the texts. Try again.');
     const without = others.filter((x) => !pieces.some((p) => p.file === `${x.stem}.md`));

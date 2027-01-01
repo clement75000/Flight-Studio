@@ -10,7 +10,13 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import type { Job, Kit, ShortsView } from '@flight-studio/core';
+import {
+  publishSchema,
+  type Job,
+  type Kit,
+  type PublishVideo,
+  type ShortsView,
+} from '@flight-studio/core';
 import { TestServer, until } from './testing';
 
 const s = new TestServer();
@@ -18,6 +24,10 @@ let id = '';
 let dir = '';
 let log = '';
 const url = (what: string) => `/api/flights/${id}/${what}`;
+/** A video's own file in the kit, which must be what every app expects. */
+const read = (stem: string): PublishVideo =>
+  publishSchema.parse(JSON.parse(readFileSync(join(dir, 'publish', `${stem}.json`), 'utf8')));
+const text = (stem: string) => readFileSync(join(dir, 'publish', `${stem}.md`), 'utf8');
 const kit = async () => (await s.call<Kit>('GET', url('kit'))).body;
 const states = async () => (await kit()).videos.map((x) => [x.of, x.state]);
 const work = async (what: string, body: object = {}) => {
@@ -68,8 +78,9 @@ it('gets the highlight and the Shorts that were made since, and keeps the rest',
     ['1', 'missing'],
     ['2', 'missing'],
   ]);
-  const film = join(dir, 'publish', 'youtube-lisbon-madeira.md');
-  writeFileSync(film, `${readFileSync(film, 'utf8')}\nPosted already.\n`);
+  const film = join(dir, 'publish', 'youtube-lisbon-madeira.json');
+  const was = read('youtube-lisbon-madeira');
+  writeFileSync(film, JSON.stringify({ ...was, notes: 'Posted already.' }));
   // As many thumbnails as the user chose for each kind of video.
   s.config.save({ thumbnails: { film: 5, highlight: 4, short: 1 } });
   expect((await work('do/publish', { add: true })).error).toBe('');
@@ -97,6 +108,93 @@ it('gets the highlight and the Shorts that were made since, and keeps the rest',
   for (const p of pieces.slice(1)) expect(p.holes).toEqual(['[LINK TO THE FULL FLIGHT]']);
 }, 90_000);
 
+it('puts the title and the thumbnail that the user chose in the video’s own file', async () => {
+  const stem = 'youtube-lisbon-madeira';
+  const file = `${stem}.md`;
+  const { choices, pieces } = await kit();
+  const [film] = pieces;
+  expect(read(stem)).toMatchObject({
+    source: { app: 'flight-studio', project: id },
+    pictures: { pick: 'miniatures/02.jpg' },
+  });
+  const choose = async (x: object) => {
+    expect((await s.call('PUT', url('kit'), { ...choices, ...x })).status).toBe(200);
+    return (await kit()).choices;
+  };
+  const chosen = {
+    titles: { [file]: 'The approach pilots talk about' },
+    pictures: { [file]: 'miniatures/03.jpg' },
+    fills: { '[LIVERY AUTHOR]': 'Ana' },
+  };
+  expect(await choose(chosen)).toMatchObject(chosen);
+  expect(read(stem)).toMatchObject({
+    pictures: { pick: 'miniatures/03.jpg', all: film!.pictures },
+    youtube: { title: 'The approach pilots talk about' },
+  });
+  expect(read(stem).youtube.titles[0]).toBe('Lisbon to Madeira in one quiet evening');
+  // The text to read is made from it again. Claude's own pick is still known.
+  expect(text(stem)).toMatch(/^# YouTube: The approach pilots talk about\n/);
+  expect(text(stem)).toContain('Thumbnail: `miniatures/03.jpg`');
+  expect((await kit()).pieces[0]).toMatchObject({ pick: 'miniatures/02.jpg', title: film!.title });
+
+  // A title of the user's own, and one that YouTube would not take.
+  const own = (title: string) => ({ titles: { [file]: title }, own: { [file]: title } });
+  await choose(own('My own words'));
+  expect(read(stem).youtube.title).toBe('My own words');
+  const long = 'Too long '.repeat(12).trim();
+  expect(await choose(own(long))).toMatchObject(own(long));
+  expect(read(stem).youtube.title).toBe('Lisbon to Madeira in one quiet evening');
+
+  // What another app or a hand changed there counts, and a text written by hand is not replaced.
+  await choose({});
+  const json = join(dir, 'publish', `${stem}.json`);
+  const before = readFileSync(json, 'utf8');
+  const x = read(stem);
+  writeFileSync(json, JSON.stringify({ ...x, youtube: { ...x.youtube, title: 'By hand' } }));
+  writeFileSync(join(dir, 'publish', file), '# Mine\n');
+  const now = (await kit()).choices;
+  expect(now).toMatchObject(own('By hand'));
+  await choose({ ...now, pictures: { [file]: 'miniatures/01.jpg' } });
+  expect(read(stem)).toMatchObject({
+    pictures: { pick: 'miniatures/01.jpg' },
+    youtube: { title: 'By hand' },
+  });
+  expect(text(stem)).toBe('# Mine\n');
+
+  // With a mistake in it, the text is shown, and the page says so.
+  writeFileSync(json, before.replace('publish/1', 'publish/2'));
+  const wrong = await kit();
+  expect(wrong.pieces[0]!.title).toBe('Mine');
+  expect(wrong.problems[file]).toContain(`${stem}.json has a mistake (schema: `);
+  writeFileSync(json, before);
+  rmSync(join(dir, 'publish', file));
+  expect((await kit()).pieces[0]).toMatchObject({ file, title: film!.title });
+  await choose({ pictures: { [file]: 'miniatures/04.jpg' } });
+  expect(text(stem)).toContain('miniatures/04.jpg');
+  await choose({ titles: {}, pictures: {}, own: {} });
+  expect(read(stem).pictures.pick).toBe('miniatures/02.jpg');
+}, 60_000);
+
+it('keeps the user’s choices when Claude makes the kit again', async () => {
+  const stem = 'youtube-lisbon-madeira';
+  const file = `${stem}.md`;
+  const { choices } = await kit();
+  const mine = { titles: { [file]: 'Mine' }, own: { [file]: 'Mine' } };
+  const pictures = { [file]: 'miniatures/05.jpg' };
+  await s.call('PUT', url('kit'), { ...choices, ...mine, pictures });
+  const count = (await kit()).pieces.map((p) => p.pictures.length);
+  expect((await s.run(id, 'publish')).error).toBe('');
+  expect(read(stem)).toMatchObject({
+    pictures: { pick: 'miniatures/05.jpg' },
+    youtube: { title: 'Mine' },
+  });
+  const now = await kit();
+  expect(now.choices).toMatchObject({ ...mine, pictures });
+  expect(now.pieces[0]!.pick).toBe('miniatures/02.jpg');
+  expect(now.pieces.map((p) => p.pictures.length)).toEqual(count);
+  await s.call('PUT', url('kit'), choices);
+}, 60_000);
+
 it('makes pictures with the user’s words beside those that are there', async () => {
   const before = await kit();
   const short = before.pieces.find((p) => p.file.startsWith('short-1-'))!;
@@ -115,6 +213,8 @@ it('makes pictures with the user’s words beside those that are there', async (
     ...short.pictures,
     ...on.map((_, i) => `${stem}-own-${i + 1}.png`),
   ]);
+  // The Short's own file names them, for whatever posts it.
+  expect(read(short.file.replace('.md', '')).pictures.all).toEqual(await pictures(short.file));
   expect(JSON.parse(asked())).toMatchObject({
     format: 'cover',
     headline: ['NIGHT', 'OR ‹DAY>'],
@@ -173,7 +273,14 @@ it('makes pictures with the user’s words beside those that are there', async (
   const remove = async (picture: string) =>
     (await s.call('DELETE', url('kit/pictures'), { picture })).status;
   const mine = 'miniatures/lisbon-madeira-own-1.jpg';
+  await s.call('PUT', url('kit'), { ...before.choices, pictures: { [film.file]: mine } });
+  expect(read('youtube-lisbon-madeira').pictures.pick).toBe(mine);
   expect(await remove(mine)).toBe(200);
+  // Claude's is the one to post again.
+  expect(read('youtube-lisbon-madeira').pictures).toEqual({
+    pick: 'miniatures/02.jpg',
+    all: film.pictures,
+  });
   expect(await pictures(film.file)).toEqual(film.pictures);
   expect(await remove(mine)).toBe(404);
   expect(await remove('../final.mp4')).toBe(404);
@@ -253,6 +360,20 @@ it('keeps which videos the user posted, and where', async () => {
     highlight: { link: '' },
     1: { link: '' },
   });
+  // They are where the other apps look for them, by the name of each video.
+  const file = join(dir, 'publish', 'posted.json');
+  const shared = () =>
+    (JSON.parse(readFileSync(file, 'utf8')) as { posted: Record<string, object> }).posted;
+  const names = (await kit()).pieces.map((p) => p.file.replace('.md', ''));
+  expect(Object.keys(shared())).toEqual(names);
+  expect(shared()[names[0]!]).toEqual({
+    youtube: {
+      at: new Date(first['film']!.at).toISOString(),
+      url: 'https://youtu.be/abc',
+      of: 'film',
+    },
+  });
+  expect(existsSync(join(dir, 'studio', 'posted.json'))).toBe(false);
   // Another address, the same day it was posted.
   await mark('film', 'https://youtu.be/def');
   expect((await posted())['film']).toEqual({ at: first['film']!.at, link: 'https://youtu.be/def' });
@@ -262,17 +383,58 @@ it('keeps which videos the user posted, and where', async () => {
   expect((await posted())['film']).toBeUndefined();
 
   // Another highlight in its place is not posted; the same one is.
-  const file = join(dir, 'studio', 'highlight.json');
-  const was = readFileSync(file, 'utf8');
-  writeFileSync(file, JSON.stringify({ ...(JSON.parse(was) as object), story: 'Another one' }));
+  const highlight = join(dir, 'studio', 'highlight.json');
+  const was = readFileSync(highlight, 'utf8');
+  writeFileSync(
+    highlight,
+    JSON.stringify({ ...(JSON.parse(was) as object), story: 'Another one' }),
+  );
   expect((await posted())['highlight']).toBeUndefined();
-  writeFileSync(file, was);
+  writeFileSync(highlight, was);
   expect((await posted())['highlight']).toBeDefined();
 
   // The number of a deleted Short may be used again. Its texts stay in the kit, and so does that it was posted.
-  const text = (await kit()).videos.find((x) => x.of === '1')!.text!;
+  const texts = (await kit()).videos.find((x) => x.of === '1')!.text!;
   await s.call('DELETE', url('shorts/1'));
   const left = await posted();
   expect(left['1']).toBeUndefined();
-  expect(left[text]).toEqual(first['1']);
+  expect(left[texts]).toEqual(first['1']);
+}, 60_000);
+
+it('takes along the marks from before, and leaves those of other apps', async () => {
+  const old = join(dir, 'studio', 'posted.json');
+  const file = join(dir, 'publish', 'posted.json');
+  const at = Date.parse('2026-12-01T10:00:00Z');
+  const story = (
+    JSON.parse(readFileSync(join(dir, 'studio', 'highlight.json'), 'utf8')) as Kit & {
+      story: string;
+    }
+  ).story;
+  const marks = { film: { at, link: '' }, highlight: { at, link: '', story }, 9: { at, link: '' } };
+  writeFileSync(old, JSON.stringify(marks));
+  const tiktok = { at: '2026-12-02T10:00:00+01:00', url: 'https://tiktok.com/x', views: 3 };
+  const other = { 'short-elsewhere': { tiktok } };
+  writeFileSync(file, JSON.stringify({ schema: 'posted/1', posted: other }));
+  // Both are read, and nothing is written until something is marked.
+  const all = (await kit()).posted;
+  expect(all).toMatchObject({
+    ...{ film: { at }, highlight: { at }, 9: { at } },
+    'short-elsewhere.md': { at: Date.parse(tiktok.at), link: tiktok.url },
+  });
+  expect(existsSync(old)).toBe(true);
+  await s.call('PUT', url('posted/film'), { link: 'youtu.be/abc' });
+  expect((await kit()).posted).toEqual({ ...all, film: { at, link: 'https://youtu.be/abc' } });
+  const now = JSON.parse(readFileSync(file, 'utf8')) as { posted: Record<string, unknown> };
+  expect(now.posted).toMatchObject({
+    ...other,
+    'youtube-lisbon-madeira': { youtube: { url: 'https://youtu.be/abc' } },
+    'highlight-evening': { youtube: { of: 'highlight' } },
+  });
+  // One that no texts in the kit belong to stays where it was.
+  expect(JSON.parse(readFileSync(old, 'utf8'))).toEqual({ 9: { at, link: '' } });
+
+  // A file this version can't read is never written over.
+  writeFileSync(file, '{"schema":"posted/2"}');
+  expect((await s.call('PUT', url('posted/film'), { link: '' })).status).toBe(409);
+  expect(readFileSync(file, 'utf8')).toBe('{"schema":"posted/2"}');
 }, 60_000);

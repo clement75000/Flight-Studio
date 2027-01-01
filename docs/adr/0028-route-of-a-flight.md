@@ -23,3 +23,5 @@ there, as it pushed the footage's timeline and the moments off the screen.
   Short without a video. When all videos are posted, the flight is one line.
 - **Each flight is asked for on its own, once it comes in sight**: its logs have to be read, and a change to one flight then
   loads only that one again. The list of flights stays as quick as it was.
+
+Since [0029](0029-one-file-for-each-video.md) the marks are in `publish/posted.json`.

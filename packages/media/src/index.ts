@@ -10,6 +10,7 @@ export * from './voice';
 export * from './short-pages';
 export * from './shorts';
 export * from './thumb';
+export * from './publish';
 export * from './charts';
 export * from './bookends';
 export type * from './recorder-config';

@@ -7,6 +7,7 @@ export * from './film';
 export * from './proposal';
 export * from './kit';
 export * from './posted';
+export * from './publish';
 export * from './may';
 export * from './api';
 export * from './director';

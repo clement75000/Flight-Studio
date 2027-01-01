@@ -16,3 +16,5 @@ of their own, the highlight had none, and the Publish page did not say so.
 - **The names of the files say which video they belong to**: `highlight-…`, `short-<number>-…`. Nothing else is kept, so a kit
   made with the skill in Claude Code reads the same. A video that is newer than its copy in `publish/videos` was made again.
 - **A picture belongs to the post that names it**, or whose name it begins with. What is left belongs to the film.
+
+The kit's texts are JSON files since [0029](0029-one-file-for-each-video.md).

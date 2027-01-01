@@ -102,7 +102,7 @@ it('records, cuts, edits, renders and makes the kit', async () => {
   const kit = (await s.call<Kit>('GET', `/api/flights/${v.id}/kit`)).body;
   expect(kit.pieces[0]?.pictures).toHaveLength(5);
   expect(kit.pieces[0]?.holes).toEqual(['[LIVERY AUTHOR]']);
-  // What is chosen for posting is kept beside the kit, not in it.
+  // A choice for a video without a file of its own is kept beside the kit.
   const choices = {
     titles: { 'video.md': 'The approach pilots talk about' },
     pictures: {},
@@ -124,7 +124,7 @@ it('records, cuts, edits, renders and makes the kit', async () => {
   const later = (await s.call<Kit>('GET', `/api/flights/${v.id}/kit`)).body;
   expect(later.stale).toBe(true);
   expect(later.pieces.map((p) => [p.title, p.pictures.length])).toEqual([
-    ['YouTube: Lisbon to Madeira', 5],
+    ['YouTube: Lisbon to Madeira in one quiet evening', 5],
     ['Social', 0],
   ]);
 }, 90_000);

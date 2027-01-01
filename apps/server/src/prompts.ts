@@ -633,6 +633,8 @@ export interface KitWanted {
   /** The name of the long film's files; null when the kit has the film already. */
   readonly film: string | null;
   readonly others: readonly VideoToPost[];
+  /** The name of the flight's folder. */
+  readonly project: string;
   readonly product: string;
   /** What the music in the long film asks for. */
   readonly credit: string;
@@ -649,7 +651,7 @@ export function publishPrompt(v: FlightView, k: KitWanted): string {
     JSON.stringify({
       video: x.file,
       copyTo: `publish/videos/${x.stem}.mp4`,
-      texts: `publish/${x.stem}.md`,
+      texts: `publish/${x.stem}.json`,
       ...(x.words ? { title: x.name, ...x.words } : {}),
       ...(x.credit ? { credit: x.credit } : {}),
     });
@@ -664,34 +666,34 @@ ${
 
 - ${
     film
-      ? `Make publish/ as references/publish-layout.md says: README.md, videos/${film}.mp4 (a copy of final.mp4), miniatures/ with ${some(thumbnails.film, 'thumbnail')} of the 16:9 film made with thumb.mjs (the pilot chose how many, whatever the skill says), and youtube-${film}.md.${others.length ? ' Then the same for the other videos below.' : ''}`
+      ? `Make publish/ as references/publish-layout.md says: README.md, videos/${film}.mp4 (a copy of final.mp4), miniatures/ with ${some(thumbnails.film, 'thumbnail')} of the 16:9 film made with thumb.mjs (the pilot chose how many, whatever the skill says), and youtube-${film}.json.${others.length ? ' Then the same for the other videos below.' : ''}`
       : 'Follow references/publish-layout.md. In README.md, keep what is there and add a row for each new video.'
   } Only these videos: ${film && !others.length ? 'no Shorts, no highlight, ' : ''}no other posts, no social.md.
 ${
   film
-    ? `- youtube-${film}.md has the headings "Titles" (a numbered list of ten, the best first), "Description" (between --- lines, with the chapters) and "Tags" (in a code block).
+    ? `- In youtube-${film}.json: ten "titles", and a "description" with the chapters.
 `
     : ''
 }${
     highlight
       ? `- THE HIGHLIGHT, the flight in a minute or two (16:9; its edit is \`studio/highlight.json\`): ${facts(highlight)}
-  Copy the video, make ${some(thumbnails.highlight, 'thumbnail')} with thumb.mjs, named miniatures/${highlight.stem}-thumb-N-<concept>.jpg, from its own shots${film ? ' and other than those of the film' : ''}. Its texts have "Titles" (a numbered list of five, the best first), "Description" (between --- lines, with a line [LINK TO THE FULL FLIGHT]) and "Tags" (in a code block).
+  Copy the video, make ${some(thumbnails.highlight, 'thumbnail')} with thumb.mjs, named miniatures/${highlight.stem}-thumb-N-<concept>.jpg, from its own shots${film ? ' and other than those of the film' : ''}. In its texts: five "titles", and a "description" with a line [LINK TO THE FULL FLIGHT].
 `
       : ''
   }${
     shorts.length
       ? `- THE SHORTS, vertical videos (their shots are in \`studio/shorts.json\`):
 ${shorts.map((x) => `  - SHORT: ${facts(x)}`).join('\n')}
-  For each, copy the video and make ${some(thumbnails.short, 'upright cover')} (1080 × 1920), named miniatures/<name of its texts>-cover-N-<concept>.png, ${thumbnails.short === 1 ? 'from its own shots. Name it in its texts.' : 'each on another moment of its own shots. Name them all in its texts, the one you would use first.'} The pilot has approved its title: take the words on each cover from it, and write no other title.
-  Its texts have "Title" (a numbered list of one: that title), "Description" and "Tags".
-  "Description", between --- lines, each part after an empty line: the approved text, word for word; two to four short sentences that add what this Short shows and the viewer cannot see, such as the route, the aircraft, the place or the figures in the log, without telling the end; the line "Watch the full flight: [LINK TO THE FULL FLIGHT]", with that placeholder as it is; one line that says it was filmed in Microsoft Flight Simulator; then five to eight hashtags on one line, its approved tags first.
-  "Tags", in a code block: 15 to 25 tags with commas between them, the approved ones first, then the aircraft, the airline, the airports by name and code, the route, the simulator, the moment shown and what people would search for. Under 500 characters in all, where a tag of several words counts two more. Only what is true of this Short.
+  For each, copy the video and make ${some(thumbnails.short, 'upright cover')} (1080 × 1920), named miniatures/<name of its texts>-cover-N-<concept>.png, ${thumbnails.short === 1 ? 'from its own shots.' : 'each on another moment of its own shots.'} The pilot has approved its title: take the words on each cover from it, and write no other title.
+  Its "titles" has one: that title.
+  Its "description", each part after an empty line: the approved text, word for word; two to four short sentences that add what this Short shows and the viewer cannot see, such as the route, the aircraft, the place or the figures in the log, without telling the end; the line "Watch the full flight: [LINK TO THE FULL FLIGHT]", with that placeholder as it is; one line that says it was filmed in Microsoft Flight Simulator; then five to eight hashtags on one line, its approved tags first.
+  Its "tags": 15 to 25, the approved ones first, then the aircraft, the airline, the airports by name and code, the route, the simulator, the moment shown and what people would search for. Under 500 characters in all, where a tag of several words counts two more. Only what is true of this Short.
 `
       : ''
-  }- Begin each file of texts with a # heading that says in a few words which video it is, such as "YouTube: …", "Highlight: …" or "Short: …". Above the other headings, name its video as \`Video: videos/<file>\` and the picture you would use, as \`Thumbnail: miniatures/<file>\`, then in a few short lines what to know before posting: YouTube's settings, licences, what you could not check.
+  }- The texts of each video are one JSON file, "publish/1" in references/publish-layout.md, named <id>.json. "source" is ${JSON.stringify({ app: 'flight-studio', project: k.project })}. "titles" has the best first, and "title" is that one. "pictures" names all its pictures, and "pick" is the one you would use. "notes" says in a few short lines what to know before posting: licences, and what you could not check. Write no captions or posts for other sites. Then run the skill's publish.mjs with --write: it makes the .md beside each, which you never write yourself. Where it says that the .md of one of these videos was written by hand, that text is from an older kit, which this one replaces: delete it with node and run --write again.
 - ${product === 'remote-cockpit' ? 'The app on screen is Remote Cockpit.' : 'This film shows a flight, not a product: no product name, logo or download link in the thumbnails or the copy.'}
 ${film && credit ? `- The film has music or sounds by somebody else. Their licences ask for this credit: put it in the description, word for word, each part on a line of its own: ${JSON.stringify(credit)}\n` : ''}${credits ? `- Where a video above has a "credit", its music asks for it: put it in that video's description in the same way, word for word.\n` : ''}${charts.length ? `- ${film ? 'The film shows' : 'The highlight shows'} aeronautical charts. Credit who publishes them, in one line at the end of the description: ${JSON.stringify(`Charts: ${charts.join(', ')}. For simulation only.`)}\n` : ''}- Nobody can answer you: decide, and leave what only the pilot knows (livery author, scenery) as a placeholder in capitals between brackets.
-- Pictures in publish/miniatures/ whose names end in "-own-" and a number are the pilot's: leave them as they are, also when publish.mjs says that no text names them.
+- Pictures in publish/miniatures/ whose names end in "-own-" and a number are the pilot's: leave them as they are, also when publish.mjs says that no text names them. publish/posted.json is the app's: never change it, whatever publish.mjs says of it.
 - State only what the edit, the log and the frames show. Never upload anything, and change nothing outside publish/ and package/.
 - Finish by running the skill's publish.mjs on this folder and fixing its faults.
 
