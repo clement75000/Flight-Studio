@@ -225,6 +225,20 @@
   padding-inline: var(--space-2);
   font-size: max(var(--text-xs), 4.3cqw);
 }
+.framed > .framed-caption {
+  display: flex;
+  flex-direction: column;
+  inset-block-end: 18%;
+  padding-inline: 6.7cqw;
+  font-size: max(var(--text-xs), 8.1cqw);
+  font-weight: 900;
+  line-height: 1.1;
+  text-align: start;
+}
+.framed-caption > small {
+  font-size: max(var(--text-xs), 3.5cqw);
+  text-transform: uppercase;
+}
 .shot-pictures {
   display: flex;
   flex-wrap: wrap;

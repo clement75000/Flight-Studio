@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  captionRows,
   layoutShort,
   rowsOf,
   shortEnd,
@@ -120,4 +121,22 @@ it('is written as the script reads it', () => {
     },
   ]);
   expect(rowsOf('', 10)).toEqual([]);
+});
+
+it('has a caption with a small line on a full shot without a title', () => {
+  const s = short(clip({ sub: 'Madeira to Tenerife', text: 'One runway, somewhere ahead' }));
+  const spec = shortSpec(s, '0xFFC21A');
+  expect(spec.accent).toBe('0xFFC21A');
+  expect(spec.clips[0]).toMatchObject({
+    ...{ label: 'Madeira to Tenerife', text: 'One runway,\nsomewhere ahead' },
+  });
+  expect(spec.clips[0]).not.toHaveProperty('sub');
+  // No word is left alone on the last row.
+  expect(captionRows('About 70 seconds left', 'full')).toEqual(['About 70', 'seconds left']);
+  expect(captionRows('', 'full')).toEqual([]);
+  // A long one from before keeps all its words, in no more rows than there is room for.
+  const long = 'Welcome to Agadir: full daylight after 71 minutes in the air';
+  expect(captionRows(long, 'full')).toHaveLength(3);
+  expect(captionRows(long, 'full').join(' ')).toBe(long);
+  expect(texts(short(clip({ text: long }), clip({})))).toContain('caption is too long');
 });

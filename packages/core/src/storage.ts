@@ -89,7 +89,7 @@ export function madeAgain(path: string, takes: ReadonlySet<string>): Again | nul
       return /^((clip|join)-\d{2,}\.mp4|join\.wav)$/.test(name) ? 'work' : null;
     case 'edit/short':
       // What the skill's `short.mjs` names there.
-      return /^(grid-\d{2,}\.png|p\d{2,}\.mp4|t\d+\.txt|join-\d{2,}\.mp4|join\.(wav|txt))$/.test(
+      return /^((grid|caption)-\d{2,}\.png|caption-\d{2,}\.html|p\d{2,}\.mp4|t\d+\.txt|join-\d{2,}\.mp4|join\.(wav|txt))$/.test(
         name,
       )
         ? 'work'

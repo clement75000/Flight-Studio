@@ -40,6 +40,8 @@ describe('what may be removed', () => {
       'studio/sheets/_chart-gcts-star-2.jpg': 'sheets',
       'edit/short/grid-00.png': 'work',
       'edit/short/p03.mp4': 'work',
+      'edit/short/caption-03.png': 'work',
+      'edit/short/caption-03.html': 'work',
       'edit/short/join.wav': 'work',
       'studio/mix.mp4.effects.json': 'leftovers',
       'studio/mix-voice.mp4.cues.json': 'leftovers',

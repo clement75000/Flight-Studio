@@ -135,7 +135,7 @@ describe('changes to the Shorts', () => {
       'Add 0:10 to 0:12 “Hi” to the start',
     );
     expect(says({ op: 'change', shot: 's1', set: { out: 11.5, title: 'x', sub: '' } })).toBe(
-      'Shot 1: shorten by 0.5 s, title “x”, no second line',
+      'Shot 1: shorten by 0.5 s, title “x”, no small line',
     );
     expect(says({ op: 'change', shot: 's1', set: { in: 11, out: 13 } })).toBe(
       'Shot 1: move its edges',

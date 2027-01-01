@@ -26,7 +26,7 @@ const shot = {
   layout: z.enum(['full', 'split']),
   /** The picture is from inside the cockpit. */
   inside: z.boolean(),
-  /** On `full`: large, and the line under it. On `split`: the line above, small, is `sub`. */
+  /** On `full`: large, and `sub` under it. Without a title, and on `split`, `sub` is the small line above `text`. */
   title: words,
   sub: words,
   text: words,
@@ -195,9 +195,9 @@ export function rowsOf(text: string, width: number): string[] {
   }
   return rows;
 }
-/** How many letters fit beside each other, and in how many rows. */
+/** How many letters fit beside each other, and in how many rows. The skill sets a longer caption smaller. */
 export const FITS = {
-  full: { title: [13, 1], sub: [34, 1], text: [36, 2] },
+  full: { title: [13, 1], sub: [34, 1], text: [16, 3] },
   split: { title: [0, 0], sub: [34, 1], text: [28, 2] },
 } as const;
 const fits = (text: string, [width, rows]: readonly [number, number]) => {
@@ -249,7 +249,23 @@ export function shortProblems(
   else if (seconds > 60) say(null, false, 'It is longer than a minute. Most work best below that.');
   return out;
 }
-const NAMES = { title: 'title', sub: 'second line', text: 'caption' } as const;
+const NAMES = { title: 'title', sub: 'small line', text: 'caption' } as const;
+/**
+ * A caption in its rows, on a full shot about as long as each other. One that is too long gets longer rows, never more
+ * of them than there is room for.
+ */
+export function captionRows(text: string, layout: ShortClip['layout']): string[] {
+  const [width, most] = FITS[layout].text;
+  let rows = rowsOf(text, width);
+  if (layout === 'split') return rows;
+  for (let w = width + 1; rows.length > most; w++) rows = rowsOf(text, w);
+  for (let w = Math.max(0, ...rows.map((r) => r.length)) - 1; w > 0; w--) {
+    const even = rowsOf(text, w);
+    if (even.length > rows.length || even.some((r) => r.length > w)) break;
+    rows = even;
+  }
+  return rows;
+}
 
 const colour = z.string().regex(/^0x[0-9a-f]{6}$/i);
 /** The `brand.json` of a product, as the skill writes it: what the end screen takes from it. */
@@ -262,18 +278,20 @@ export const brandSchema = z.object({
 });
 
 /** The file the skill's `short.mjs` reads. */
-export function shortSpec(s: Short) {
+export function shortSpec(s: Short, accent?: string) {
   return {
     transition: JOIN,
+    ...(accent ? { accent } : {}),
     clips: s.clips.map((c) => {
       const b = c.box ?? WHOLE;
-      const text = rowsOf(c.text, FITS[c.layout].text[0]).join('\n');
+      const text = captionRows(c.text, c.layout).join('\n');
+      const titled = c.layout === 'full' && c.title !== '';
       return {
         ...{ seg: c.seg, in: c.in, out: c.out, layout: c.layout },
         subject: [b.left, b.top, b.right, b.bottom],
         ...(c.inside ? { inside: true } : {}),
-        ...(c.layout === 'full' && c.title ? { title: c.title } : {}),
-        ...(c.sub ? { [c.layout === 'full' ? 'sub' : 'label']: c.sub } : {}),
+        ...(titled ? { title: c.title } : {}),
+        ...(c.sub ? { [titled ? 'sub' : 'label']: c.sub } : {}),
         ...(text ? { text } : {}),
       };
     }),
